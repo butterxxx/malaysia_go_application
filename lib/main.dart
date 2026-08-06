@@ -103,6 +103,7 @@ class _MyHomePageState extends State<MyHomePage> {
           mainAxisAlignment: .center,
           children: [
             const Text('Waibibabu'),
+            const Text('hello'),
             Text(
               '$_counter',
               style: Theme.of(context).textTheme.headlineMedium,
