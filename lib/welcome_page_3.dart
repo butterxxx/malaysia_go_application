@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:malaysia_go_application/signup_page.dart';
 import 'welcome_page.dart';
 import 'welcome_page_2.dart';
+import 'signup_page.dart';
 
 class WelcomePage3 extends StatelessWidget {
   const WelcomePage3({super.key});
@@ -38,7 +40,12 @@ class WelcomePage3 extends StatelessWidget {
                 height: 54,
                 child: ElevatedButton(
                   onPressed: () {
-                    // Later navigate to Login / Home page
+                    Navigator.pushReplacement(
+                      context,
+                      MaterialPageRoute(
+                        builder: (context) => const SignUpPage(),
+                      ),
+                    );
                   },
                   style: ElevatedButton.styleFrom(
                     backgroundColor: const Color(0xFF064A86),
