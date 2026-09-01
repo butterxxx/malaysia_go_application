@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'login_page.dart';
 import 'terms_and_conditions_page.dart';
 import 'database/database_link.dart';
 
@@ -25,6 +26,10 @@ class _SignUpPageState extends State<SignUpPage> {
   bool agreeTerms = false;
   bool isLoading = false;
 
+  static const Color navy = Color(0xFF064A86);
+  static const Color greyText = Color(0xFF7A8499);
+  static const Color orange = Color(0xFFFFB51B);
+
   @override
   void dispose() {
     nameController.dispose();
@@ -33,6 +38,10 @@ class _SignUpPageState extends State<SignUpPage> {
     confirmPasswordController.dispose();
     super.dispose();
   }
+
+  // =========================================================
+  // VALIDATION
+  // =========================================================
 
   String? _validateName(String? value) {
     final name = value?.trim() ?? '';
@@ -93,9 +102,8 @@ class _SignUpPageState extends State<SignUpPage> {
       return 'Include at least one number.';
     }
 
-    if (!RegExp(
-      r'''[!@#$%^&*(),.?":{}|<>_\-+=/\\]''',
-    ).hasMatch(password)) {
+    if (!RegExp(r'''[!@#$%^&*(),.?":{}|<>_\-+=/\\]''')
+        .hasMatch(password)) {
       return 'Include at least one special character.';
     }
 
@@ -116,21 +124,23 @@ class _SignUpPageState extends State<SignUpPage> {
     return null;
   }
 
+  // =========================================================
+  // SIGN UP
+  // =========================================================
+
   Future<void> _signUp() async {
     FocusScope.of(context).unfocus();
 
-    final isFormValid =
+    final isValid =
         _formKey.currentState?.validate() ?? false;
 
-    if (!isFormValid) return;
+    if (!isValid) {
+      return;
+    }
 
     if (!agreeTerms) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Please agree to the Terms & Conditions and Privacy Policy.',
-          ),
-        ),
+      _showErrorMessage(
+        'Please agree to the Terms & Conditions and Privacy Policy.',
       );
       return;
     }
@@ -140,10 +150,18 @@ class _SignUpPageState extends State<SignUpPage> {
     });
 
     try {
-      final fullName = nameController.text.trim();
+      final fullName =
+      nameController.text.trim();
+
       final email =
       emailController.text.trim().toLowerCase();
-      final password = passwordController.text;
+
+      final password =
+          passwordController.text;
+
+      // =====================================================
+      // 1. CREATE AUTH USER
+      // =====================================================
 
       final AuthResponse response =
       await DatabaseLink.client.auth.signUp(
@@ -157,64 +175,133 @@ class _SignUpPageState extends State<SignUpPage> {
       final user = response.user;
 
       if (user == null) {
-        throw const AuthException(
+        if (!mounted) return;
+
+        _showErrorMessage(
           'Unable to create your account. Please try again.',
         );
+
+        return;
       }
 
-      // Email confirmation is OFF in this project.
-      // Supabase normally creates a session immediately after sign-up.
+      // =====================================================
+      // 2. CHECK PROFILE
       //
-      // You want:
-      // Sign Up -> return to Login -> user logs in manually.
+      // Your Supabase trigger should automatically create:
       //
-      // Therefore sign out the newly-created sign-up session first.
-      await DatabaseLink.client.auth.signOut();
+      // id        = auth.users.id
+      // full_name = signup full name
+      // email     = signup email
+      // role      = user
+      // xp        = 0
+      // =====================================================
+
+      final profile = await DatabaseLink.client
+          .from('profiles')
+          .select(
+        'id, full_name, email, role, xp, avatar_url',
+      )
+          .eq('id', user.id)
+          .maybeSingle();
 
       if (!mounted) return;
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Account created successfully! Please login.',
-          ),
-        ),
-      );
+      if (profile == null) {
+        // Auth user exists but profile was not generated.
+        await DatabaseLink.client.auth.signOut();
 
-      // IMPORTANT:
-      // LoginPage opened SignUpPage using Navigator.push().
-      // So simply pop back to that SAME LoginPage.
-      // Do NOT create another LoginPage route.
-      Navigator.pop(context);
-    } on AuthException catch (e) {
+        if (!mounted) return;
+
+        _showErrorMessage(
+          'Account was created, but your profile could not be created.',
+        );
+
+        return;
+      }
+
+      // =====================================================
+      // 3. GET ROLE AND XP
+      // =====================================================
+
+      final String role =
+      (profile['role'] as String? ?? 'user')
+          .toLowerCase();
+
+      final dynamic xpValue =
+      profile['xp'];
+
+      final int xp = xpValue is int
+          ? xpValue
+          : int.tryParse(
+        xpValue?.toString() ?? '0',
+      ) ??
+          0;
+
+      // =====================================================
+      // 4. SHOW SUCCESS POPUP
+      // =====================================================
+
+      await _showAccountCreatedDialog(
+        fullName: fullName,
+        role: role,
+        xp: xp,
+      );
+    }
+
+    // =======================================================
+    // SUPABASE AUTH ERROR
+    // =======================================================
+
+    on AuthException catch (e) {
       if (!mounted) return;
 
       String message = e.message;
-      final lowerMessage = message.toLowerCase();
 
-      if (lowerMessage.contains('already registered') ||
-          lowerMessage.contains('already exists') ||
-          lowerMessage.contains('user already registered')) {
+      final lowerMessage =
+      message.toLowerCase();
+
+      if (lowerMessage.contains(
+        'already registered',
+      ) ||
+          lowerMessage.contains(
+            'already exists',
+          ) ||
+          lowerMessage.contains(
+            'user already registered',
+          )) {
         message =
         'An account with this email already exists.';
+      } else if (lowerMessage.contains(
+        'too many requests',
+      )) {
+        message =
+        'Too many attempts. Please try again later.';
       }
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(message),
-        ),
-      );
-    } catch (e) {
+      _showErrorMessage(message);
+    }
+
+    // =======================================================
+    // DATABASE ERROR
+    // =======================================================
+
+    on PostgrestException catch (e) {
       if (!mounted) return;
 
-      debugPrint('Sign up error: $e');
+      _showErrorMessage(
+        'Database error: ${e.message}',
+      );
+    }
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Something went wrong. Please check your internet connection and try again.',
-          ),
-        ),
+    // =======================================================
+    // OTHER ERROR
+    // =======================================================
+
+    catch (e) {
+      if (!mounted) return;
+
+      _showErrorMessage(
+        'Something went wrong. Please check your internet connection and try again.',
       );
     } finally {
       if (mounted) {
@@ -225,53 +312,486 @@ class _SignUpPageState extends State<SignUpPage> {
     }
   }
 
+  // =========================================================
+  // ERROR MESSAGE
+  // =========================================================
+
+  void _showErrorMessage(
+      String message,
+      ) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          behavior:
+          SnackBarBehavior.floating,
+          margin:
+          const EdgeInsets.all(18),
+          backgroundColor:
+          const Color(0xFFD64545),
+          shape: RoundedRectangleBorder(
+            borderRadius:
+            BorderRadius.circular(16),
+          ),
+          content: Row(
+            children: [
+              const Icon(
+                Icons.error_outline_rounded,
+                color: Colors.white,
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  message,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontWeight:
+                    FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+  }
+
+  // =========================================================
+  // BEAUTIFUL SUCCESS POPUP
+  // =========================================================
+
+  Future<void> _showAccountCreatedDialog({
+    required String fullName,
+    required String role,
+    required int xp,
+  }) async {
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) {
+        return Dialog(
+          backgroundColor:
+          Colors.transparent,
+          insetPadding:
+          const EdgeInsets.symmetric(
+            horizontal: 28,
+          ),
+          child: Container(
+            padding:
+            const EdgeInsets.fromLTRB(
+              24,
+              28,
+              24,
+              22,
+            ),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius:
+              BorderRadius.circular(30),
+              boxShadow: const [
+                BoxShadow(
+                  color:
+                  Color(0x25000000),
+                  blurRadius: 30,
+                  offset: Offset(0, 12),
+                ),
+              ],
+            ),
+            child: Column(
+              mainAxisSize:
+              MainAxisSize.min,
+              children: [
+                // =========================================
+                // SUCCESS ICON
+                // =========================================
+
+                Container(
+                  width: 92,
+                  height: 92,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient:
+                    const LinearGradient(
+                      begin:
+                      Alignment.topLeft,
+                      end:
+                      Alignment.bottomRight,
+                      colors: [
+                        Color(0xFFEAF6FF),
+                        Color(0xFFD8EDFF),
+                      ],
+                    ),
+                    border: Border.all(
+                      color:
+                      const Color(
+                        0xFFB7DBFF,
+                      ),
+                      width: 2,
+                    ),
+                  ),
+                  child: const Center(
+                    child: Icon(
+                      Icons
+                          .check_circle_rounded,
+                      color:
+                      Color(0xFF2E7CF6),
+                      size: 68,
+                    ),
+                  ),
+                ),
+
+                const SizedBox(height: 20),
+
+                const Text(
+                  'Account Created!',
+                  textAlign:
+                  TextAlign.center,
+                  style: TextStyle(
+                    color:
+                    Color(0xFF102A56),
+                    fontSize: 25,
+                    fontWeight:
+                    FontWeight.w800,
+                  ),
+                ),
+
+                const SizedBox(height: 8),
+
+                Text(
+                  'Welcome to Malaysia GO, $fullName! 🎉',
+                  textAlign:
+                  TextAlign.center,
+                  style: const TextStyle(
+                    color: navy,
+                    fontSize: 15,
+                    fontWeight:
+                    FontWeight.w700,
+                  ),
+                ),
+
+                const SizedBox(height: 10),
+
+                const Text(
+                  'Your account is ready. Start exploring Malaysia and begin your travel adventure!',
+                  textAlign:
+                  TextAlign.center,
+                  style: TextStyle(
+                    color: greyText,
+                    fontSize: 13,
+                    height: 1.5,
+                  ),
+                ),
+
+                const SizedBox(height: 22),
+
+                // =========================================
+                // ACCOUNT INFO
+                // =========================================
+
+                Container(
+                  width: double.infinity,
+                  padding:
+                  const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 14,
+                  ),
+                  decoration:
+                  BoxDecoration(
+                    color:
+                    const Color(
+                      0xFFF5F9FF,
+                    ),
+                    borderRadius:
+                    BorderRadius.circular(
+                      18,
+                    ),
+                    border: Border.all(
+                      color:
+                      const Color(
+                        0xFFDCEBFA,
+                      ),
+                    ),
+                  ),
+                  child: Column(
+                    children: [
+                      Row(
+                        children: [
+                          const Icon(
+                            Icons
+                                .person_rounded,
+                            color: navy,
+                            size: 20,
+                          ),
+
+                          const SizedBox(
+                            width: 9,
+                          ),
+
+                          const Expanded(
+                            child: Text(
+                              'Account Type',
+                              style:
+                              TextStyle(
+                                color:
+                                greyText,
+                                fontSize:
+                                12.5,
+                              ),
+                            ),
+                          ),
+
+                          Text(
+                            role == 'admin'
+                                ? 'Admin'
+                                : 'Explorer',
+                            style:
+                            const TextStyle(
+                              color: navy,
+                              fontSize: 12.5,
+                              fontWeight:
+                              FontWeight
+                                  .w800,
+                            ),
+                          ),
+                        ],
+                      ),
+
+                      const SizedBox(
+                        height: 11,
+                      ),
+
+                      const Divider(
+                        height: 1,
+                        color:
+                        Color(
+                          0xFFDCE5EF,
+                        ),
+                      ),
+
+                      const SizedBox(
+                        height: 11,
+                      ),
+
+                      Row(
+                        children: [
+                          const Icon(
+                            Icons
+                                .emoji_events_rounded,
+                            color: orange,
+                            size: 21,
+                          ),
+
+                          const SizedBox(
+                            width: 9,
+                          ),
+
+                          const Expanded(
+                            child: Text(
+                              'Starting XP',
+                              style:
+                              TextStyle(
+                                color:
+                                greyText,
+                                fontSize:
+                                12.5,
+                              ),
+                            ),
+                          ),
+
+                          Text(
+                            '$xp XP',
+                            style:
+                            const TextStyle(
+                              color: Color(
+                                0xFF9A6B00,
+                              ),
+                              fontSize: 13,
+                              fontWeight:
+                              FontWeight
+                                  .w800,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+
+                const SizedBox(height: 22),
+
+                // =========================================
+                // LOGIN BUTTON
+                // =========================================
+
+                SizedBox(
+                  width: double.infinity,
+                  height: 51,
+                  child: ElevatedButton(
+                    onPressed: () async {
+                      // Confirm Email is OFF.
+                      // signUp may already create a login session.
+                      //
+                      // Since your flow is:
+                      // Sign Up -> Login Page
+                      //
+                      // sign out first.
+                      await DatabaseLink
+                          .client.auth
+                          .signOut();
+
+                      if (!mounted) {
+                        return;
+                      }
+
+                      Navigator.of(
+                        dialogContext,
+                      ).pop();
+
+                      Navigator
+                          .pushReplacement(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) =>
+                          const LoginPage(),
+                        ),
+                      );
+                    },
+                    style:
+                    ElevatedButton
+                        .styleFrom(
+                      backgroundColor:
+                      navy,
+                      foregroundColor:
+                      Colors.white,
+                      elevation: 4,
+                      shadowColor:
+                      const Color(
+                        0x55064A86,
+                      ),
+                      shape:
+                      RoundedRectangleBorder(
+                        borderRadius:
+                        BorderRadius
+                            .circular(
+                          26,
+                        ),
+                      ),
+                    ),
+                    child: const Row(
+                      mainAxisAlignment:
+                      MainAxisAlignment
+                          .center,
+                      children: [
+                        Text(
+                          'Continue to Login',
+                          style:
+                          TextStyle(
+                            fontSize: 15,
+                            fontWeight:
+                            FontWeight
+                                .w800,
+                          ),
+                        ),
+                        SizedBox(width: 8),
+                        Icon(
+                          Icons
+                              .arrow_forward_rounded,
+                          size: 20,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+
+                const SizedBox(height: 10),
+
+                const Text(
+                  'Explore • Discover • Experience',
+                  style: TextStyle(
+                    color:
+                    Color(0xFF9AA4B5),
+                    fontSize: 10.5,
+                    fontWeight:
+                    FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  // =========================================================
+  // PAGE UI
+  // =========================================================
+
   @override
   Widget build(BuildContext context) {
-    const navy = Color(0xFF064A86);
-    const greyText = Color(0xFF7A8499);
-    const orange = Color(0xFFFFB51B);
-
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor:
+      Colors.white,
       body: SafeArea(
-        child: SingleChildScrollView(
+        child:
+        SingleChildScrollView(
           padding:
-          const EdgeInsets.symmetric(horizontal: 26),
+          const EdgeInsets.symmetric(
+            horizontal: 26,
+          ),
           child: Form(
             key: _formKey,
             autovalidateMode:
-            AutovalidateMode.onUserInteraction,
+            AutovalidateMode
+                .onUserInteraction,
             child: Column(
               children: [
-                const SizedBox(height: 14),
+                const SizedBox(
+                  height: 14,
+                ),
+
+                // =========================================
+                // BACK BUTTON
+                // =========================================
 
                 Align(
-                  alignment: Alignment.centerLeft,
+                  alignment:
+                  Alignment.centerLeft,
                   child: Container(
                     width: 46,
                     height: 46,
-                    decoration: BoxDecoration(
+                    decoration:
+                    BoxDecoration(
                       color: Colors.white,
-                      shape: BoxShape.circle,
+                      shape:
+                      BoxShape.circle,
                       boxShadow: [
                         BoxShadow(
                           color:
-                          Colors.black.withValues(
+                          Colors.black
+                              .withValues(
                             alpha: 0.08,
                           ),
                           blurRadius: 12,
                           offset:
-                          const Offset(0, 4),
+                          const Offset(
+                            0,
+                            4,
+                          ),
                         ),
                       ],
                     ),
                     child: IconButton(
-                      onPressed: isLoading
+                      onPressed:
+                      isLoading
                           ? null
                           : () {
-                        Navigator.pop(context);
+                        Navigator.pop(
+                          context,
+                        );
                       },
-                      icon: const Icon(
+                      icon:
+                      const Icon(
                         Icons.arrow_back,
                         color: navy,
                       ),
@@ -279,102 +799,155 @@ class _SignUpPageState extends State<SignUpPage> {
                   ),
                 ),
 
-                const SizedBox(height: 8),
+                const SizedBox(
+                  height: 8,
+                ),
 
                 const Text(
                   'Create Account',
                   style: TextStyle(
                     color: navy,
                     fontSize: 29,
-                    fontWeight: FontWeight.w800,
+                    fontWeight:
+                    FontWeight.w800,
                   ),
                 ),
 
-                const SizedBox(height: 6),
+                const SizedBox(
+                  height: 6,
+                ),
 
                 const Text(
                   'Join Malaysia GO and start exploring!',
-                  textAlign: TextAlign.center,
+                  textAlign:
+                  TextAlign.center,
                   style: TextStyle(
                     color: greyText,
                     fontSize: 14,
                   ),
                 ),
 
-                const SizedBox(height: 26),
+                const SizedBox(
+                  height: 26,
+                ),
+
+                // =========================================
+                // FULL NAME
+                // =========================================
 
                 const _InputLabel(
-                  icon: Icons.person_outline,
+                  icon:
+                  Icons.person_outline,
                   title: 'Full Name',
                 ),
 
-                const SizedBox(height: 8),
+                const SizedBox(
+                  height: 8,
+                ),
 
                 TextFormField(
-                  controller: nameController,
+                  controller:
+                  nameController,
                   textCapitalization:
-                  TextCapitalization.words,
+                  TextCapitalization
+                      .words,
                   textInputAction:
                   TextInputAction.next,
-                  validator: _validateName,
-                  decoration: _inputDecoration(
+                  validator:
+                  _validateName,
+                  decoration:
+                  _inputDecoration(
                     hintText:
                     'Enter your full name',
-                    icon: Icons.person_outline,
+                    icon:
+                    Icons.person_outline,
                   ),
                 ),
 
-                const SizedBox(height: 18),
+                const SizedBox(
+                  height: 18,
+                ),
+
+                // =========================================
+                // EMAIL
+                // =========================================
 
                 const _InputLabel(
-                  icon: Icons.email_outlined,
+                  icon:
+                  Icons.email_outlined,
                   title: 'Email',
                 ),
 
-                const SizedBox(height: 8),
+                const SizedBox(
+                  height: 8,
+                ),
 
                 TextFormField(
-                  controller: emailController,
+                  controller:
+                  emailController,
                   keyboardType:
-                  TextInputType.emailAddress,
+                  TextInputType
+                      .emailAddress,
                   textInputAction:
                   TextInputAction.next,
                   autocorrect: false,
-                  enableSuggestions: false,
-                  validator: _validateEmail,
-                  decoration: _inputDecoration(
-                    hintText: 'Enter your email',
-                    icon: Icons.email_outlined,
+                  enableSuggestions:
+                  false,
+                  validator:
+                  _validateEmail,
+                  decoration:
+                  _inputDecoration(
+                    hintText:
+                    'Enter your email',
+                    icon:
+                    Icons.email_outlined,
                   ),
                 ),
 
-                const SizedBox(height: 18),
+                const SizedBox(
+                  height: 18,
+                ),
+
+                // =========================================
+                // PASSWORD
+                // =========================================
 
                 const _InputLabel(
-                  icon: Icons.lock_outline,
+                  icon:
+                  Icons.lock_outline,
                   title: 'Password',
                 ),
 
-                const SizedBox(height: 8),
+                const SizedBox(
+                  height: 8,
+                ),
 
                 TextFormField(
-                  controller: passwordController,
-                  obscureText: obscurePassword,
+                  controller:
+                  passwordController,
+                  obscureText:
+                  obscurePassword,
                   textInputAction:
                   TextInputAction.next,
-                  validator: _validatePassword,
+                  validator:
+                  _validatePassword,
                   onChanged: (_) {
                     if (confirmPasswordController
-                        .text.isNotEmpty) {
-                      _formKey.currentState
+                        .text
+                        .isNotEmpty) {
+                      _formKey
+                          .currentState
                           ?.validate();
                     }
                   },
-                  decoration: _inputDecoration(
+                  decoration:
+                  _inputDecoration(
                     hintText:
                     'Create a password',
-                    icon: Icons.lock_outline,
-                    suffixIcon: IconButton(
+                    icon:
+                    Icons.lock_outline,
+                    suffixIcon:
+                    IconButton(
                       onPressed: () {
                         setState(() {
                           obscurePassword =
@@ -387,24 +960,32 @@ class _SignUpPageState extends State<SignUpPage> {
                             .visibility_off_outlined
                             : Icons
                             .visibility_outlined,
-                        color: greyText,
+                        color:
+                        greyText,
                       ),
                     ),
                   ),
                 ),
 
-                const SizedBox(height: 7),
+                const SizedBox(
+                  height: 7,
+                ),
 
                 const Align(
-                  alignment: Alignment.centerLeft,
+                  alignment:
+                  Alignment.centerLeft,
                   child: Padding(
                     padding:
-                    EdgeInsets.only(left: 4),
+                    EdgeInsets.only(
+                      left: 4,
+                    ),
                     child: Text(
                       'Use 8+ characters with uppercase, lowercase, number and special character.',
                       style: TextStyle(
                         color:
-                        Color(0xFF8E99AE),
+                        Color(
+                          0xFF8E99AE,
+                        ),
                         fontSize: 11,
                         height: 1.25,
                       ),
@@ -412,14 +993,24 @@ class _SignUpPageState extends State<SignUpPage> {
                   ),
                 ),
 
-                const SizedBox(height: 18),
-
-                const _InputLabel(
-                  icon: Icons.lock_reset_outlined,
-                  title: 'Confirm Password',
+                const SizedBox(
+                  height: 18,
                 ),
 
-                const SizedBox(height: 8),
+                // =========================================
+                // CONFIRM PASSWORD
+                // =========================================
+
+                const _InputLabel(
+                  icon: Icons
+                      .lock_reset_outlined,
+                  title:
+                  'Confirm Password',
+                ),
+
+                const SizedBox(
+                  height: 8,
+                ),
 
                 TextFormField(
                   controller:
@@ -435,11 +1026,14 @@ class _SignUpPageState extends State<SignUpPage> {
                       _signUp();
                     }
                   },
-                  decoration: _inputDecoration(
+                  decoration:
+                  _inputDecoration(
                     hintText:
                     'Re-enter your password',
-                    icon: Icons.lock_outline,
-                    suffixIcon: IconButton(
+                    icon:
+                    Icons.lock_outline,
+                    suffixIcon:
+                    IconButton(
                       onPressed: () {
                         setState(() {
                           obscureConfirmPassword =
@@ -452,70 +1046,100 @@ class _SignUpPageState extends State<SignUpPage> {
                             .visibility_off_outlined
                             : Icons
                             .visibility_outlined,
-                        color: greyText,
+                        color:
+                        greyText,
                       ),
                     ),
                   ),
                 ),
 
-                const SizedBox(height: 14),
+                const SizedBox(
+                  height: 14,
+                ),
+
+                // =========================================
+                // TERMS & CONDITIONS
+                // =========================================
 
                 Row(
                   crossAxisAlignment:
-                  CrossAxisAlignment.center,
+                  CrossAxisAlignment
+                      .center,
                   children: [
                     Checkbox(
-                      value: agreeTerms,
-                      activeColor: navy,
-                      onChanged: isLoading
+                      value:
+                      agreeTerms,
+                      activeColor:
+                      navy,
+                      onChanged:
+                      isLoading
                           ? null
                           : (value) {
-                        setState(() {
-                          agreeTerms =
-                              value ?? false;
-                        });
+                        setState(
+                              () {
+                            agreeTerms =
+                                value ??
+                                    false;
+                          },
+                        );
                       },
                     ),
+
                     Expanded(
                       child: Wrap(
                         crossAxisAlignment:
-                        WrapCrossAlignment.center,
+                        WrapCrossAlignment
+                            .center,
                         children: [
                           const Text(
                             'I agree to the ',
-                            style: TextStyle(
-                              fontSize: 12.5,
-                              color: greyText,
+                            style:
+                            TextStyle(
+                              fontSize:
+                              12.5,
+                              color:
+                              greyText,
                             ),
                           ),
+
                           GestureDetector(
                             onTap: () {
                               Navigator.push(
                                 context,
                                 MaterialPageRoute(
-                                  builder: (_) =>
+                                  builder:
+                                      (context) =>
                                   const TermsConditionsPage(),
                                 ),
                               );
                             },
-                            child: const Text(
+                            child:
+                            const Text(
                               'Terms & Conditions',
-                              style: TextStyle(
-                                fontSize: 12.5,
-                                color: navy,
+                              style:
+                              TextStyle(
+                                fontSize:
+                                12.5,
+                                color:
+                                navy,
                                 fontWeight:
-                                FontWeight.w800,
+                                FontWeight
+                                    .w800,
                                 decoration:
                                 TextDecoration
                                     .underline,
                               ),
                             ),
                           ),
+
                           const Text(
                             ' and Privacy Policy.',
-                            style: TextStyle(
-                              fontSize: 12.5,
-                              color: greyText,
+                            style:
+                            TextStyle(
+                              fontSize:
+                              12.5,
+                              color:
+                              greyText,
                             ),
                           ),
                         ],
@@ -524,131 +1148,202 @@ class _SignUpPageState extends State<SignUpPage> {
                   ],
                 ),
 
-                const SizedBox(height: 10),
+                const SizedBox(
+                  height: 10,
+                ),
+
+                // =========================================
+                // SIGN UP BUTTON
+                // =========================================
 
                 SizedBox(
-                  width: double.infinity,
+                  width:
+                  double.infinity,
                   height: 54,
-                  child: ElevatedButton(
+                  child:
+                  ElevatedButton(
                     onPressed:
-                    isLoading ? null : _signUp,
+                    isLoading
+                        ? null
+                        : _signUp,
                     style:
-                    ElevatedButton.styleFrom(
-                      backgroundColor: navy,
-                      foregroundColor: Colors.white,
+                    ElevatedButton
+                        .styleFrom(
+                      backgroundColor:
+                      navy,
+                      foregroundColor:
+                      Colors.white,
                       disabledBackgroundColor:
                       navy.withValues(
                         alpha: 0.55,
                       ),
                       elevation: 5,
                       shadowColor:
-                      const Color(0x55064A86),
+                      const Color(
+                        0x55064A86,
+                      ),
                       shape:
                       RoundedRectangleBorder(
                         borderRadius:
-                        BorderRadius.circular(
+                        BorderRadius
+                            .circular(
                           28,
                         ),
                       ),
                     ),
-                    child: isLoading
+                    child:
+                    isLoading
                         ? const SizedBox(
-                      width: 23,
-                      height: 23,
+                      width:
+                      23,
+                      height:
+                      23,
                       child:
                       CircularProgressIndicator(
-                        strokeWidth: 2.5,
-                        color: Colors.white,
+                        strokeWidth:
+                        2.5,
+                        color:
+                        Colors.white,
                       ),
                     )
                         : const Text(
                       'Sign Up',
-                      style: TextStyle(
-                        fontSize: 17,
+                      style:
+                      TextStyle(
+                        fontSize:
+                        17,
                         fontWeight:
-                        FontWeight.w800,
+                        FontWeight
+                            .w800,
                       ),
                     ),
                   ),
                 ),
 
-                const SizedBox(height: 22),
+                const SizedBox(
+                  height: 22,
+                ),
+
+                // =========================================
+                // OR
+                // =========================================
 
                 const Row(
                   children: [
                     Expanded(
-                      child: Divider(
+                      child:
+                      Divider(
                         color:
-                        Color(0xFFE5E7EB),
+                        Color(
+                          0xFFE5E7EB,
+                        ),
                       ),
                     ),
                     Padding(
                       padding:
-                      EdgeInsets.symmetric(
-                        horizontal: 12,
+                      EdgeInsets
+                          .symmetric(
+                        horizontal:
+                        12,
                       ),
                       child: Text(
                         'or',
-                        style: TextStyle(
-                          color: greyText,
+                        style:
+                        TextStyle(
+                          color:
+                          greyText,
                         ),
                       ),
                     ),
                     Expanded(
-                      child: Divider(
+                      child:
+                      Divider(
                         color:
-                        Color(0xFFE5E7EB),
+                        Color(
+                          0xFFE5E7EB,
+                        ),
                       ),
                     ),
                   ],
                 ),
 
-                const SizedBox(height: 16),
+                const SizedBox(
+                  height: 16,
+                ),
+
+                // =========================================
+                // LOGIN LINK
+                // =========================================
 
                 Container(
-                  width: double.infinity,
+                  width:
+                  double.infinity,
                   padding:
-                  const EdgeInsets.symmetric(
+                  const EdgeInsets
+                      .symmetric(
                     horizontal: 18,
                     vertical: 10,
                   ),
-                  decoration: BoxDecoration(
+                  decoration:
+                  BoxDecoration(
                     color:
-                    const Color(0xFFFFFAED),
+                    const Color(
+                      0xFFFFFAED,
+                    ),
                     borderRadius:
-                    BorderRadius.circular(18),
-                    border: Border.all(
+                    BorderRadius
+                        .circular(
+                      18,
+                    ),
+                    border:
+                    Border.all(
                       color:
-                      const Color(0xFFFFE5A3),
+                      const Color(
+                        0xFFFFE5A3,
+                      ),
                     ),
                   ),
                   child: Row(
                     mainAxisAlignment:
-                    MainAxisAlignment.center,
+                    MainAxisAlignment
+                        .center,
                     children: [
                       const Text(
                         'Already have an account?',
-                        style: TextStyle(
-                          color: greyText,
-                          fontSize: 14,
+                        style:
+                        TextStyle(
+                          color:
+                          greyText,
+                          fontSize:
+                          14,
                         ),
                       ),
+
                       TextButton(
-                        onPressed: isLoading
+                        onPressed:
+                        isLoading
                             ? null
                             : () {
-                          // LoginPage is already below this page.
-                          // Go back instead of creating another route.
-                          Navigator.pop(
+                          Navigator
+                              .pushReplacement(
                             context,
+                            MaterialPageRoute(
+                              builder:
+                                  (_) =>
+                              const LoginPage(),
+                            ),
                           );
                         },
-                        child: const Text(
+                        child:
+                        const Text(
                           'Login',
-                          style: TextStyle(
-                            color: navy,
+                          style:
+                          TextStyle(
+                            color:
+                            navy,
                             fontWeight:
-                            FontWeight.w800,
+                            FontWeight
+                                .w800,
                           ),
                         ),
                       ),
@@ -656,29 +1351,44 @@ class _SignUpPageState extends State<SignUpPage> {
                   ),
                 ),
 
-                const SizedBox(height: 18),
+                const SizedBox(
+                  height: 18,
+                ),
+
+                // =========================================
+                // FOOTER
+                // =========================================
 
                 const Row(
                   mainAxisAlignment:
-                  MainAxisAlignment.center,
+                  MainAxisAlignment
+                      .center,
                   children: [
                     Icon(
-                      Icons.explore_outlined,
+                      Icons
+                          .explore_outlined,
                       color: orange,
                       size: 18,
                     ),
-                    SizedBox(width: 6),
+                    SizedBox(
+                      width: 6,
+                    ),
                     Text(
                       'Start your Malaysia adventure today!',
-                      style: TextStyle(
-                        color: greyText,
-                        fontSize: 12,
+                      style:
+                      TextStyle(
+                        color:
+                        greyText,
+                        fontSize:
+                        12,
                       ),
                     ),
                   ],
                 ),
 
-                const SizedBox(height: 24),
+                const SizedBox(
+                  height: 24,
+                ),
               ],
             ),
           ),
@@ -687,70 +1397,119 @@ class _SignUpPageState extends State<SignUpPage> {
     );
   }
 
+  // =========================================================
+  // INPUT DECORATION
+  // =========================================================
+
   InputDecoration _inputDecoration({
     required String hintText,
     required IconData icon,
     Widget? suffixIcon,
   }) {
-    const navy = Color(0xFF064A86);
-
     return InputDecoration(
       hintText: hintText,
-      hintStyle: const TextStyle(
-        color: Color(0xFFADB5C4),
+
+      hintStyle:
+      const TextStyle(
+        color:
+        Color(0xFFADB5C4),
       ),
+
       prefixIcon: Icon(
         icon,
         color: navy,
       ),
-      suffixIcon: suffixIcon,
+
+      suffixIcon:
+      suffixIcon,
+
       filled: true,
-      fillColor: const Color(0xFFF3F8FF),
+
+      fillColor:
+      const Color(
+        0xFFF3F8FF,
+      ),
+
       contentPadding:
-      const EdgeInsets.symmetric(
+      const EdgeInsets
+          .symmetric(
         vertical: 17,
       ),
+
       errorMaxLines: 2,
-      border: OutlineInputBorder(
+
+      border:
+      OutlineInputBorder(
         borderRadius:
-        BorderRadius.circular(18),
-        borderSide: BorderSide.none,
+        BorderRadius.circular(
+          18,
+        ),
+        borderSide:
+        BorderSide.none,
       ),
-      enabledBorder: OutlineInputBorder(
+
+      enabledBorder:
+      OutlineInputBorder(
         borderRadius:
-        BorderRadius.circular(18),
-        borderSide: const BorderSide(
-          color: Color(0xFFE5EEFA),
+        BorderRadius.circular(
+          18,
+        ),
+        borderSide:
+        const BorderSide(
+          color:
+          Color(
+            0xFFE5EEFA,
+          ),
         ),
       ),
-      focusedBorder: OutlineInputBorder(
+
+      focusedBorder:
+      OutlineInputBorder(
         borderRadius:
-        BorderRadius.circular(18),
-        borderSide: const BorderSide(
+        BorderRadius.circular(
+          18,
+        ),
+        borderSide:
+        const BorderSide(
           color: navy,
           width: 1.4,
         ),
       ),
-      errorBorder: OutlineInputBorder(
+
+      errorBorder:
+      OutlineInputBorder(
         borderRadius:
-        BorderRadius.circular(18),
-        borderSide: const BorderSide(
-          color: Colors.redAccent,
+        BorderRadius.circular(
+          18,
+        ),
+        borderSide:
+        const BorderSide(
+          color:
+          Colors.redAccent,
           width: 1.2,
         ),
       ),
+
       focusedErrorBorder:
       OutlineInputBorder(
         borderRadius:
-        BorderRadius.circular(18),
-        borderSide: const BorderSide(
-          color: Colors.redAccent,
+        BorderRadius.circular(
+          18,
+        ),
+        borderSide:
+        const BorderSide(
+          color:
+          Colors.redAccent,
           width: 1.4,
         ),
       ),
     );
   }
 }
+
+// ===========================================================
+// INPUT LABEL
+// ===========================================================
 
 class _InputLabel extends StatelessWidget {
   final IconData icon;
@@ -762,21 +1521,35 @@ class _InputLabel extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(
+      BuildContext context,
+      ) {
     return Row(
       children: [
         Icon(
           icon,
           size: 19,
-          color: const Color(0xFF064A86),
+          color:
+          const Color(
+            0xFF064A86,
+          ),
         ),
-        const SizedBox(width: 7),
+
+        const SizedBox(
+          width: 7,
+        ),
+
         Text(
           title,
-          style: const TextStyle(
-            color: Color(0xFF102A56),
+          style:
+          const TextStyle(
+            color:
+            Color(
+              0xFF102A56,
+            ),
             fontSize: 15,
-            fontWeight: FontWeight.w700,
+            fontWeight:
+            FontWeight.w700,
           ),
         ),
       ],

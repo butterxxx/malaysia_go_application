@@ -6,7 +6,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'database/database_link.dart';
 import 'login_page.dart';
 import 'main_homepage.dart';
-import 'admin_homepage.dart';
+//import 'admin_homepage.dart';
 
 class AuthGate extends StatefulWidget {
   const AuthGate({super.key});
@@ -19,7 +19,9 @@ class _AuthGateState extends State<AuthGate> {
   StreamSubscription<AuthState>? _authSubscription;
 
   Session? _session;
+
   String? _role;
+
   bool _isLoading = true;
 
   @override
@@ -29,14 +31,16 @@ class _AuthGateState extends State<AuthGate> {
     _session =
         DatabaseLink.client.auth.currentSession;
 
-    _refreshAuthState();
+    _loadUserRole();
 
     _authSubscription =
-        DatabaseLink.client.auth.onAuthStateChange.listen(
+        DatabaseLink.client.auth
+            .onAuthStateChange
+            .listen(
               (AuthState data) async {
-            await _refreshAuthState(
-              session: data.session,
-            );
+            _session = data.session;
+
+            await _loadUserRole();
           },
           onError: (
               Object error,
@@ -49,41 +53,56 @@ class _AuthGateState extends State<AuthGate> {
         );
   }
 
-  Future<void> _refreshAuthState({
-    Session? session,
-  }) async {
+  // =====================================================
+  // LOAD USER ROLE
+  // =====================================================
+
+  Future<void> _loadUserRole() async {
     if (!mounted) return;
 
-    final activeSession =
-        session ??
-            DatabaseLink.client.auth.currentSession;
+    final session =
+        DatabaseLink.client.auth.currentSession;
 
-    // No Supabase session -> show LoginPage.
-    if (activeSession == null) {
+    // No session = not logged in
+    if (session == null) {
       setState(() {
         _session = null;
         _role = null;
         _isLoading = false;
       });
+
       return;
     }
 
-    setState(() {
-      _isLoading = true;
-    });
-
     try {
-      final user = activeSession.user;
+      setState(() {
+        _isLoading = true;
+      });
 
+      final user =
+          DatabaseLink.client.auth.currentUser;
+
+      if (user == null) {
+        setState(() {
+          _session = null;
+          _role = null;
+          _isLoading = false;
+        });
+
+        return;
+      }
+
+      // Read role from profiles
       final profile = await DatabaseLink.client
           .from('profiles')
-          .select('id, role')
+          .select(
+        'id, role',
+      )
           .eq('id', user.id)
           .maybeSingle();
 
       if (profile == null) {
-        // A valid auth account without a public profile
-        // should not enter the application.
+        // Profile missing, don't allow login
         await DatabaseLink.client.auth.signOut();
 
         if (!mounted) return;
@@ -93,6 +112,7 @@ class _AuthGateState extends State<AuthGate> {
           _role = null;
           _isLoading = false;
         });
+
         return;
       }
 
@@ -101,24 +121,10 @@ class _AuthGateState extends State<AuthGate> {
           .trim()
           .toLowerCase();
 
-      // Only allow known application roles.
-      if (role != 'user' && role != 'admin') {
-        await DatabaseLink.client.auth.signOut();
-
-        if (!mounted) return;
-
-        setState(() {
-          _session = null;
-          _role = null;
-          _isLoading = false;
-        });
-        return;
-      }
-
       if (!mounted) return;
 
       setState(() {
-        _session = activeSession;
+        _session = session;
         _role = role;
         _isLoading = false;
       });
@@ -129,11 +135,7 @@ class _AuthGateState extends State<AuthGate> {
 
       if (!mounted) return;
 
-      // Do not accidentally route an unknown role
-      // to the user homepage.
       setState(() {
-        _session = activeSession;
-        _role = null;
         _isLoading = false;
       });
     }
@@ -147,6 +149,7 @@ class _AuthGateState extends State<AuthGate> {
 
   @override
   Widget build(BuildContext context) {
+    // Loading session / role
     if (_isLoading) {
       return const Scaffold(
         backgroundColor: Colors.white,
@@ -158,78 +161,26 @@ class _AuthGateState extends State<AuthGate> {
       );
     }
 
-    // Not logged in
+    // ===============================================
+    // NO SESSION → LOGIN
+    // ===============================================
+
     if (_session == null) {
       return const LoginPage();
     }
 
-    // Admin
+    // ===============================================
+    // ADMIN
+    // ===============================================
+
     if (_role == 'admin') {
-      return const AdminHomePage();
+      //return const AdminHomePage();
     }
 
-    // Normal user
-    if (_role == 'user') {
-      return const MalaysiaGoHomePage();
-    }
+    // ===============================================
+    // USER
+    // ===============================================
 
-    // Session exists but role could not be loaded.
-    return Scaffold(
-      backgroundColor: Colors.white,
-      body: SafeArea(
-        child: Center(
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Icon(
-                  Icons.error_outline_rounded,
-                  size: 48,
-                  color: Color(0xFF064A86),
-                ),
-                const SizedBox(height: 14),
-                const Text(
-                  'Unable to load your account.',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    color: Color(0xFF102257),
-                    fontSize: 18,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                const Text(
-                  'Please check your connection and try again.',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    color: Color(0xFF7A8499),
-                  ),
-                ),
-                const SizedBox(height: 18),
-                ElevatedButton(
-                  onPressed: () {
-                    _refreshAuthState();
-                  },
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor:
-                    const Color(0xFF064A86),
-                    foregroundColor: Colors.white,
-                  ),
-                  child: const Text('Try Again'),
-                ),
-                TextButton(
-                  onPressed: () async {
-                    await DatabaseLink.client.auth
-                        .signOut();
-                  },
-                  child: const Text('Back to Login'),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
+    return const MalaysiaGoHomePage();
   }
 }

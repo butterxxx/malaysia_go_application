@@ -6,7 +6,7 @@ import 'auth_gate.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  // Initialize Supabase first
+  // Supabase must be initialized BEFORE AuthGate reads currentSession.
   await DatabaseLink.initialize();
 
   runApp(
@@ -22,27 +22,22 @@ class MalaysiaGoApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      debugShowCheckedModeBanner: false,
-
       title: 'Malaysia GO',
-
+      debugShowCheckedModeBanner: false,
       theme: ThemeData(
         useMaterial3: true,
-
-        scaffoldBackgroundColor:
-        Colors.white,
-
+        scaffoldBackgroundColor: Colors.white,
         fontFamily: 'Arial',
-
-        colorScheme:
-        ColorScheme.fromSeed(
+        colorScheme: ColorScheme.fromSeed(
           seedColor:
           const Color(0xFF064A86),
         ),
       ),
 
-      // IMPORTANT:
-      // AuthGate controls Login / User / Admin
+      // AuthGate handles:
+      // no session -> LoginPage
+      // user       -> MalaysiaGoHomePage
+      // admin      -> AdminHomePage
       home: const AuthGate(),
     );
   }
