@@ -3,7 +3,6 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'signup_page.dart';
 import 'database/database_link.dart';
-import 'main_homepage.dart';
 
 class LoginPage extends StatefulWidget {
   const LoginPage({super.key});
@@ -15,16 +14,16 @@ class LoginPage extends StatefulWidget {
 class _LoginPageState extends State<LoginPage> {
   final _formKey = GlobalKey<FormState>();
 
-  final emailController = TextEditingController();
-  final passwordController = TextEditingController();
+  final TextEditingController emailController = TextEditingController();
+  final TextEditingController passwordController = TextEditingController();
 
   bool obscurePassword = true;
   bool isLoading = false;
 
-  static const navy = Color(0xFF064A86);
-  static const lightBlue = Color(0xFFF3F8FF);
-  static const orange = Color(0xFFFFB51B);
-  static const greyText = Color(0xFF7A8499);
+  static const Color navy = Color(0xFF064A86);
+  static const Color lightBlue = Color(0xFFF3F8FF);
+  static const Color orange = Color(0xFFFFB51B);
+  static const Color greyText = Color(0xFF7A8499);
 
   @override
   void dispose() {
@@ -36,7 +35,9 @@ class _LoginPageState extends State<LoginPage> {
   String? _validateEmail(String? value) {
     final email = value?.trim() ?? '';
 
-    if (email.isEmpty) return 'Please enter your email.';
+    if (email.isEmpty) {
+      return 'Please enter your email.';
+    }
 
     final emailRegex = RegExp(
       r"^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$",
@@ -53,23 +54,32 @@ class _LoginPageState extends State<LoginPage> {
     if ((value ?? '').isEmpty) {
       return 'Please enter your password.';
     }
+
     return null;
   }
 
   Future<void> _login() async {
     FocusScope.of(context).unfocus();
 
-    if (!(_formKey.currentState?.validate() ?? false)) return;
+    final valid =
+        _formKey.currentState?.validate() ?? false;
 
-    setState(() => isLoading = true);
+    if (!valid) return;
+
+    setState(() {
+      isLoading = true;
+    });
 
     try {
-      final email = emailController.text.trim().toLowerCase();
-      final password = passwordController.text;
+      final email =
+      emailController.text.trim().toLowerCase();
 
-      // Supabase Authentication
+      final password =
+          passwordController.text;
+
       final AuthResponse response =
-      await DatabaseLink.client.auth.signInWithPassword(
+      await DatabaseLink.client.auth
+          .signInWithPassword(
         email: email,
         password: password,
       );
@@ -77,97 +87,109 @@ class _LoginPageState extends State<LoginPage> {
       final user = response.user;
 
       if (user == null) {
-        throw const AuthException('Unable to login.');
+        throw const AuthException(
+          'Unable to login. Please try again.',
+        );
       }
 
-      // Extra check for projects using Confirm Email.
-      if (user.emailConfirmedAt == null) {
+      // Check profile exists
+      final profile = await DatabaseLink.client
+          .from('profiles')
+          .select(
+        'id, full_name, email, role, avatar_url, xp',
+      )
+          .eq('id', user.id)
+          .maybeSingle();
+
+      if (profile == null) {
         await DatabaseLink.client.auth.signOut();
 
         if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text(
-              'Please verify your email before logging in.',
-            ),
-          ),
+
+        _showErrorMessage(
+          'User profile could not be found.',
         );
+
         return;
       }
 
-      // Read Malaysia GO profile / role from public.profiles.
-      final profile = await DatabaseLink.client
-          .from('profiles')
-          .select('id, full_name, email, role, avatar_url')
-          .eq('id', user.id)
-          .single();
-
-      final role = (profile['role'] as String? ?? 'user').toLowerCase();
-
-      if (!mounted) return;
-
-      if (role == 'admin') {
-        // TODO: When AdminHomePage is ready, navigate there instead.
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Admin login successful.'),
-          ),
-        );
-
-        Navigator.pushReplacement(
-          context,
-          MaterialPageRoute(
-            builder: (_) => const MalaysiaGoHomePage(),
-          ),
-        );
-      } else {
-        Navigator.pushReplacement(
-          context,
-          MaterialPageRoute(
-            builder: (_) => const MalaysiaGoHomePage(),
-          ),
-        );
-      }
+      // No Navigator here.
+      //
+      // AuthGate will:
+      // 1. detect session
+      // 2. read role
+      // 3. navigate user/admin automatically
     } on AuthException catch (e) {
       if (!mounted) return;
 
       String message = e.message;
       final lower = message.toLowerCase();
 
-      if (lower.contains('invalid login credentials')) {
-        message = 'Incorrect email or password.';
-      } else if (lower.contains('email not confirmed')) {
-        message = 'Please verify your email before logging in.';
-      } else if (lower.contains('too many requests')) {
-        message = 'Too many attempts. Please try again later.';
+      if (lower.contains(
+        'invalid login credentials',
+      )) {
+        message =
+        'Incorrect email or password.';
+      } else if (
+      lower.contains('too many requests') ||
+          lower.contains('rate limit')) {
+        message =
+        'Too many attempts. Please try again later.';
       }
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(message)),
-      );
+      _showErrorMessage(message);
     } on PostgrestException catch (e) {
       if (!mounted) return;
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Unable to load user profile: ${e.message}'),
-        ),
+      _showErrorMessage(
+        'Unable to load user profile: ${e.message}',
       );
     } catch (_) {
       if (!mounted) return;
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Something went wrong. Please check your internet connection.',
-          ),
-        ),
+      _showErrorMessage(
+        'Something went wrong. Please check your internet connection.',
       );
     } finally {
       if (mounted) {
-        setState(() => isLoading = false);
+        setState(() {
+          isLoading = false;
+        });
       }
     }
+  }
+
+  void _showErrorMessage(String message) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          behavior: SnackBarBehavior.floating,
+          margin: const EdgeInsets.all(18),
+          backgroundColor: const Color(0xFFD64545),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+          ),
+          content: Row(
+            children: [
+              const Icon(
+                Icons.error_outline_rounded,
+                color: Colors.white,
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  message,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
   }
 
   InputDecoration _inputDecoration({
@@ -177,12 +199,19 @@ class _LoginPageState extends State<LoginPage> {
   }) {
     return InputDecoration(
       hintText: hint,
-      hintStyle: const TextStyle(color: Color(0xFFADB5C4)),
-      prefixIcon: Icon(icon, color: navy),
+      hintStyle: const TextStyle(
+        color: Color(0xFFADB5C4),
+      ),
+      prefixIcon: Icon(
+        icon,
+        color: navy,
+      ),
       suffixIcon: suffixIcon,
       filled: true,
       fillColor: lightBlue,
-      contentPadding: const EdgeInsets.symmetric(vertical: 17),
+      contentPadding: const EdgeInsets.symmetric(
+        vertical: 17,
+      ),
       errorMaxLines: 2,
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(18),
@@ -190,15 +219,22 @@ class _LoginPageState extends State<LoginPage> {
       ),
       enabledBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(18),
-        borderSide: const BorderSide(color: Color(0xFFE5EEFA)),
+        borderSide: const BorderSide(
+          color: Color(0xFFE5EEFA),
+        ),
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(18),
-        borderSide: const BorderSide(color: navy, width: 1.4),
+        borderSide: const BorderSide(
+          color: navy,
+          width: 1.4,
+        ),
       ),
       errorBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(18),
-        borderSide: const BorderSide(color: Colors.redAccent),
+        borderSide: const BorderSide(
+          color: Colors.redAccent,
+        ),
       ),
       focusedErrorBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(18),
@@ -216,10 +252,13 @@ class _LoginPageState extends State<LoginPage> {
       backgroundColor: Colors.white,
       body: SafeArea(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(horizontal: 26),
+          padding: const EdgeInsets.symmetric(
+            horizontal: 26,
+          ),
           child: Form(
             key: _formKey,
-            autovalidateMode: AutovalidateMode.onUserInteraction,
+            autovalidateMode:
+            AutovalidateMode.onUserInteraction,
             child: Column(
               children: [
                 const SizedBox(height: 14),
@@ -234,16 +273,24 @@ class _LoginPageState extends State<LoginPage> {
                       shape: BoxShape.circle,
                       boxShadow: [
                         BoxShadow(
-                          color: Colors.black.withValues(alpha: 0.08),
+                          color: Colors.black.withValues(
+                            alpha: 0.08,
+                          ),
                           blurRadius: 12,
                           offset: const Offset(0, 4),
                         ),
                       ],
                     ),
                     child: IconButton(
-                      onPressed:
-                      isLoading ? null : () => Navigator.pop(context),
-                      icon: const Icon(Icons.arrow_back, color: navy),
+                      onPressed: isLoading
+                          ? null
+                          : () {
+                        Navigator.maybePop(context);
+                      },
+                      icon: const Icon(
+                        Icons.arrow_back,
+                        color: navy,
+                      ),
                     ),
                   ),
                 ),
@@ -285,6 +332,7 @@ class _LoginPageState extends State<LoginPage> {
                   icon: Icons.email_outlined,
                   title: 'Email',
                 ),
+
                 const SizedBox(height: 8),
 
                 TextFormField(
@@ -306,6 +354,7 @@ class _LoginPageState extends State<LoginPage> {
                   icon: Icons.lock_outline,
                   title: 'Password',
                 ),
+
                 const SizedBox(height: 8),
 
                 TextFormField(
@@ -314,16 +363,19 @@ class _LoginPageState extends State<LoginPage> {
                   textInputAction: TextInputAction.done,
                   validator: _validatePassword,
                   onFieldSubmitted: (_) {
-                    if (!isLoading) _login();
+                    if (!isLoading) {
+                      _login();
+                    }
                   },
                   decoration: _inputDecoration(
                     hint: 'Enter your password',
                     icon: Icons.lock_outline,
                     suffixIcon: IconButton(
                       onPressed: () {
-                        setState(
-                              () => obscurePassword = !obscurePassword,
-                        );
+                        setState(() {
+                          obscurePassword =
+                          !obscurePassword;
+                        });
                       },
                       icon: Icon(
                         obscurePassword
@@ -359,23 +411,27 @@ class _LoginPageState extends State<LoginPage> {
                   width: double.infinity,
                   height: 54,
                   child: ElevatedButton(
-                    onPressed: isLoading ? null : _login,
+                    onPressed:
+                    isLoading ? null : _login,
                     style: ElevatedButton.styleFrom(
                       backgroundColor: navy,
                       foregroundColor: Colors.white,
                       disabledBackgroundColor:
                       navy.withValues(alpha: 0.55),
                       elevation: 5,
-                      shadowColor: const Color(0x55064A86),
+                      shadowColor:
+                      const Color(0x55064A86),
                       shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(28),
+                        borderRadius:
+                        BorderRadius.circular(28),
                       ),
                     ),
                     child: isLoading
                         ? const SizedBox(
                       width: 23,
                       height: 23,
-                      child: CircularProgressIndicator(
+                      child:
+                      CircularProgressIndicator(
                         strokeWidth: 2.5,
                         color: Colors.white,
                       ),
@@ -384,7 +440,8 @@ class _LoginPageState extends State<LoginPage> {
                       'Login',
                       style: TextStyle(
                         fontSize: 17,
-                        fontWeight: FontWeight.w800,
+                        fontWeight:
+                        FontWeight.w800,
                       ),
                     ),
                   ),
@@ -394,12 +451,27 @@ class _LoginPageState extends State<LoginPage> {
 
                 const Row(
                   children: [
-                    Expanded(child: Divider(color: Color(0xFFE5E7EB))),
-                    Padding(
-                      padding: EdgeInsets.symmetric(horizontal: 12),
-                      child: Text('or', style: TextStyle(color: greyText)),
+                    Expanded(
+                      child: Divider(
+                        color: Color(0xFFE5E7EB),
+                      ),
                     ),
-                    Expanded(child: Divider(color: Color(0xFFE5E7EB))),
+                    Padding(
+                      padding: EdgeInsets.symmetric(
+                        horizontal: 12,
+                      ),
+                      child: Text(
+                        'or',
+                        style: TextStyle(
+                          color: greyText,
+                        ),
+                      ),
+                    ),
+                    Expanded(
+                      child: Divider(
+                        color: Color(0xFFE5E7EB),
+                      ),
+                    ),
                   ],
                 ),
 
@@ -413,13 +485,16 @@ class _LoginPageState extends State<LoginPage> {
                   ),
                   decoration: BoxDecoration(
                     color: const Color(0xFFFFFAED),
-                    borderRadius: BorderRadius.circular(18),
+                    borderRadius:
+                    BorderRadius.circular(18),
                     border: Border.all(
-                      color: const Color(0xFFFFE5A3),
+                      color:
+                      const Color(0xFFFFE5A3),
                     ),
                   ),
                   child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
+                    mainAxisAlignment:
+                    MainAxisAlignment.center,
                     children: [
                       const Text(
                         'New to Malaysia GO?',
@@ -435,7 +510,8 @@ class _LoginPageState extends State<LoginPage> {
                           Navigator.push(
                             context,
                             MaterialPageRoute(
-                              builder: (_) => const SignUpPage(),
+                              builder: (_) =>
+                              const SignUpPage(),
                             ),
                           );
                         },
@@ -443,7 +519,8 @@ class _LoginPageState extends State<LoginPage> {
                           'Sign Up',
                           style: TextStyle(
                             color: navy,
-                            fontWeight: FontWeight.w800,
+                            fontWeight:
+                            FontWeight.w800,
                           ),
                         ),
                       ),
@@ -454,7 +531,8 @@ class _LoginPageState extends State<LoginPage> {
                 const SizedBox(height: 24),
 
                 const Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
+                  mainAxisAlignment:
+                  MainAxisAlignment.center,
                   children: [
                     Icon(
                       Icons.location_on_rounded,

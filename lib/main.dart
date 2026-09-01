@@ -1,15 +1,13 @@
 import 'package:flutter/material.dart';
-import 'welcome_page.dart';
+
 import 'database/database_link.dart';
+import 'auth_gate.dart';
 
 Future<void> main() async {
-  // Make sure Flutter is initialized before using plugins
   WidgetsFlutterBinding.ensureInitialized();
 
-  // Initialize Supabase
   await DatabaseLink.initialize();
 
-  // Start Malaysia GO
   runApp(const MalaysiaGoApp());
 }
 
@@ -19,15 +17,12 @@ class MalaysiaGoApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      debugShowCheckedModeBanner: false,
-
       title: 'Malaysia GO',
+      debugShowCheckedModeBanner: false,
 
       theme: ThemeData(
         useMaterial3: true,
         scaffoldBackgroundColor: Colors.white,
-
-        // App font
         fontFamily: 'Arial',
 
         colorScheme: ColorScheme.fromSeed(
@@ -35,8 +30,8 @@ class MalaysiaGoApp extends StatelessWidget {
         ),
       ),
 
-      // First page when app starts
-      home: const WelcomePage(),
+      // Important
+      home: const AuthGate(),
     );
   }
 }
