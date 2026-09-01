@@ -25,6 +25,9 @@ class MalaysiaGoBottomNavBar extends StatelessWidget {
           clipBehavior: Clip.none,
           alignment: Alignment.bottomCenter,
           children: [
+            // =========================================================
+            // MAIN NAV BAR
+            // =========================================================
             Container(
               height: 76,
               decoration: BoxDecoration(
@@ -41,97 +44,119 @@ class MalaysiaGoBottomNavBar extends StatelessWidget {
                   ),
                 ],
               ),
-              child: Stack(
-                children: [
-                  // LEFT GRASS
-                  Positioned(
-                    left: 6,
-                    bottom: 1,
-                    child: IgnorePointer(
-                      child: SizedBox(
-                        width: 74,
-                        height: 24,
-                        child: Align(
-                          alignment: Alignment.bottomLeft,
-                          child: Image.asset(
-                            'assets/images/left_grass.png',
-                            fit: BoxFit.fitHeight,
-                            height: 24,
-                            errorBuilder: (_, __, ___) =>
-                            const SizedBox.shrink(),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(36),
+                child: Stack(
+                  children: [
+                    // =================================================
+                    // LEFT GRASS
+                    // =================================================
+                    Positioned(
+                      left: 8,
+                      bottom: -18,
+                      child: IgnorePointer(
+                        child: SizedBox(
+                          width: 96,
+                          height: 38,
+                          child: Align(
+                            alignment: Alignment.bottomLeft,
+                            child: Image.asset(
+                              'assets/images/grass1.png',
+                              width: 96,
+                              height: 38,
+                              fit: BoxFit.cover,
+                              alignment: Alignment.bottomLeft,
+                              errorBuilder: (_, __, ___) =>
+                              const SizedBox.shrink(),
+                            ),
                           ),
                         ),
                       ),
                     ),
-                  ),
 
-                  // RIGHT GRASS
-                  Positioned(
-                    right: 6,
-                    bottom: 1,
-                    child: IgnorePointer(
-                      child: SizedBox(
-                        width: 74,
-                        height: 24,
-                        child: Align(
-                          alignment: Alignment.bottomRight,
-                          child: Image.asset(
-                            'assets/images/right_grass.png',
-                            fit: BoxFit.fitHeight,
-                            height: 24,
-                            errorBuilder: (_, __, ___) =>
-                            const SizedBox.shrink(),
+                    // =================================================
+                    // RIGHT GRASS
+                    // =================================================
+                    Positioned(
+                      right: 10,
+                      bottom: -6,
+                      child: IgnorePointer(
+                        child: SizedBox(
+                          width: 96,
+                          height: 38,
+                          child: Align(
+                            alignment: Alignment.bottomRight,
+                            child: Image.asset(
+                              'assets/images/grass2.png',
+                              width: 96,
+                              height: 38,
+                              fit: BoxFit.contain,
+                              alignment: Alignment.bottomRight,
+                              errorBuilder: (_, __, ___) =>
+                              const SizedBox.shrink(),
+                            ),
                           ),
                         ),
                       ),
                     ),
-                  ),
 
-                  Row(
-                    children: [
-                      Expanded(
-                        child: _NavItem(
-                          label: 'Home',
-                          icon: Icons.home_outlined,
-                          selectedIcon: Icons.home_rounded,
-                          selected: currentIndex == 0,
-                          onTap: () => onTap(0),
+                    // =================================================
+                    // NAV ITEMS
+                    // =================================================
+                    Row(
+                      children: [
+                        Expanded(
+                          child: _NavItem(
+                            label: 'Home',
+                            icon: Icons.home_outlined,
+                            selectedIcon: Icons.home_rounded,
+                            selected: currentIndex == 0,
+                            onTap: () => onTap(0),
+                          ),
                         ),
-                      ),
-                      Expanded(
-                        child: _NavItem(
-                          label: 'Explore',
-                          icon: Icons.explore_outlined,
-                          selectedIcon: Icons.explore_rounded,
-                          selected: currentIndex == 1,
-                          onTap: () => onTap(1),
+
+                        Expanded(
+                          child: _NavItem(
+                            label: 'Explore',
+                            icon: Icons.explore_outlined,
+                            selectedIcon: Icons.explore_rounded,
+                            selected: currentIndex == 1,
+                            onTap: () => onTap(1),
+                          ),
                         ),
-                      ),
-                      const SizedBox(width: 84),
-                      Expanded(
-                        child: _NavItem(
-                          label: 'Community',
-                          icon: Icons.groups_2_outlined,
-                          selectedIcon: Icons.groups_2_rounded,
-                          selected: currentIndex == 3,
-                          onTap: () => onTap(3),
+
+                        // 留空间给中间 Scan AR 按钮
+                        const SizedBox(width: 84),
+
+                        Expanded(
+                          child: _NavItem(
+                            label: 'Community',
+                            icon: Icons.groups_2_outlined,
+                            selectedIcon: Icons.groups_2_rounded,
+                            selected: currentIndex == 3,
+                            onTap: () => onTap(3),
+                          ),
                         ),
-                      ),
-                      Expanded(
-                        child: _NavItem(
-                          label: 'Rewards',
-                          icon: Icons.emoji_events_outlined,
-                          selectedIcon: Icons.emoji_events_rounded,
-                          selected: currentIndex == 4,
-                          onTap: () => onTap(4),
+
+                        Expanded(
+                          child: _NavItem(
+                            label: 'Rewards',
+                            icon: Icons.emoji_events_outlined,
+                            selectedIcon: Icons.emoji_events_rounded,
+                            selected: currentIndex == 4,
+                            onTap: () => onTap(4),
+                          ),
                         ),
-                      ),
-                    ],
-                  ),
-                ],
+                      ],
+                    ),
+                  ],
+                ),
               ),
             ),
 
+            // =========================================================
+            // CENTER SCAN AR BUTTON
+            // =========================================================
             Positioned(
               top: 0,
               child: Column(
@@ -167,7 +192,9 @@ class MalaysiaGoBottomNavBar extends StatelessWidget {
                       ),
                     ),
                   ),
+
                   const SizedBox(height: 2),
+
                   const Text(
                     'Scan AR',
                     style: TextStyle(
@@ -186,6 +213,9 @@ class MalaysiaGoBottomNavBar extends StatelessWidget {
   }
 }
 
+// =========================================================
+// NAV ITEM
+// =========================================================
 class _NavItem extends StatelessWidget {
   final String label;
   final IconData icon;
@@ -220,7 +250,9 @@ class _NavItem extends StatelessWidget {
               color: selected ? primaryBlue : navy,
               size: 27,
             ),
+
             const SizedBox(height: 3),
+
             Text(
               label,
               maxLines: 1,

@@ -2,8 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
-import 'transport_home_page.dart';
 
+import 'transport_home_page.dart';
+import 'views/ar_heritage_home_page.dart';
 import 'widgets/bottom_navbar.dart';
 
 class MalaysiaGoHomePage extends StatefulWidget {
@@ -76,6 +77,7 @@ class _MalaysiaGoHomePageState extends State<MalaysiaGoHomePage> {
   @override
   void initState() {
     super.initState();
+
     SystemChrome.setSystemUIOverlayStyle(
       const SystemUiOverlayStyle(
         statusBarColor: Colors.transparent,
@@ -98,6 +100,21 @@ class _MalaysiaGoHomePageState extends State<MalaysiaGoHomePage> {
         duration: const Duration(milliseconds: 900),
       ),
     );
+  }
+
+  Future<void> _openARHeritage() async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => const ARHeritageHomePage(),
+      ),
+    );
+
+    if (!mounted) return;
+
+    setState(() {
+      _bottomIndex = 0;
+    });
   }
 
   @override
@@ -130,8 +147,6 @@ class _MalaysiaGoHomePageState extends State<MalaysiaGoHomePage> {
                 ),
               ),
             ),
-
-            // External bottom navbar from bottom_navbar.dart
             Align(
               alignment: Alignment.bottomCenter,
               child: MalaysiaGoBottomNavBar(
@@ -143,7 +158,6 @@ class _MalaysiaGoHomePageState extends State<MalaysiaGoHomePage> {
 
                   switch (index) {
                     case 0:
-                    // Already on Home
                       break;
 
                     case 1:
@@ -151,7 +165,7 @@ class _MalaysiaGoHomePageState extends State<MalaysiaGoHomePage> {
                       break;
 
                     case 2:
-                      _showComingSoon('Scan AR');
+                      _openARHeritage();
                       break;
 
                     case 3:
@@ -170,8 +184,6 @@ class _MalaysiaGoHomePageState extends State<MalaysiaGoHomePage> {
       ),
     );
   }
-
-  // ---------------- HEADER ----------------
 
   Widget _header() {
     return Row(
@@ -270,8 +282,6 @@ class _MalaysiaGoHomePageState extends State<MalaysiaGoHomePage> {
     );
   }
 
-  // ---------------- SEARCH ----------------
-
   Widget _searchBar() {
     return Container(
       height: 52,
@@ -328,8 +338,6 @@ class _MalaysiaGoHomePageState extends State<MalaysiaGoHomePage> {
       ),
     );
   }
-
-  // ---------------- TRIP CARD ----------------
 
   Widget _tripCard() {
     return InkWell(
@@ -485,15 +493,16 @@ class _MalaysiaGoHomePageState extends State<MalaysiaGoHomePage> {
     );
   }
 
-  // ---------------- MAP ----------------
-
   Widget _mapSection() {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const Row(
           children: [
-            Text('🌴', style: TextStyle(fontSize: 25)),
+            Text(
+              '🌴',
+              style: TextStyle(fontSize: 25),
+            ),
             SizedBox(width: 6),
             Text(
               'Exploration Map',
@@ -589,7 +598,10 @@ class _MalaysiaGoHomePageState extends State<MalaysiaGoHomePage> {
                     shape: const CircleBorder(),
                     child: IconButton(
                       onPressed: () {
-                        _mapController.move(_penangCenter, 15.2);
+                        _mapController.move(
+                          _penangCenter,
+                          15.2,
+                        );
                       },
                       icon: const Icon(
                         Icons.my_location_rounded,
@@ -785,8 +797,10 @@ class _MalaysiaGoHomePageState extends State<MalaysiaGoHomePage> {
                 ),
                 onTap: () {
                   final camera = _mapController.camera;
+
                   final nextZoom =
                   (camera.zoom + 1).clamp(11.0, 19.0).toDouble();
+
                   _mapController.move(
                     camera.center,
                     nextZoom,
@@ -808,8 +822,10 @@ class _MalaysiaGoHomePageState extends State<MalaysiaGoHomePage> {
                 ),
                 onTap: () {
                   final camera = _mapController.camera;
+
                   final nextZoom =
                   (camera.zoom - 1).clamp(11.0, 19.0).toDouble();
+
                   _mapController.move(
                     camera.center,
                     nextZoom,
@@ -828,8 +844,6 @@ class _MalaysiaGoHomePageState extends State<MalaysiaGoHomePage> {
       ),
     );
   }
-
-  // ---------------- FEATURE BUTTONS ----------------
 
   Widget _featureButtons() {
     return SizedBox(
@@ -910,8 +924,6 @@ class _MalaysiaGoHomePageState extends State<MalaysiaGoHomePage> {
       ),
     );
   }
-
-  // ---------------- NEARBY ----------------
 
   Widget _nearbySection() {
     return Column(
