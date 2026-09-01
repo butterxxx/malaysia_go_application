@@ -1,44 +1,42 @@
 import 'package:flutter/material.dart';
-
+import 'welcome_page.dart';
 import 'database/database_link.dart';
-import 'auth_gate.dart';
 
 Future<void> main() async {
+  // Make sure Flutter is initialized before using plugins
   WidgetsFlutterBinding.ensureInitialized();
 
-  // Supabase must be initialized BEFORE AuthGate reads currentSession.
+  // Initialize Supabase
   await DatabaseLink.initialize();
 
-  runApp(
-    const MalaysiaGoApp(),
-  );
+  // Start Malaysia GO
+  runApp(const MalaysiaGoApp());
 }
 
 class MalaysiaGoApp extends StatelessWidget {
-  const MalaysiaGoApp({
-    super.key,
-  });
+  const MalaysiaGoApp({super.key});
 
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Malaysia GO',
       debugShowCheckedModeBanner: false,
+
+      title: 'Malaysia GO',
+
       theme: ThemeData(
         useMaterial3: true,
         scaffoldBackgroundColor: Colors.white,
+
+        // App font
         fontFamily: 'Arial',
+
         colorScheme: ColorScheme.fromSeed(
-          seedColor:
-          const Color(0xFF064A86),
+          seedColor: const Color(0xFF064A86),
         ),
       ),
 
-      // AuthGate handles:
-      // no session -> LoginPage
-      // user       -> MalaysiaGoHomePage
-      // admin      -> AdminHomePage
-      home: const AuthGate(),
+      // First page when app starts
+      home: const WelcomePage(),
     );
   }
 }
