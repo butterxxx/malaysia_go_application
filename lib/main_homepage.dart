@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
+import 'transport_home_page.dart';
 
 import 'widgets/bottom_navbar.dart';
 
@@ -846,9 +847,21 @@ class _MalaysiaGoHomePageState extends State<MalaysiaGoHomePage> {
 
   Widget _featureButton(_FeatureItem item) {
     return InkWell(
-      onTap: () => _showComingSoon(
-        item.title.replaceAll('\n', ' '),
-      ),
+      onTap: () {
+        final String featureName = item.title.replaceAll('\n', ' ');
+
+        if (featureName == 'Mobility Guide') {
+          Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (context) => const TransportHomePage(),
+            ),
+          );
+          return;
+        }
+
+        _showComingSoon(featureName);
+      },
       borderRadius: BorderRadius.circular(35),
       child: Column(
         children: [
