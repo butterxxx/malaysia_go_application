@@ -1,5 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
 import 'signup_page.dart';
+import 'database/database_link.dart';
+import 'main_homepage.dart';
 
 class LoginPage extends StatefulWidget {
   const LoginPage({super.key});
@@ -9,10 +13,18 @@ class LoginPage extends StatefulWidget {
 }
 
 class _LoginPageState extends State<LoginPage> {
-  final TextEditingController emailController = TextEditingController();
-  final TextEditingController passwordController = TextEditingController();
+  final _formKey = GlobalKey<FormState>();
+
+  final emailController = TextEditingController();
+  final passwordController = TextEditingController();
 
   bool obscurePassword = true;
+  bool isLoading = false;
+
+  static const navy = Color(0xFF064A86);
+  static const lightBlue = Color(0xFFF3F8FF);
+  static const orange = Color(0xFFFFB51B);
+  static const greyText = Color(0xFF7A8499);
 
   @override
   void dispose() {
@@ -21,334 +33,448 @@ class _LoginPageState extends State<LoginPage> {
     super.dispose();
   }
 
+  String? _validateEmail(String? value) {
+    final email = value?.trim() ?? '';
+
+    if (email.isEmpty) return 'Please enter your email.';
+
+    final emailRegex = RegExp(
+      r"^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$",
+    );
+
+    if (!emailRegex.hasMatch(email)) {
+      return 'Please enter a valid email address.';
+    }
+
+    return null;
+  }
+
+  String? _validatePassword(String? value) {
+    if ((value ?? '').isEmpty) {
+      return 'Please enter your password.';
+    }
+    return null;
+  }
+
+  Future<void> _login() async {
+    FocusScope.of(context).unfocus();
+
+    if (!(_formKey.currentState?.validate() ?? false)) return;
+
+    setState(() => isLoading = true);
+
+    try {
+      final email = emailController.text.trim().toLowerCase();
+      final password = passwordController.text;
+
+      // Supabase Authentication
+      final AuthResponse response =
+      await DatabaseLink.client.auth.signInWithPassword(
+        email: email,
+        password: password,
+      );
+
+      final user = response.user;
+
+      if (user == null) {
+        throw const AuthException('Unable to login.');
+      }
+
+      // Extra check for projects using Confirm Email.
+      if (user.emailConfirmedAt == null) {
+        await DatabaseLink.client.auth.signOut();
+
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Please verify your email before logging in.',
+            ),
+          ),
+        );
+        return;
+      }
+
+      // Read Malaysia GO profile / role from public.profiles.
+      final profile = await DatabaseLink.client
+          .from('profiles')
+          .select('id, full_name, email, role, avatar_url')
+          .eq('id', user.id)
+          .single();
+
+      final role = (profile['role'] as String? ?? 'user').toLowerCase();
+
+      if (!mounted) return;
+
+      if (role == 'admin') {
+        // TODO: When AdminHomePage is ready, navigate there instead.
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Admin login successful.'),
+          ),
+        );
+
+        Navigator.pushReplacement(
+          context,
+          MaterialPageRoute(
+            builder: (_) => const MalaysiaGoHomePage(),
+          ),
+        );
+      } else {
+        Navigator.pushReplacement(
+          context,
+          MaterialPageRoute(
+            builder: (_) => const MalaysiaGoHomePage(),
+          ),
+        );
+      }
+    } on AuthException catch (e) {
+      if (!mounted) return;
+
+      String message = e.message;
+      final lower = message.toLowerCase();
+
+      if (lower.contains('invalid login credentials')) {
+        message = 'Incorrect email or password.';
+      } else if (lower.contains('email not confirmed')) {
+        message = 'Please verify your email before logging in.';
+      } else if (lower.contains('too many requests')) {
+        message = 'Too many attempts. Please try again later.';
+      }
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(message)),
+      );
+    } on PostgrestException catch (e) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Unable to load user profile: ${e.message}'),
+        ),
+      );
+    } catch (_) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Something went wrong. Please check your internet connection.',
+          ),
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => isLoading = false);
+      }
+    }
+  }
+
+  InputDecoration _inputDecoration({
+    required String hint,
+    required IconData icon,
+    Widget? suffixIcon,
+  }) {
+    return InputDecoration(
+      hintText: hint,
+      hintStyle: const TextStyle(color: Color(0xFFADB5C4)),
+      prefixIcon: Icon(icon, color: navy),
+      suffixIcon: suffixIcon,
+      filled: true,
+      fillColor: lightBlue,
+      contentPadding: const EdgeInsets.symmetric(vertical: 17),
+      errorMaxLines: 2,
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(18),
+        borderSide: BorderSide.none,
+      ),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(18),
+        borderSide: const BorderSide(color: Color(0xFFE5EEFA)),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(18),
+        borderSide: const BorderSide(color: navy, width: 1.4),
+      ),
+      errorBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(18),
+        borderSide: const BorderSide(color: Colors.redAccent),
+      ),
+      focusedErrorBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(18),
+        borderSide: const BorderSide(
+          color: Colors.redAccent,
+          width: 1.4,
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    const navy = Color(0xFF064A86);
-    const lightBlue = Color(0xFFF3F8FF);
-    const orange = Color(0xFFFFB51B);
-    const greyText = Color(0xFF7A8499);
-
     return Scaffold(
       backgroundColor: Colors.white,
       body: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.symmetric(horizontal: 26),
-          child: Column(
-            children: [
-              const SizedBox(height: 14),
+          child: Form(
+            key: _formKey,
+            autovalidateMode: AutovalidateMode.onUserInteraction,
+            child: Column(
+              children: [
+                const SizedBox(height: 14),
 
-              // Back button
-              Align(
-                alignment: Alignment.centerLeft,
-                child: Container(
-                  width: 46,
-                  height: 46,
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Container(
+                    width: 46,
+                    height: 46,
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      shape: BoxShape.circle,
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.08),
+                          blurRadius: 12,
+                          offset: const Offset(0, 4),
+                        ),
+                      ],
+                    ),
+                    child: IconButton(
+                      onPressed:
+                      isLoading ? null : () => Navigator.pop(context),
+                      icon: const Icon(Icons.arrow_back, color: navy),
+                    ),
+                  ),
+                ),
+
+                const SizedBox(height: 8),
+
+                Image.asset(
+                  'assets/images/malaysia_go_logo.png',
+                  width: 170,
+                  fit: BoxFit.contain,
+                ),
+
+                const SizedBox(height: 12),
+
+                const Text(
+                  'Welcome Back!',
+                  style: TextStyle(
+                    color: navy,
+                    fontSize: 30,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+
+                const SizedBox(height: 6),
+
+                const Text(
+                  'Login and continue your Malaysia adventure ✨',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: greyText,
+                    fontSize: 14,
+                    height: 1.4,
+                  ),
+                ),
+
+                const SizedBox(height: 30),
+
+                const _InputLabel(
+                  icon: Icons.email_outlined,
+                  title: 'Email',
+                ),
+                const SizedBox(height: 8),
+
+                TextFormField(
+                  controller: emailController,
+                  keyboardType: TextInputType.emailAddress,
+                  textInputAction: TextInputAction.next,
+                  autocorrect: false,
+                  enableSuggestions: false,
+                  validator: _validateEmail,
+                  decoration: _inputDecoration(
+                    hint: 'Enter your email',
+                    icon: Icons.email_outlined,
+                  ),
+                ),
+
+                const SizedBox(height: 20),
+
+                const _InputLabel(
+                  icon: Icons.lock_outline,
+                  title: 'Password',
+                ),
+                const SizedBox(height: 8),
+
+                TextFormField(
+                  controller: passwordController,
+                  obscureText: obscurePassword,
+                  textInputAction: TextInputAction.done,
+                  validator: _validatePassword,
+                  onFieldSubmitted: (_) {
+                    if (!isLoading) _login();
+                  },
+                  decoration: _inputDecoration(
+                    hint: 'Enter your password',
+                    icon: Icons.lock_outline,
+                    suffixIcon: IconButton(
+                      onPressed: () {
+                        setState(
+                              () => obscurePassword = !obscurePassword,
+                        );
+                      },
+                      icon: Icon(
+                        obscurePassword
+                            ? Icons.visibility_off_outlined
+                            : Icons.visibility_outlined,
+                        color: greyText,
+                      ),
+                    ),
+                  ),
+                ),
+
+                const SizedBox(height: 8),
+
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: TextButton(
+                    onPressed: () {
+                      // Connect password reset later.
+                    },
+                    child: const Text(
+                      'Forgot Password?',
+                      style: TextStyle(
+                        color: navy,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ),
+
+                const SizedBox(height: 12),
+
+                SizedBox(
+                  width: double.infinity,
+                  height: 54,
+                  child: ElevatedButton(
+                    onPressed: isLoading ? null : _login,
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: navy,
+                      foregroundColor: Colors.white,
+                      disabledBackgroundColor:
+                      navy.withValues(alpha: 0.55),
+                      elevation: 5,
+                      shadowColor: const Color(0x55064A86),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(28),
+                      ),
+                    ),
+                    child: isLoading
+                        ? const SizedBox(
+                      width: 23,
+                      height: 23,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2.5,
+                        color: Colors.white,
+                      ),
+                    )
+                        : const Text(
+                      'Login',
+                      style: TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                ),
+
+                const SizedBox(height: 22),
+
+                const Row(
+                  children: [
+                    Expanded(child: Divider(color: Color(0xFFE5E7EB))),
+                    Padding(
+                      padding: EdgeInsets.symmetric(horizontal: 12),
+                      child: Text('or', style: TextStyle(color: greyText)),
+                    ),
+                    Expanded(child: Divider(color: Color(0xFFE5E7EB))),
+                  ],
+                ),
+
+                const SizedBox(height: 18),
+
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 18,
+                    vertical: 16,
+                  ),
                   decoration: BoxDecoration(
-                    color: Colors.white,
-                    shape: BoxShape.circle,
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.08),
-                        blurRadius: 12,
-                        offset: const Offset(0, 4),
+                    color: const Color(0xFFFFFAED),
+                    borderRadius: BorderRadius.circular(18),
+                    border: Border.all(
+                      color: const Color(0xFFFFE5A3),
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      const Text(
+                        'New to Malaysia GO?',
+                        style: TextStyle(
+                          color: greyText,
+                          fontSize: 14,
+                        ),
+                      ),
+                      TextButton(
+                        onPressed: isLoading
+                            ? null
+                            : () {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => const SignUpPage(),
+                            ),
+                          );
+                        },
+                        child: const Text(
+                          'Sign Up',
+                          style: TextStyle(
+                            color: navy,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
                       ),
                     ],
                   ),
-                  child: IconButton(
-                    onPressed: () {
-                      Navigator.pop(context);
-                    },
-                    icon: const Icon(
-                      Icons.arrow_back,
-                      color: navy,
-                    ),
-                  ),
                 ),
-              ),
 
-              const SizedBox(height: 8),
+                const SizedBox(height: 24),
 
-              // Malaysia GO logo / mascot
-              Image.asset(
-                'assets/images/malaysia_go_logo.png',
-                width: 170,
-                fit: BoxFit.contain,
-              ),
-
-              const SizedBox(height: 12),
-
-              const Text(
-                'Welcome Back!',
-                style: TextStyle(
-                  color: navy,
-                  fontSize: 30,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-
-              const SizedBox(height: 6),
-
-              const Text(
-                'Login and continue your Malaysia adventure ✨',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  color: greyText,
-                  fontSize: 14,
-                  height: 1.4,
-                ),
-              ),
-
-              const SizedBox(height: 30),
-
-              // Email
-              _InputLabel(
-                icon: Icons.email_outlined,
-                title: 'Email',
-              ),
-
-              const SizedBox(height: 8),
-
-              TextField(
-                controller: emailController,
-                keyboardType: TextInputType.emailAddress,
-                decoration: InputDecoration(
-                  hintText: 'Enter your email',
-                  hintStyle: const TextStyle(
-                    color: Color(0xFFADB5C4),
-                  ),
-                  prefixIcon: const Icon(
-                    Icons.person_outline,
-                    color: navy,
-                  ),
-                  filled: true,
-                  fillColor: lightBlue,
-                  contentPadding: const EdgeInsets.symmetric(
-                    vertical: 17,
-                  ),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(18),
-                    borderSide: BorderSide.none,
-                  ),
-                  enabledBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(18),
-                    borderSide: const BorderSide(
-                      color: Color(0xFFE5EEFA),
-                    ),
-                  ),
-                  focusedBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(18),
-                    borderSide: const BorderSide(
-                      color: navy,
-                      width: 1.4,
-                    ),
-                  ),
-                ),
-              ),
-
-              const SizedBox(height: 20),
-
-              // Password
-              _InputLabel(
-                icon: Icons.lock_outline,
-                title: 'Password',
-              ),
-
-              const SizedBox(height: 8),
-
-              TextField(
-                controller: passwordController,
-                obscureText: obscurePassword,
-                decoration: InputDecoration(
-                  hintText: 'Enter your password',
-                  hintStyle: const TextStyle(
-                    color: Color(0xFFADB5C4),
-                  ),
-                  prefixIcon: const Icon(
-                    Icons.lock_outline,
-                    color: navy,
-                  ),
-                  suffixIcon: IconButton(
-                    onPressed: () {
-                      setState(() {
-                        obscurePassword = !obscurePassword;
-                      });
-                    },
-                    icon: Icon(
-                      obscurePassword
-                          ? Icons.visibility_off_outlined
-                          : Icons.visibility_outlined,
-                      color: greyText,
-                    ),
-                  ),
-                  filled: true,
-                  fillColor: lightBlue,
-                  contentPadding: const EdgeInsets.symmetric(
-                    vertical: 17,
-                  ),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(18),
-                    borderSide: BorderSide.none,
-                  ),
-                  enabledBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(18),
-                    borderSide: const BorderSide(
-                      color: Color(0xFFE5EEFA),
-                    ),
-                  ),
-                  focusedBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(18),
-                    borderSide: const BorderSide(
-                      color: navy,
-                      width: 1.4,
-                    ),
-                  ),
-                ),
-              ),
-
-              const SizedBox(height: 8),
-
-              Align(
-                alignment: Alignment.centerRight,
-                child: TextButton(
-                  onPressed: () {
-                    // Navigate to forgot password page later
-                  },
-                  child: const Text(
-                    'Forgot Password?',
-                    style: TextStyle(
-                      color: navy,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-              ),
-
-              const SizedBox(height: 12),
-
-              // Login button
-              SizedBox(
-                width: double.infinity,
-                height: 54,
-                child: ElevatedButton(
-                  onPressed: () {
-                    // Login logic later
-                  },
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: navy,
-                    foregroundColor: Colors.white,
-                    elevation: 5,
-                    shadowColor: const Color(0x55064A86),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(28),
-                    ),
-                  ),
-                  child: const Text(
-                    'Login',
-                    style: TextStyle(
-                      fontSize: 17,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                ),
-              ),
-
-              const SizedBox(height: 22),
-
-              Row(
-                children: const [
-                  Expanded(
-                    child: Divider(
-                      color: Color(0xFFE5E7EB),
-                    ),
-                  ),
-                  Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 12),
-                    child: Text(
-                      'or',
-                      style: TextStyle(
-                        color: greyText,
-                      ),
-                    ),
-                  ),
-                  Expanded(
-                    child: Divider(
-                      color: Color(0xFFE5E7EB),
-                    ),
-                  ),
-                ],
-              ),
-
-              const SizedBox(height: 18),
-
-              // Sign up
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 18,
-                  vertical: 16,
-                ),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFFFFAED),
-                  borderRadius: BorderRadius.circular(18),
-                  border: Border.all(
-                    color: const Color(0xFFFFE5A3),
-                  ),
-                ),
-                child: Row(
+                const Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    const Text(
-                      "New to Malaysia GO?",
+                    Icon(
+                      Icons.location_on_rounded,
+                      color: orange,
+                      size: 18,
+                    ),
+                    SizedBox(width: 6),
+                    Text(
+                      'Your next Malaysian adventure awaits!',
                       style: TextStyle(
                         color: greyText,
-                        fontSize: 14,
-                      ),
-                    ),
-                    TextButton(
-                      onPressed: () {
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (context) => const SignUpPage(),
-                          ),
-                        );
-                      },
-                      child: const Text(
-                        'Sign Up',
-                        style: TextStyle(
-                          color: navy,
-                          fontWeight: FontWeight.w800,
-                        ),
+                        fontSize: 12,
                       ),
                     ),
                   ],
                 ),
-              ),
 
-              const SizedBox(height: 24),
-
-              // Small travel message
-              const Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(
-                    Icons.location_on_rounded,
-                    color: orange,
-                    size: 18,
-                  ),
-                  SizedBox(width: 6),
-                  Text(
-                    'Your next Malaysian adventure awaits!',
-                    style: TextStyle(
-                      color: greyText,
-                      fontSize: 12,
-                    ),
-                  ),
-                ],
-              ),
-
-              const SizedBox(height: 24),
-            ],
+                const SizedBox(height: 24),
+              ],
+            ),
           ),
         ),
       ),
