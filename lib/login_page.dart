@@ -61,9 +61,7 @@ class _LoginPageState extends State<LoginPage> {
   Future<void> _login() async {
     FocusScope.of(context).unfocus();
 
-    final valid =
-        _formKey.currentState?.validate() ?? false;
-
+    final valid = _formKey.currentState?.validate() ?? false;
     if (!valid) return;
 
     setState(() {
@@ -71,15 +69,11 @@ class _LoginPageState extends State<LoginPage> {
     });
 
     try {
-      final email =
-      emailController.text.trim().toLowerCase();
-
-      final password =
-          passwordController.text;
+      final email = emailController.text.trim().toLowerCase();
+      final password = passwordController.text;
 
       final AuthResponse response =
-      await DatabaseLink.client.auth
-          .signInWithPassword(
+      await DatabaseLink.client.auth.signInWithPassword(
         email: email,
         password: password,
       );
@@ -92,12 +86,11 @@ class _LoginPageState extends State<LoginPage> {
         );
       }
 
-      // Check profile exists
+      // Make sure the public profile exists.
+      // AuthGate will read the role and decide which homepage to show.
       final profile = await DatabaseLink.client
           .from('profiles')
-          .select(
-        'id, full_name, email, role, avatar_url, xp',
-      )
+          .select('id, full_name, email, role, avatar_url, xp')
           .eq('id', user.id)
           .maybeSingle();
 
@@ -109,32 +102,29 @@ class _LoginPageState extends State<LoginPage> {
         _showErrorMessage(
           'User profile could not be found.',
         );
-
         return;
       }
 
-      // No Navigator here.
+      // IMPORTANT:
+      // Do NOT Navigator.push() here.
       //
-      // AuthGate will:
-      // 1. detect session
-      // 2. read role
-      // 3. navigate user/admin automatically
+      // signInWithPassword creates the Supabase session.
+      // AuthGate listens for the auth change, reads profiles.role,
+      // and automatically changes:
+      //
+      // user  -> MalaysiaGoHomePage
+      // admin -> AdminHomePage
     } on AuthException catch (e) {
       if (!mounted) return;
 
       String message = e.message;
       final lower = message.toLowerCase();
 
-      if (lower.contains(
-        'invalid login credentials',
-      )) {
-        message =
-        'Incorrect email or password.';
-      } else if (
-      lower.contains('too many requests') ||
+      if (lower.contains('invalid login credentials')) {
+        message = 'Incorrect email or password.';
+      } else if (lower.contains('too many requests') ||
           lower.contains('rate limit')) {
-        message =
-        'Too many attempts. Please try again later.';
+        message = 'Too many attempts. Please try again later.';
       }
 
       _showErrorMessage(message);
@@ -144,8 +134,10 @@ class _LoginPageState extends State<LoginPage> {
       _showErrorMessage(
         'Unable to load user profile: ${e.message}',
       );
-    } catch (_) {
+    } catch (e) {
       if (!mounted) return;
+
+      debugPrint('Login error: $e');
 
       _showErrorMessage(
         'Something went wrong. Please check your internet connection.',
