@@ -1,18 +1,14 @@
 import 'package:flutter/material.dart';
 
-class TransportHomeColors {
-  static const Color primaryBlue = Color(0xFF0A2F83);
-  static const Color brightBlue = Color(0xFF1677FF);
-  static const Color darkText = Color(0xFF111B35);
-  static const Color greyText = Color(0xFF68758D);
-  static const Color pageBackground = Color(0xFFF6F8FC);
-}
+import '../utils/transport_module_colors.dart';
 
 class TransportHeader extends StatelessWidget {
+  final VoidCallback onBackTap;
   final VoidCallback onNotificationTap;
 
   const TransportHeader({
     super.key,
+    required this.onBackTap,
     required this.onNotificationTap,
   });
 
@@ -22,46 +18,88 @@ class TransportHeader extends StatelessWidget {
       width: double.infinity,
       height: 275,
       child: Stack(
+        clipBehavior: Clip.none,
         children: [
           Positioned.fill(
             child: Image.asset(
-              'assets/images/transport_header.png',
+              'assets/images/transport/transport_header_bg.png',
               fit: BoxFit.cover,
               alignment: Alignment.bottomCenter,
             ),
           ),
+          Positioned(
+            right: 0,
+            bottom: -1,
+            child: SizedBox(
+              width: 175,
+              height: 205,
+              child: Image.asset(
+                'assets/images/transport/transporttiger.png',
+                fit: BoxFit.contain,
+                alignment: Alignment.bottomRight,
+              ),
+            ),
+          ),
+          Positioned(
+            left: 14,
+            top: 12,
+            child: Material(
+              color: Colors.white,
+              shape: const CircleBorder(),
+              elevation: 2,
+              shadowColor: const Color(0x22000000),
+              child: InkWell(
+                onTap: onBackTap,
+                customBorder: const CircleBorder(),
+                child: const SizedBox(
+                  width: 40,
+                  height: 40,
+                  child: Icon(
+                    Icons.arrow_back_ios_new_rounded,
+                    color:
+                    TransportModuleColors.primaryBlue,
+                    size: 18,
+                  ),
+                ),
+              ),
+            ),
+          ),
           const Positioned(
-            left: 30,
-            top: 25,
+            left: 29,
+            top: 67,
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment:
+              CrossAxisAlignment.start,
               children: [
                 Text(
                   'Good morning,',
                   style: TextStyle(
-                    color: TransportHomeColors.primaryBlue,
-                    fontSize: 23,
+                    color:
+                    TransportModuleColors.primaryBlue,
+                    fontSize: 22,
+                    height: 1,
                     fontWeight: FontWeight.w800,
-                    height: 1.05,
                   ),
                 ),
-                SizedBox(height: 5),
+                SizedBox(height: 7),
                 Row(
                   children: [
                     Text(
                       'Traveler!',
                       style: TextStyle(
-                        color: TransportHomeColors.primaryBlue,
-                        fontSize: 32,
-                        fontWeight: FontWeight.w900,
+                        color:
+                        TransportModuleColors
+                            .primaryBlue,
+                        fontSize: 30,
                         height: 1,
+                        fontWeight: FontWeight.w900,
                       ),
                     ),
-                    SizedBox(width: 7),
+                    SizedBox(width: 6),
                     Text(
                       '👋',
                       style: TextStyle(
-                        fontSize: 26,
+                        fontSize: 24,
                       ),
                     ),
                   ],
@@ -71,7 +109,7 @@ class TransportHeader extends StatelessWidget {
                   'Plan smart, travel better',
                   style: TextStyle(
                     color: Color(0xFF40577F),
-                    fontSize: 14,
+                    fontSize: 13,
                     fontWeight: FontWeight.w500,
                   ),
                 ),
@@ -79,20 +117,21 @@ class TransportHeader extends StatelessWidget {
             ),
           ),
           Positioned(
-            top: 14,
-            right: 17,
+            top: 12,
+            right: 15,
             child: InkWell(
               onTap: onNotificationTap,
-              borderRadius: BorderRadius.circular(50),
+              customBorder: const CircleBorder(),
               child: Container(
-                width: 44,
-                height: 44,
+                width: 42,
+                height: 42,
                 decoration: BoxDecoration(
                   color: Colors.white,
                   shape: BoxShape.circle,
                   boxShadow: [
                     BoxShadow(
-                      color: Colors.black.withOpacity(0.08),
+                      color:
+                      Colors.black.withOpacity(0.08),
                       blurRadius: 12,
                       offset: const Offset(0, 4),
                     ),
@@ -103,8 +142,9 @@ class TransportHeader extends StatelessWidget {
                   children: [
                     const Icon(
                       Icons.notifications_none_rounded,
-                      color: TransportHomeColors.primaryBlue,
-                      size: 26,
+                      color:
+                      TransportModuleColors.primaryBlue,
+                      size: 25,
                     ),
                     Positioned(
                       top: 7,
@@ -113,7 +153,8 @@ class TransportHeader extends StatelessWidget {
                         width: 8,
                         height: 8,
                         decoration: const BoxDecoration(
-                          color: Color(0xFFFF3F4F),
+                          color: TransportModuleColors
+                              .notificationRed,
                           shape: BoxShape.circle,
                         ),
                       ),
@@ -129,20 +170,28 @@ class TransportHeader extends StatelessWidget {
   }
 }
 
-class TransportSearchLocationCard extends StatelessWidget {
+class TransportSearchLocationCard
+    extends StatelessWidget {
   final TextEditingController controller;
   final FocusNode focusNode;
   final String location;
+  final bool isDetectingLocation;
+
   final VoidCallback onSearch;
+  final VoidCallback onClearSearch;
   final VoidCallback onLocationTap;
+  final VoidCallback onDetectLocationTap;
 
   const TransportSearchLocationCard({
     super.key,
     required this.controller,
     required this.focusNode,
     required this.location,
+    required this.isDetectingLocation,
     required this.onSearch,
+    required this.onClearSearch,
     required this.onLocationTap,
+    required this.onDetectLocationTap,
   });
 
   @override
@@ -163,7 +212,7 @@ class TransportSearchLocationCard extends StatelessWidget {
       child: Column(
         children: [
           SizedBox(
-            height: 65,
+            height: 64,
             child: Padding(
               padding: const EdgeInsets.symmetric(
                 horizontal: 17,
@@ -172,51 +221,56 @@ class TransportSearchLocationCard extends StatelessWidget {
                 children: [
                   const Icon(
                     Icons.search_rounded,
-                    color: TransportHomeColors.primaryBlue,
-                    size: 27,
+                    color:
+                    TransportModuleColors.primaryBlue,
+                    size: 26,
                   ),
                   const SizedBox(width: 12),
                   Expanded(
                     child: TextField(
                       controller: controller,
                       focusNode: focusNode,
-                      keyboardType: TextInputType.text,
-                      textInputAction: TextInputAction.search,
+                      textInputAction:
+                      TextInputAction.search,
                       onSubmitted: (_) {
                         onSearch();
                       },
                       style: const TextStyle(
-                        color: TransportHomeColors.primaryBlue,
+                        color:
+                        TransportModuleColors
+                            .primaryBlue,
                         fontSize: 15,
                         fontWeight: FontWeight.w700,
                       ),
-                      decoration: const InputDecoration(
-                        hintText: 'Where would you like to go?',
+                      decoration:
+                      const InputDecoration(
+                        hintText:
+                        'Where would you like to go?',
                         hintStyle: TextStyle(
-                          color: TransportHomeColors.primaryBlue,
+                          color:
+                          TransportModuleColors
+                              .primaryBlue,
                           fontSize: 15,
                           fontWeight: FontWeight.w700,
                         ),
                         border: InputBorder.none,
                         enabledBorder: InputBorder.none,
                         focusedBorder: InputBorder.none,
-                        contentPadding: EdgeInsets.zero,
                       ),
                     ),
                   ),
-                  const SizedBox(width: 5),
                   InkWell(
                     onTap: () {
                       if (controller.text.isNotEmpty) {
-                        controller.clear();
+                        onClearSearch();
+                      } else {
+                        focusNode.requestFocus();
                       }
-
-                      focusNode.requestFocus();
                     },
-                    borderRadius: BorderRadius.circular(30),
+                    customBorder: const CircleBorder(),
                     child: Container(
-                      width: 33,
-                      height: 33,
+                      width: 32,
+                      height: 32,
                       decoration: const BoxDecoration(
                         color: Color(0xFFF2F5FA),
                         shape: BoxShape.circle,
@@ -225,8 +279,10 @@ class TransportSearchLocationCard extends StatelessWidget {
                         controller.text.isNotEmpty
                             ? Icons.close_rounded
                             : Icons.search_rounded,
-                        color: TransportHomeColors.primaryBlue,
-                        size: 19,
+                        color:
+                        TransportModuleColors
+                            .primaryBlue,
+                        size: 18,
                       ),
                     ),
                   ),
@@ -246,11 +302,12 @@ class TransportSearchLocationCard extends StatelessWidget {
           ),
           InkWell(
             onTap: onLocationTap,
-            borderRadius: const BorderRadius.vertical(
+            borderRadius:
+            const BorderRadius.vertical(
               bottom: Radius.circular(22),
             ),
             child: SizedBox(
-              height: 73,
+              height: 72,
               child: Padding(
                 padding: const EdgeInsets.symmetric(
                   horizontal: 17,
@@ -259,48 +316,91 @@ class TransportSearchLocationCard extends StatelessWidget {
                   children: [
                     const Icon(
                       Icons.location_on_rounded,
+                      color:
+                      TransportModuleColors
+                          .primaryBlue,
                       size: 25,
-                      color: TransportHomeColors.primaryBlue,
                     ),
                     const SizedBox(width: 13),
                     Expanded(
                       child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisAlignment:
+                        MainAxisAlignment.center,
+                        crossAxisAlignment:
+                        CrossAxisAlignment.start,
                         children: [
                           const Text(
                             'Current Location',
                             style: TextStyle(
-                              color: TransportHomeColors.greyText,
+                              color:
+                              TransportModuleColors
+                                  .greyText,
                               fontSize: 11,
-                              fontWeight: FontWeight.w600,
+                              fontWeight:
+                              FontWeight.w600,
                             ),
                           ),
                           const SizedBox(height: 4),
                           Text(
                             location,
                             maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
+                            overflow:
+                            TextOverflow.ellipsis,
                             style: const TextStyle(
-                              color: TransportHomeColors.primaryBlue,
+                              color:
+                              TransportModuleColors
+                                  .primaryBlue,
                               fontSize: 12.5,
-                              fontWeight: FontWeight.w600,
+                              fontWeight:
+                              FontWeight.w700,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          const Text(
+                            'Tap to enter location manually',
+                            style: TextStyle(
+                              color:
+                              TransportModuleColors
+                                  .lightGreyText,
+                              fontSize: 9.5,
                             ),
                           ),
                         ],
                       ),
                     ),
-                    Container(
-                      width: 33,
-                      height: 33,
-                      decoration: const BoxDecoration(
-                        color: Color(0xFFF3F6FB),
-                        shape: BoxShape.circle,
-                      ),
-                      child: const Icon(
-                        Icons.my_location_rounded,
-                        color: TransportHomeColors.primaryBlue,
-                        size: 18,
+                    InkWell(
+                      onTap: onDetectLocationTap,
+                      customBorder:
+                      const CircleBorder(),
+                      child: Container(
+                        width: 36,
+                        height: 36,
+                        decoration: const BoxDecoration(
+                          color:
+                          TransportModuleColors
+                              .lightBlueBackground,
+                          shape: BoxShape.circle,
+                        ),
+                        child: isDetectingLocation
+                            ? const Padding(
+                          padding:
+                          EdgeInsets.all(10),
+                          child:
+                          CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color:
+                            TransportModuleColors
+                                .brightBlue,
+                          ),
+                        )
+                            : const Icon(
+                          Icons
+                              .my_location_rounded,
+                          color:
+                          TransportModuleColors
+                              .primaryBlue,
+                          size: 19,
+                        ),
                       ),
                     ),
                   ],
@@ -314,7 +414,8 @@ class TransportSearchLocationCard extends StatelessWidget {
   }
 }
 
-class TransportFeatureGrid extends StatelessWidget {
+class TransportFeatureGrid
+    extends StatelessWidget {
   final VoidCallback onRecommendationTap;
   final VoidCallback onNearbyTap;
   final VoidCallback onOptimizerTap;
@@ -333,35 +434,36 @@ class TransportFeatureGrid extends StatelessWidget {
     return GridView.count(
       crossAxisCount: 2,
       shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
+      physics:
+      const NeverScrollableScrollPhysics(),
       mainAxisSpacing: 9,
       crossAxisSpacing: 10,
       mainAxisExtent: 80,
       children: [
         _TransportFeatureCard(
-          icon: Icons.directions_bus_rounded,
-          color: const Color(0xFF1677FF),
+          image:
+          'assets/images/transport/transport_recommendation_icon.png',
           title: 'Transportation',
           subtitle: 'Recommendation',
           onTap: onRecommendationTap,
         ),
         _TransportFeatureCard(
-          icon: Icons.location_on_rounded,
-          color: const Color(0xFF18B66C),
+          image:
+          'assets/images/transport/nearby_transport_icon.png',
           title: 'Nearby',
           subtitle: 'Transportation',
           onTap: onNearbyTap,
         ),
         _TransportFeatureCard(
-          icon: Icons.route_rounded,
-          color: const Color(0xFF8A4FF5),
+          image:
+          'assets/images/transport/route_optimizer_icon.png',
           title: 'Route Optimizer',
           subtitle: 'Multi-destination',
           onTap: onOptimizerTap,
         ),
         _TransportFeatureCard(
-          icon: Icons.star_rounded,
-          color: const Color(0xFFFFA313),
+          image:
+          'assets/images/transport/saved_routes_icon.png',
           title: 'Saved Routes',
           subtitle: '& History',
           onTap: onSavedTap,
@@ -371,16 +473,15 @@ class TransportFeatureGrid extends StatelessWidget {
   }
 }
 
-class _TransportFeatureCard extends StatelessWidget {
-  final IconData icon;
-  final Color color;
+class _TransportFeatureCard
+    extends StatelessWidget {
+  final String image;
   final String title;
   final String subtitle;
   final VoidCallback onTap;
 
   const _TransportFeatureCard({
-    required this.icon,
-    required this.color,
+    required this.image,
     required this.title,
     required this.subtitle,
     required this.onTap,
@@ -396,14 +497,16 @@ class _TransportFeatureCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(16),
         child: Container(
           padding: const EdgeInsets.symmetric(
-            horizontal: 11,
-            vertical: 6,
+            horizontal: 9,
+            vertical: 5,
           ),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(16),
+            borderRadius:
+            BorderRadius.circular(16),
             boxShadow: [
               BoxShadow(
-                color: Colors.black.withOpacity(0.045),
+                color:
+                Colors.black.withOpacity(0.045),
                 blurRadius: 10,
                 offset: const Offset(0, 4),
               ),
@@ -411,46 +514,51 @@ class _TransportFeatureCard extends StatelessWidget {
           ),
           child: Row(
             children: [
-              Container(
-                width: 47,
-                height: 47,
-                decoration: BoxDecoration(
-                  color: color,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Icon(
-                  icon,
-                  color: Colors.white,
-                  size: 27,
+              SizedBox(
+                width: 53,
+                height: 53,
+                child: Image.asset(
+                  image,
+                  fit: BoxFit.contain,
                 ),
               ),
-              const SizedBox(width: 10),
+              const SizedBox(width: 8),
               Expanded(
                 child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment:
+                  MainAxisAlignment.center,
+                  crossAxisAlignment:
+                  CrossAxisAlignment.start,
                   children: [
                     Text(
                       title,
                       maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+                      overflow:
+                      TextOverflow.ellipsis,
                       style: const TextStyle(
-                        color: TransportHomeColors.darkText,
+                        color:
+                        TransportModuleColors
+                            .darkText,
                         fontSize: 13.5,
                         height: 1.05,
-                        fontWeight: FontWeight.w800,
+                        fontWeight:
+                        FontWeight.w800,
                       ),
                     ),
                     const SizedBox(height: 4),
                     Text(
                       subtitle,
                       maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+                      overflow:
+                      TextOverflow.ellipsis,
                       style: const TextStyle(
-                        color: TransportHomeColors.darkText,
+                        color:
+                        TransportModuleColors
+                            .darkText,
                         fontSize: 11,
                         height: 1,
-                        fontWeight: FontWeight.w600,
+                        fontWeight:
+                        FontWeight.w600,
                       ),
                     ),
                   ],
@@ -464,7 +572,8 @@ class _TransportFeatureCard extends StatelessWidget {
   }
 }
 
-class TransportExploreBanner extends StatelessWidget {
+class TransportExploreBanner
+    extends StatelessWidget {
   final VoidCallback onTap;
 
   const TransportExploreBanner({
@@ -487,20 +596,18 @@ class TransportExploreBanner extends StatelessWidget {
             children: [
               Positioned.fill(
                 child: Image.asset(
-                  'assets/images/transport_explore_bg.png',
+                  'assets/images/transport/transport_explore_bg.png',
                   fit: BoxFit.cover,
-                  alignment: Alignment.center,
                 ),
               ),
               Positioned(
-                left: 5,
-                bottom: -3,
+                left: 4,
+                bottom: -2,
                 child: Image.asset(
-                  'assets/images/transport_explore_tiger.png',
+                  'assets/images/transport/transport_explore_tiger.png',
                   width: 76,
-                  height: 98,
+                  height: 100,
                   fit: BoxFit.contain,
-                  alignment: Alignment.bottomCenter,
                 ),
               ),
               const Positioned(
@@ -509,7 +616,9 @@ class TransportExploreBanner extends StatelessWidget {
                 child: Text(
                   'Explore Malaysia\nwith Smart Travel!',
                   style: TextStyle(
-                    color: TransportHomeColors.primaryBlue,
+                    color:
+                    TransportModuleColors
+                        .primaryBlue,
                     fontSize: 13.5,
                     height: 1.12,
                     fontWeight: FontWeight.w900,
@@ -536,24 +645,37 @@ class TransportExploreBanner extends StatelessWidget {
                   height: 36,
                   child: ElevatedButton(
                     onPressed: onTap,
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF176BE8),
-                      foregroundColor: Colors.white,
+                    style:
+                    ElevatedButton.styleFrom(
+                      backgroundColor:
+                      TransportModuleColors
+                          .exploreButtonBlue,
+                      foregroundColor:
+                      Colors.white,
                       elevation: 0,
-                      padding: const EdgeInsets.symmetric(
+                      padding:
+                      const EdgeInsets
+                          .symmetric(
                         horizontal: 20,
                       ),
                       minimumSize: Size.zero,
-                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(19),
+                      tapTargetSize:
+                      MaterialTapTargetSize
+                          .shrinkWrap,
+                      shape:
+                      RoundedRectangleBorder(
+                        borderRadius:
+                        BorderRadius.circular(
+                          19,
+                        ),
                       ),
                     ),
                     child: const Text(
                       'Explore Now',
                       style: TextStyle(
                         fontSize: 11,
-                        fontWeight: FontWeight.w700,
+                        fontWeight:
+                        FontWeight.w700,
                       ),
                     ),
                   ),

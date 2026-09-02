@@ -3,7 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 
-import 'transport_home_page.dart';
+import 'views/transport_home_page.dart';
 import 'views/ar_heritage_home_page.dart';
 import 'views/community_home_page.dart';
 import 'widgets/bottom_navbar.dart';
