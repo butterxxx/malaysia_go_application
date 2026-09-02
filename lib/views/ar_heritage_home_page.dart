@@ -164,7 +164,7 @@ class _ARHeritageHomePageState
                 ),
 
                 const MalaysiaGoBottomNavBar(
-                  currentIndex: 2,
+                  currentIndex:  2,
                 ),
               ],
             ),
