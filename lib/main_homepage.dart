@@ -5,6 +5,7 @@ import 'package:latlong2/latlong.dart';
 
 import 'transport_home_page.dart';
 import 'views/ar_heritage_home_page.dart';
+import 'views/community_home_page.dart';
 import 'widgets/bottom_navbar.dart';
 
 class MalaysiaGoHomePage extends StatefulWidget {
@@ -117,6 +118,21 @@ class _MalaysiaGoHomePageState extends State<MalaysiaGoHomePage> {
     });
   }
 
+  Future<void> _openCommunity() async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => const CommunityHomePage(),
+      ),
+    );
+
+    if (!mounted) return;
+
+    setState(() {
+      _bottomIndex = 0;
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -169,7 +185,7 @@ class _MalaysiaGoHomePageState extends State<MalaysiaGoHomePage> {
                       break;
 
                     case 3:
-                      _showComingSoon('Community');
+                      _openCommunity();
                       break;
 
                     case 4:
@@ -871,6 +887,11 @@ class _MalaysiaGoHomePageState extends State<MalaysiaGoHomePage> {
               builder: (context) => const TransportHomePage(),
             ),
           );
+          return;
+        }
+
+        if (featureName == 'Community') {
+          _openCommunity();
           return;
         }
 
