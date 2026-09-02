@@ -1,70 +1,136 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:video_player/video_player.dart';
 
 import '../widgets/bottom_navbar.dart';
+import 'create_post_page.dart';
+import 'my_posts_page.dart';
 
-class CommunityHomePage extends StatefulWidget {
-  const CommunityHomePage({super.key});
+class CommunityHomePage
+    extends StatefulWidget {
+  const CommunityHomePage({
+    super.key,
+  });
 
   @override
-  State<CommunityHomePage> createState() =>
+  State<CommunityHomePage>
+  createState() =>
       _CommunityHomePageState();
 }
 
-class _CommunityHomePageState extends State<CommunityHomePage> {
-  final SupabaseClient supabase = Supabase.instance.client;
+class _CommunityHomePageState
+    extends State<CommunityHomePage> {
+  final SupabaseClient supabase =
+      Supabase.instance.client;
 
-  static const Color navy = Color(0xFF07156B);
-  static const Color primaryBlue = Color(0xFF1267F4);
-  static const Color textGrey = Color(0xFF6D7895);
-  static const Color pageBackground = Color(0xFFF9FBFF);
+  static const Color navy =
+  Color(0xFF07156B);
+
+  static const Color primaryBlue =
+  Color(0xFF1267F4);
+
+  static const Color textGrey =
+  Color(0xFF6D7895);
 
   int selectedTab = 0;
 
   final List<String> feedTabs = [
     'For You',
-    'Following',
     'Friends',
-    'Recent',
   ];
 
+  late Future<
+      List<Map<String, dynamic>>>
+  _postsFuture;
+
+  // =========================================================
+  // INIT
+  // =========================================================
+
   @override
-  Widget build(BuildContext context) {
+  void initState() {
+    super.initState();
+
+    _postsFuture =
+        _loadPosts();
+  }
+
+  // =========================================================
+  // BUILD
+  // =========================================================
+
+  @override
+  Widget build(
+      BuildContext context,
+      ) {
     return Scaffold(
-      backgroundColor: pageBackground,
+      backgroundColor:
+      Colors.white,
+
+      extendBody: true,
+
       body: SafeArea(
-        child: Column(
+        bottom: false,
+
+        child: Stack(
           children: [
-            Expanded(
-              child: RefreshIndicator(
-                onRefresh: _refreshPage,
-                child: SingleChildScrollView(
-                  physics: const AlwaysScrollableScrollPhysics(),
-                  padding: const EdgeInsets.fromLTRB(
+            Positioned.fill(
+              child:
+              RefreshIndicator(
+                color:
+                primaryBlue,
+
+                onRefresh:
+                _refreshPage,
+
+                child:
+                SingleChildScrollView(
+                  physics:
+                  const AlwaysScrollableScrollPhysics(),
+
+                  padding:
+                  const EdgeInsets.fromLTRB(
                     16,
                     8,
                     16,
-                    16,
+                    120,
                   ),
+
                   child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                    crossAxisAlignment:
+                    CrossAxisAlignment
+                        .start,
+
                     children: [
                       _buildHeader(),
 
-                      // Quick actions overlaps header slightly
                       Transform.translate(
-                        offset: const Offset(0, -18),
-                        child: _buildQuickActions(),
+                        offset:
+                        const Offset(
+                          0,
+                          -18,
+                        ),
+
+                        child:
+                        _buildQuickActions(),
                       ),
 
                       Transform.translate(
-                        offset: const Offset(0, -8),
-                        child: _buildCreatePostBox(),
+                        offset:
+                        const Offset(
+                          0,
+                          -8,
+                        ),
+
+                        child:
+                        _buildCreatePostBox(),
                       ),
 
                       _buildFeedTabs(),
 
-                      const SizedBox(height: 5),
+                      const SizedBox(
+                        height: 5,
+                      ),
 
                       _buildPostFeed(),
                     ],
@@ -73,9 +139,12 @@ class _CommunityHomePageState extends State<CommunityHomePage> {
               ),
             ),
 
-            Align(
-              alignment: Alignment.bottomCenter,
-              child: const MalaysiaGoBottomNavBar(
+            const Align(
+              alignment:
+              Alignment.bottomCenter,
+
+              child:
+              MalaysiaGoBottomNavBar(
                 currentIndex: 3,
               ),
             ),
@@ -85,107 +154,195 @@ class _CommunityHomePageState extends State<CommunityHomePage> {
     );
   }
 
-  Future<void> _refreshPage() async {
-    if (!mounted) return;
+  // =========================================================
+  // REFRESH
+  // =========================================================
 
-    setState(() {});
+  Future<void> _refreshPage() async {
+    final newFuture =
+    _loadPosts();
+
+    setState(() {
+      _postsFuture =
+          newFuture;
+    });
+
+    await newFuture;
   }
 
-  // -------------- HEADER ----------------
+  // =========================================================
+  // OPEN CREATE POST
+  // =========================================================
+
+  Future<void>
+  _openCreatePost() async {
+    final bool? created =
+    await Navigator.push<bool>(
+      context,
+
+      MaterialPageRoute(
+        builder: (_) =>
+        const CreatePostPage(),
+      ),
+    );
+
+    if (!mounted) return;
+
+    if (created == true) {
+      await _refreshPage();
+    }
+  }
+
+  // =========================================================
+  // HEADER
+  // =========================================================
+
   Widget _buildHeader() {
     return SizedBox(
       height: 165,
+
       child: Stack(
-        clipBehavior: Clip.none,
+        clipBehavior:
+        Clip.none,
+
         children: [
           const Positioned(
             left: 7,
             top: 36,
+
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment:
+              CrossAxisAlignment
+                  .start,
+
               children: [
                 Text(
                   'Community✨',
-                  style: TextStyle(
+
+                  style:
+                  TextStyle(
                     fontSize: 25,
-                    fontWeight: FontWeight.w800,
+                    fontWeight:
+                    FontWeight
+                        .w800,
                     color: navy,
                   ),
                 ),
 
-                SizedBox(height: 7),
+                SizedBox(
+                  height: 7,
+                ),
 
                 Text(
                   'Share experiences, ask questions,\n'
                       'and discover with fellow explorers!',
-                  style: TextStyle(
+
+                  style:
+                  TextStyle(
                     fontSize: 12,
                     height: 1.5,
-                    color: textGrey,
+                    color:
+                    textGrey,
                   ),
                 ),
               ],
             ),
           ),
 
-          // Tiger
           Positioned(
-            right: 2,
-            bottom: 0,
+            right: -7,
+            bottom: -4,
+
             child: Image.asset(
               'assets/images/tiger_community.png',
-              width: 142,
-              height: 125,
-              fit: BoxFit.contain,
-              errorBuilder: (_, __, ___) {
-                return const SizedBox();
+
+              width: 147,
+              height: 130,
+
+              fit:
+              BoxFit.contain,
+
+              errorBuilder:
+                  (
+                  _,
+                  __,
+                  ___,
+                  ) {
+                return const SizedBox
+                    .shrink();
               },
             ),
           ),
 
-          // Search
           Positioned(
             right: 51,
             top: 0,
-            child: _circleHeaderButton(
-              icon: Icons.search_rounded,
-              onTap: () {
-                // TODO: Search community
-              },
+
+            child:
+            _circleHeaderButton(
+              icon:
+              Icons.search_rounded,
+
+              onTap: () {},
             ),
           ),
 
-          // Notification
           Positioned(
             right: 0,
             top: 0,
+
             child: Stack(
-              clipBehavior: Clip.none,
+              clipBehavior:
+              Clip.none,
+
               children: [
                 _circleHeaderButton(
-                  icon: Icons.notifications_none_rounded,
-                  onTap: () {
-                    // TODO: Open notifications
-                  },
+                  icon:
+                  Icons.notifications_none_rounded,
+
+                  onTap: () {},
                 ),
 
                 Positioned(
                   right: -2,
                   top: -4,
+
                   child: Container(
                     width: 19,
                     height: 19,
-                    alignment: Alignment.center,
-                    decoration: const BoxDecoration(
-                      color: Color(0xFFFF4048),
-                      shape: BoxShape.circle,
+
+                    alignment:
+                    Alignment
+                        .center,
+
+                    decoration:
+                    const BoxDecoration(
+                      color:
+                      Color(
+                        0xFFFF4048,
+                      ),
+
+                      shape:
+                      BoxShape
+                          .circle,
                     ),
-                    child: const Text(
+
+                    child:
+                    const Text(
                       '2',
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 9,
-                        fontWeight: FontWeight.w800,
+
+                      style:
+                      TextStyle(
+                        color:
+                        Colors
+                            .white,
+
+                        fontSize:
+                        9,
+
+                        fontWeight:
+                        FontWeight
+                            .w800,
                       ),
                     ),
                   ),
@@ -205,14 +362,20 @@ class _CommunityHomePageState extends State<CommunityHomePage> {
     return Material(
       color: Colors.white,
       elevation: 2,
-      shadowColor: const Color(0x22000000),
-      shape: const CircleBorder(),
+
+      shape:
+      const CircleBorder(),
+
       child: InkWell(
         onTap: onTap,
-        customBorder: const CircleBorder(),
+
+        customBorder:
+        const CircleBorder(),
+
         child: SizedBox(
           width: 42,
           height: 42,
+
           child: Icon(
             icon,
             size: 22,
@@ -230,22 +393,36 @@ class _CommunityHomePageState extends State<CommunityHomePage> {
   Widget _buildQuickActions() {
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.symmetric(
+
+      padding:
+      const EdgeInsets.symmetric(
         vertical: 16,
         horizontal: 4,
       ),
-      decoration: _cardDecoration(),
+
+      decoration:
+      _cardDecoration(),
+
       child: Row(
         children: [
           Expanded(
             child: _quickAction(
               title: 'Friends',
-              icon: Icons.groups_rounded,
-              iconColor: const Color(0xFF9B5DE5),
-              background: const Color(0xFFF0E5FF),
-              onTap: () {
-                // TODO: Open Tourist Friends page
-              },
+
+              icon:
+              Icons.groups_rounded,
+
+              iconColor:
+              const Color(
+                0xFF9B5DE5,
+              ),
+
+              background:
+              const Color(
+                0xFFF0E5FF,
+              ),
+
+              onTap: () {},
             ),
           ),
 
@@ -254,9 +431,20 @@ class _CommunityHomePageState extends State<CommunityHomePage> {
           Expanded(
             child: _quickAction(
               title: 'Q&A',
-              icon: Icons.chat_bubble_rounded,
-              iconColor: const Color(0xFF1689F8),
-              background: const Color(0xFFE4F1FF),
+
+              icon:
+              Icons.chat_bubble_rounded,
+
+              iconColor:
+              const Color(
+                0xFF1689F8,
+              ),
+
+              background:
+              const Color(
+                0xFFE4F1FF,
+              ),
+
               onTap: () {},
             ),
           ),
@@ -266,10 +454,34 @@ class _CommunityHomePageState extends State<CommunityHomePage> {
           Expanded(
             child: _quickAction(
               title: 'My Posts',
-              icon: Icons.article_rounded,
-              iconColor: const Color(0xFFFFB000),
-              background: const Color(0xFFFFF1C9),
-              onTap: () {},
+
+              icon:
+              Icons.article_rounded,
+
+              iconColor:
+              const Color(
+                0xFFFFB000,
+              ),
+
+              background:
+              const Color(
+                0xFFFFF1C9,
+              ),
+
+              onTap: () async {
+                await Navigator.push(
+                  context,
+
+                  MaterialPageRoute(
+                    builder: (_) =>
+                    const MyPostsPage(),
+                  ),
+                );
+
+                if (!mounted) return;
+
+                await _refreshPage();
+              },
             ),
           ),
 
@@ -277,10 +489,22 @@ class _CommunityHomePageState extends State<CommunityHomePage> {
 
           Expanded(
             child: _quickAction(
-              title: 'Travel Wishlist',
-              icon: Icons.bookmark_rounded,
-              iconColor: const Color(0xFF39C76B),
-              background: const Color(0xFFE1F8E9),
+              title:
+              'Travel Wishlist',
+
+              icon:
+              Icons.bookmark_rounded,
+
+              iconColor:
+              const Color(
+                0xFF39C76B,
+              ),
+
+              background:
+              const Color(
+                0xFFE1F8E9,
+              ),
+
               onTap: () {},
             ),
           ),
@@ -293,7 +517,11 @@ class _CommunityHomePageState extends State<CommunityHomePage> {
     return Container(
       width: 1,
       height: 60,
-      color: const Color(0xFFE7EBF3),
+
+      color:
+      const Color(
+        0xFFE7EBF3,
+      ),
     );
   }
 
@@ -306,34 +534,62 @@ class _CommunityHomePageState extends State<CommunityHomePage> {
   }) {
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(16),
+
+      borderRadius:
+      BorderRadius.circular(
+        16,
+      ),
+
       child: Column(
-        mainAxisSize: MainAxisSize.min,
+        mainAxisSize:
+        MainAxisSize.min,
+
         children: [
           Container(
             width: 47,
             height: 47,
-            decoration: BoxDecoration(
+
+            decoration:
+            BoxDecoration(
               color: background,
-              borderRadius: BorderRadius.circular(15),
+
+              borderRadius:
+              BorderRadius
+                  .circular(
+                15,
+              ),
             ),
+
             child: Icon(
               icon,
               size: 27,
-              color: iconColor,
+              color:
+              iconColor,
             ),
           ),
 
-          const SizedBox(height: 7),
+          const SizedBox(
+            height: 7,
+          ),
 
           Text(
             title,
+
             maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            textAlign: TextAlign.center,
-            style: const TextStyle(
+
+            overflow:
+            TextOverflow
+                .ellipsis,
+
+            textAlign:
+            TextAlign.center,
+
+            style:
+            const TextStyle(
               fontSize: 10,
-              fontWeight: FontWeight.w700,
+              fontWeight:
+              FontWeight
+                  .w700,
               color: navy,
             ),
           ),
@@ -343,53 +599,71 @@ class _CommunityHomePageState extends State<CommunityHomePage> {
   }
 
   // =========================================================
-  // CREATE POST
+  // CREATE POST BOX
   // =========================================================
 
   Widget _buildCreatePostBox() {
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.fromLTRB(
+
+      padding:
+      const EdgeInsets.fromLTRB(
         12,
         12,
         12,
         10,
       ),
-      decoration: _cardDecoration(),
+
+      decoration:
+      _cardDecoration(),
+
       child: Column(
         children: [
           Row(
             children: [
               const CircleAvatar(
                 radius: 20,
-                backgroundColor: Color(0xFFEAF1FF),
-                backgroundImage: AssetImage(
-                  'assets/images/tiger_avatar.png',
+
+                backgroundColor:
+                Color(
+                  0xFFEAF1FF,
+                ),
+
+                backgroundImage:
+                AssetImage(
+                  'assets/images/glossy_tiger_explorer_mascot.png',
                 ),
               ),
 
-              const SizedBox(width: 10),
+              const SizedBox(
+                width: 10,
+              ),
 
               Expanded(
                 child: InkWell(
-                  onTap: () {
-                    // TODO:
-                    // Navigator.push(
-                    //   context,
-                    //   MaterialPageRoute(
-                    //     builder: (_) => const CreatePostPage(),
-                    //   ),
-                    // );
-                  },
-                  child: const Padding(
-                    padding: EdgeInsets.symmetric(
-                      vertical: 10,
+                  onTap:
+                  _openCreatePost,
+
+                  child:
+                  const Padding(
+                    padding:
+                    EdgeInsets.symmetric(
+                      vertical:
+                      10,
                     ),
+
                     child: Text(
                       "What's on your mind?",
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        color: Color(0xFF9AA2B8),
+
+                      style:
+                      TextStyle(
+                        fontSize:
+                        12.5,
+
+                        color:
+                        Color(
+                          0xFF9AA2B8,
+                        ),
                       ),
                     ),
                   ),
@@ -400,57 +674,98 @@ class _CommunityHomePageState extends State<CommunityHomePage> {
 
           const Divider(
             height: 18,
-            color: Color(0xFFE8ECF3),
+            color:
+            Color(
+              0xFFE8ECF3,
+            ),
           ),
 
           Row(
             children: [
               _postOption(
-                Icons.image_outlined,
+                Icons
+                    .image_outlined,
                 'Photo',
-                const Color(0xFF3AC569),
+                const Color(
+                  0xFF3AC569,
+                ),
               ),
 
-              const SizedBox(width: 21),
+              const SizedBox(
+                width: 21,
+              ),
 
               _postOption(
-                Icons.location_on_rounded,
+                Icons
+                    .location_on_rounded,
                 'Location',
-                const Color(0xFF2196F3),
+                const Color(
+                  0xFF2196F3,
+                ),
               ),
 
-              const SizedBox(width: 21),
+              const SizedBox(
+                width: 21,
+              ),
 
               _postOption(
-                Icons.tag_rounded,
+                Icons
+                    .tag_rounded,
                 'Tag',
-                const Color(0xFFFFA000),
+                const Color(
+                  0xFFFFA000,
+                ),
               ),
 
               const Spacer(),
 
               SizedBox(
                 height: 34,
-                child: ElevatedButton(
-                  onPressed: () {},
-                  style: ElevatedButton.styleFrom(
+
+                child:
+                ElevatedButton(
+                  onPressed:
+                  _openCreatePost,
+
+                  style:
+                  ElevatedButton
+                      .styleFrom(
                     elevation: 0,
-                    backgroundColor: primaryBlue,
-                    foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 20,
+
+                    backgroundColor:
+                    primaryBlue,
+
+                    foregroundColor:
+                    Colors.white,
+
+                    padding:
+                    const EdgeInsets
+                        .symmetric(
+                      horizontal:
+                      20,
                     ),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(
+
+                    shape:
+                    RoundedRectangleBorder(
+                      borderRadius:
+                      BorderRadius.circular(
                         18,
                       ),
                     ),
                   ),
-                  child: const Text(
+
+                  child:
+                  const Text(
                     'Post',
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
+
+                    style:
+                    TextStyle(
+                      fontSize:
+                      11,
+
+                      fontWeight:
+                      FontWeight
+                          .w700,
                     ),
                   ),
                 ),
@@ -475,13 +790,18 @@ class _CommunityHomePageState extends State<CommunityHomePage> {
           color: color,
         ),
 
-        const SizedBox(width: 4),
+        const SizedBox(
+          width: 4,
+        ),
 
         Text(
           label,
-          style: const TextStyle(
+
+          style:
+          const TextStyle(
             fontSize: 10,
-            fontWeight: FontWeight.w600,
+            fontWeight:
+            FontWeight.w600,
             color: navy,
           ),
         ),
@@ -490,7 +810,7 @@ class _CommunityHomePageState extends State<CommunityHomePage> {
   }
 
   // =========================================================
-  // FEED TABS
+  // TABS
   // =========================================================
 
   Widget _buildFeedTabs() {
@@ -498,34 +818,57 @@ class _CommunityHomePageState extends State<CommunityHomePage> {
       children: [
         Expanded(
           child: Row(
-            children: List.generate(
+            children:
+            List.generate(
               feedTabs.length,
+
                   (index) {
-                final bool selected =
-                    selectedTab == index;
+                final selected =
+                    selectedTab ==
+                        index;
 
                 return Expanded(
                   child: InkWell(
-                    onTap: () {
+                    onTap: () async {
+                      if (selectedTab == index) {
+                        return;
+                      }
+
                       setState(() {
                         selectedTab = index;
+                        _postsFuture = _loadPosts();
                       });
+
+                      await _postsFuture;
                     },
+
                     child: Column(
                       children: [
                         Padding(
                           padding:
-                          const EdgeInsets.symmetric(
-                            vertical: 9,
+                          const EdgeInsets
+                              .symmetric(
+                            vertical:
+                            9,
                           ),
-                          child: Text(
-                            feedTabs[index],
-                            style: TextStyle(
-                              fontSize: 10.5,
-                              fontWeight: selected
+
+                          child:
+                          Text(
+                            feedTabs[
+                            index],
+
+                            style:
+                            TextStyle(
+                              fontSize:
+                              10.5,
+
+                              fontWeight:
+                              selected
                                   ? FontWeight.w700
                                   : FontWeight.w500,
-                              color: selected
+
+                              color:
+                              selected
                                   ? primaryBlue
                                   : textGrey,
                             ),
@@ -533,11 +876,16 @@ class _CommunityHomePageState extends State<CommunityHomePage> {
                         ),
 
                         Container(
-                          height: 2.5,
-                          decoration: BoxDecoration(
-                            color: selected
+                          height:
+                          2.5,
+
+                          decoration:
+                          BoxDecoration(
+                            color:
+                            selected
                                 ? primaryBlue
                                 : Colors.transparent,
+
                             borderRadius:
                             BorderRadius.circular(
                               10,
@@ -553,35 +901,67 @@ class _CommunityHomePageState extends State<CommunityHomePage> {
           ),
         ),
 
-        const SizedBox(width: 8),
+        const SizedBox(
+          width: 8,
+        ),
 
         Container(
-          padding: const EdgeInsets.symmetric(
-            horizontal: 10,
+          padding:
+          const EdgeInsets.symmetric(
+            horizontal:
+            10,
             vertical: 6,
           ),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(
-              color: const Color(0xFFE7EBF3),
+
+          decoration:
+          BoxDecoration(
+            color:
+            Colors.white,
+
+            borderRadius:
+            BorderRadius
+                .circular(
+              18,
+            ),
+
+            border:
+            Border.all(
+              color:
+              const Color(
+                0xFFE7EBF3,
+              ),
             ),
           ),
-          child: const Row(
+
+          child:
+          const Row(
             children: [
               Icon(
-                Icons.filter_alt_outlined,
+                Icons
+                    .filter_alt_outlined,
+
                 size: 15,
-                color: primaryBlue,
+
+                color:
+                primaryBlue,
               ),
 
-              SizedBox(width: 3),
+              SizedBox(
+                width: 3,
+              ),
 
               Text(
                 'All',
-                style: TextStyle(
-                  fontSize: 10,
-                  fontWeight: FontWeight.w600,
+
+                style:
+                TextStyle(
+                  fontSize:
+                  10,
+
+                  fontWeight:
+                  FontWeight
+                      .w600,
+
                   color: navy,
                 ),
               ),
@@ -597,18 +977,28 @@ class _CommunityHomePageState extends State<CommunityHomePage> {
   // =========================================================
 
   Widget _buildPostFeed() {
-    return FutureBuilder<List<Map<String, dynamic>>>(
-      future: _loadPosts(),
-      builder: (context, snapshot) {
-        if (snapshot.connectionState ==
-            ConnectionState.waiting) {
+    return FutureBuilder<
+        List<Map<String, dynamic>>>(
+      future:
+      _postsFuture,
+
+      builder:
+          (context, snapshot) {
+        if (snapshot
+            .connectionState ==
+            ConnectionState
+                .waiting) {
           return const Padding(
-            padding: EdgeInsets.symmetric(
+            padding:
+            EdgeInsets.symmetric(
               vertical: 50,
             ),
+
             child: Center(
-              child: CircularProgressIndicator(
-                color: primaryBlue,
+              child:
+              CircularProgressIndicator(
+                color:
+                primaryBlue,
               ),
             ),
           );
@@ -616,16 +1006,23 @@ class _CommunityHomePageState extends State<CommunityHomePage> {
 
         if (snapshot.hasError) {
           return Padding(
-            padding: const EdgeInsets.symmetric(
+            padding:
+            const EdgeInsets.symmetric(
               vertical: 35,
               horizontal: 15,
             ),
+
             child: Center(
               child: Text(
                 'Unable to load posts\n${snapshot.error}',
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  color: textGrey,
+
+                textAlign:
+                TextAlign.center,
+
+                style:
+                const TextStyle(
+                  color:
+                  textGrey,
                   fontSize: 12,
                 ),
               ),
@@ -633,18 +1030,25 @@ class _CommunityHomePageState extends State<CommunityHomePage> {
           );
         }
 
-        final posts = snapshot.data ?? [];
+        final posts =
+            snapshot.data ??
+                [];
 
         if (posts.isEmpty) {
           return const Padding(
-            padding: EdgeInsets.symmetric(
+            padding:
+            EdgeInsets.symmetric(
               vertical: 45,
             ),
+
             child: Center(
               child: Text(
                 'No posts available yet.',
-                style: TextStyle(
-                  color: textGrey,
+
+                style:
+                TextStyle(
+                  color:
+                  textGrey,
                 ),
               ),
             ),
@@ -653,16 +1057,35 @@ class _CommunityHomePageState extends State<CommunityHomePage> {
 
         return ListView.separated(
           shrinkWrap: true,
+
           physics:
           const NeverScrollableScrollPhysics(),
-          itemCount: posts.length,
-          separatorBuilder: (_, __) =>
-          const SizedBox(height: 12),
-          itemBuilder: (_, index) {
+
+          itemCount:
+          posts.length,
+
+          separatorBuilder:
+              (_, __) =>
+          const SizedBox(
+            height: 12,
+          ),
+
+          itemBuilder:
+              (_, index) {
+            final post =
+            posts[index];
+
             return _PostCard(
-              post: posts[index],
-              onLike: () =>
-                  _toggleLike(posts[index]['id']),
+              post: post,
+
+              onLike: () async {
+                await _toggleLike(
+                  post['id']
+                      .toString(),
+                );
+
+                await _refreshPage();
+              },
             );
           },
         );
@@ -671,11 +1094,97 @@ class _CommunityHomePageState extends State<CommunityHomePage> {
   }
 
   // =========================================================
-  // SUPABASE
+  // LOAD POSTS
   // =========================================================
 
-  Future<List<Map<String, dynamic>>>
-  _loadPosts() async {
+  Future<List<Map<String, dynamic>>> _loadPosts() async {
+    final user = supabase.auth.currentUser;
+
+    if (user == null) {
+      return [];
+    }
+
+    // =========================================================
+    // FOR YOU
+    // =========================================================
+    if (selectedTab == 0) {
+      final response = await supabase
+          .from('posts')
+          .select('''
+          id,
+          user_id,
+          content,
+          visibility,
+          created_at,
+          profiles(
+            full_name,
+            avatar_url
+          ),
+          post_media(
+            id,
+            media_url,
+            media_type,
+            created_at
+          ),
+          post_likes(count),
+          comments(count)
+        ''')
+          .eq('status', 'published')
+          .eq('visibility', 'public')
+          .order(
+        'created_at',
+        ascending: false,
+      );
+
+      return List<Map<String, dynamic>>.from(
+        response,
+      );
+    }
+
+    // =========================================================
+    // FRIENDS
+    // =========================================================
+
+    // Find friendships where current user is user_id_1
+    final friendshipRows1 = await supabase
+        .from('friendships')
+        .select('user_id_2')
+        .eq(
+      'user_id_1',
+      user.id,
+    );
+
+    // Find friendships where current user is user_id_2
+    final friendshipRows2 = await supabase
+        .from('friendships')
+        .select('user_id_1')
+        .eq(
+      'user_id_2',
+      user.id,
+    );
+
+    final List<String> friendIds = [];
+
+    for (final row in friendshipRows1) {
+      final id = row['user_id_2']?.toString();
+
+      if (id != null && id.isNotEmpty) {
+        friendIds.add(id);
+      }
+    }
+
+    for (final row in friendshipRows2) {
+      final id = row['user_id_1']?.toString();
+
+      if (id != null && id.isNotEmpty) {
+        friendIds.add(id);
+      }
+    }
+
+    if (friendIds.isEmpty) {
+      return [];
+    }
+
     final response = await supabase
         .from('posts')
         .select('''
@@ -685,80 +1194,111 @@ class _CommunityHomePageState extends State<CommunityHomePage> {
           visibility,
           created_at,
           profiles(
-            username,
-            display_name,
-            avatar_url,
-            badge_name
+            full_name,
+            avatar_url
           ),
           post_media(
             id,
             media_url,
             media_type,
-            sort_order
+            created_at
           ),
           post_likes(count),
           comments(count)
-        ''')
+      ''')
         .eq('status', 'published')
-        .order(
-      'created_at',
-      ascending: false,
-    );
+        .eq('visibility', 'friends')
+        .inFilter(
+          'user_id',
+          friendIds,
+        ).order(
+          'created_at',
+          ascending: false,
+        );
 
     return List<Map<String, dynamic>>.from(
       response,
     );
   }
 
+  // =========================================================
+  // LIKE
+  // =========================================================
+
   Future<void> _toggleLike(
       String postId,
       ) async {
-    final user = supabase.auth.currentUser;
+    final user =
+        supabase.auth.currentUser;
 
     if (user == null) {
       return;
     }
 
-    final existing = await supabase
+    final existing =
+    await supabase
         .from('post_likes')
         .select('id')
-        .eq('post_id', postId)
-        .eq('user_id', user.id)
+        .eq(
+      'post_id',
+      postId,
+    )
+        .eq(
+      'user_id',
+      user.id,
+    )
         .maybeSingle();
 
     if (existing == null) {
-      await supabase.from('post_likes').insert({
-        'post_id': postId,
-        'user_id': user.id,
+      await supabase
+          .from('post_likes')
+          .insert({
+        'post_id':
+        postId,
+        'user_id':
+        user.id,
       });
     } else {
       await supabase
           .from('post_likes')
           .delete()
-          .eq('id', existing['id']);
+          .eq(
+        'id',
+        existing['id'],
+      );
     }
-
-    if (!mounted) return;
-
-    setState(() {});
   }
-
-  // =========================================================
-  // COMMON CARD
-  // =========================================================
 
   BoxDecoration _cardDecoration() {
     return BoxDecoration(
       color: Colors.white,
-      borderRadius: BorderRadius.circular(22),
-      border: Border.all(
-        color: const Color(0xFFE8ECF2),
+
+      borderRadius:
+      BorderRadius.circular(
+        22,
       ),
-      boxShadow: const [
+
+      border:
+      Border.all(
+        color:
+        const Color(
+          0xFFE8ECF2,
+        ),
+      ),
+
+      boxShadow:
+      const [
         BoxShadow(
-          color: Color(0x10000000),
+          color:
+          Color(
+            0x10000000,
+          ),
           blurRadius: 12,
-          offset: Offset(0, 4),
+          offset:
+          Offset(
+            0,
+            4,
+          ),
         ),
       ],
     );
@@ -769,8 +1309,11 @@ class _CommunityHomePageState extends State<CommunityHomePage> {
 // POST CARD
 // ===========================================================
 
-class _PostCard extends StatelessWidget {
-  final Map<String, dynamic> post;
+class _PostCard
+    extends StatelessWidget {
+  final Map<String, dynamic>
+  post;
+
   final VoidCallback onLike;
 
   const _PostCard({
@@ -778,192 +1321,196 @@ class _PostCard extends StatelessWidget {
     required this.onLike,
   });
 
-  String _formatTimeAgo(DateTime dateTime) {
+  String _formatTimeAgo(
+      DateTime dateTime,
+      ) {
     final difference =
-    DateTime.now().difference(dateTime);
+    DateTime.now()
+        .difference(
+      dateTime,
+    );
 
-    if (difference.inSeconds < 60) {
+    if (difference.inSeconds <
+        60) {
       return 'Just now';
     }
 
-    if (difference.inMinutes < 60) {
+    if (difference.inMinutes <
+        60) {
       return '${difference.inMinutes}m ago';
     }
 
-    if (difference.inHours < 24) {
+    if (difference.inHours <
+        24) {
       return '${difference.inHours}h ago';
     }
 
-    if (difference.inDays < 7) {
+    if (difference.inDays <
+        7) {
       return '${difference.inDays}d ago';
     }
 
-    if (difference.inDays < 30) {
-      return '${difference.inDays ~/ 7}w ago';
-    }
-
-    if (difference.inDays < 365) {
-      return '${difference.inDays ~/ 30}mo ago';
-    }
-
-    return '${difference.inDays ~/ 365}y ago';
+    return '${difference.inDays ~/ 7}w ago';
   }
 
   @override
-  Widget build(BuildContext context) {
-    final Map<String, dynamic> profile =
+  Widget build(
+      BuildContext context,
+      ) {
+    final profile =
         post['profiles']
-        as Map<String, dynamic>? ??
+        as Map<String,
+            dynamic>? ??
             {};
 
-    final List<dynamic> media =
-        post['post_media'] as List? ?? [];
+    final media =
+        post['post_media']
+        as List? ??
+            [];
 
-    final String displayName =
-        profile['display_name'] ??
-            profile['username'] ??
+    final fullName =
+        profile['full_name']
+            ?.toString() ??
             'Tourist';
 
-    final String username =
-        profile['username'] ?? 'tourist';
+    final avatar =
+    profile['avatar_url']
+        ?.toString();
 
-    final String? avatar =
-    profile['avatar_url'];
+    final content =
+        post['content']
+            ?.toString() ??
+            '';
 
-    final String? badge =
-    profile['badge_name'];
+    final visibility =
+        post['visibility']
+            ?.toString() ??
+            'public';
 
-    final String content =
-        post['content'] ?? '';
-
-    final DateTime createdAt =
+    final createdAt =
     DateTime.parse(
-      post['created_at'],
+      post['created_at']
+          .toString(),
     );
 
-    final int likes =
-    _getCount(post['post_likes']);
+    final likes =
+    _getCount(
+      post['post_likes'],
+    );
 
-    final int comments =
-    _getCount(post['comments']);
+    final comments =
+    _getCount(
+      post['comments'],
+    );
 
     return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(
-          color: const Color(0xFFE8ECF2),
-        ),
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x0D000000),
-            blurRadius: 9,
-            offset: Offset(0, 3),
-          ),
-        ],
+      padding:
+      const EdgeInsets.all(
+        12,
       ),
+
+      decoration:
+      BoxDecoration(
+        color: Colors.white,
+
+        borderRadius:
+        BorderRadius.circular(
+          18,
+        ),
+
+        border:
+        Border.all(
+          color:
+          const Color(
+            0xFFE8ECF2,
+          ),
+        ),
+      ),
+
       child: Column(
         crossAxisAlignment:
         CrossAxisAlignment.start,
+
         children: [
           Row(
             children: [
               CircleAvatar(
                 radius: 19,
+
                 backgroundColor:
-                const Color(0xFFEAF1FF),
+                const Color(
+                  0xFFEAF1FF,
+                ),
+
                 backgroundImage:
-                avatar != null &&
-                    avatar.isNotEmpty
-                    ? NetworkImage(avatar)
+                avatar !=
+                    null &&
+                    avatar
+                        .isNotEmpty
+                    ? NetworkImage(
+                  avatar,
+                )
                     : null,
+
                 child:
-                avatar == null ||
-                    avatar.isEmpty
+                avatar ==
+                    null ||
+                    avatar
+                        .isEmpty
                     ? const Icon(
-                  Icons.person,
+                  Icons
+                      .person,
                 )
                     : null,
               ),
 
-              const SizedBox(width: 8),
+              const SizedBox(
+                width: 8,
+              ),
 
               Expanded(
                 child: Column(
                   crossAxisAlignment:
-                  CrossAxisAlignment.start,
+                  CrossAxisAlignment
+                      .start,
+
                   children: [
-                    Row(
-                      children: [
-                        Flexible(
-                          child: Text(
-                            displayName,
-                            overflow:
-                            TextOverflow
-                                .ellipsis,
-                            style:
-                            const TextStyle(
-                              color:
-                              Color(
-                                0xFF07156B,
-                              ),
-                              fontWeight:
-                              FontWeight
-                                  .w700,
-                              fontSize: 12,
-                            ),
-                          ),
+                    Text(
+                      fullName,
+
+                      style:
+                      const TextStyle(
+                        color:
+                        Color(
+                          0xFF07156B,
                         ),
 
-                        if (badge != null) ...[
-                          const SizedBox(
-                            width: 5,
-                          ),
+                        fontWeight:
+                        FontWeight
+                            .w700,
 
-                          Container(
-                            padding:
-                            const EdgeInsets
-                                .symmetric(
-                              horizontal: 6,
-                              vertical: 2,
-                            ),
-                            decoration:
-                            BoxDecoration(
-                              color:
-                              const Color(
-                                0xFFEDE4FF,
-                              ),
-                              borderRadius:
-                              BorderRadius
-                                  .circular(
-                                10,
-                              ),
-                            ),
-                            child: Text(
-                              badge,
-                              style:
-                              const TextStyle(
-                                color:
-                                Color(
-                                  0xFF8A50E6,
-                                ),
-                                fontSize: 7,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ],
+                        fontSize:
+                        12,
+                      ),
+                    ),
+
+                    const SizedBox(
+                      height: 2,
                     ),
 
                     Text(
-                      '@$username  ·  '
-                          '${_formatTimeAgo(createdAt)}'
-                          '  ·  Public',
-                      style: const TextStyle(
-                        fontSize: 8.5,
+                      '${_formatTimeAgo(createdAt)} · '
+                          '${visibility == 'friends' ? 'Friends' : 'Public'}',
+
+                      style:
+                      const TextStyle(
+                        fontSize:
+                        8.5,
+
                         color:
-                        Color(0xFF7D879F),
+                        Color(
+                          0xFF7D879F,
+                        ),
                       ),
                     ),
                   ],
@@ -977,53 +1524,78 @@ class _PostCard extends StatelessWidget {
             ],
           ),
 
-          const SizedBox(height: 9),
+          const SizedBox(
+            height: 9,
+          ),
 
           Text(
             content,
-            style: const TextStyle(
+
+            style:
+            const TextStyle(
               fontSize: 11,
               height: 1.4,
-              color: Color(0xFF162052),
+              color:
+              Color(
+                0xFF162052,
+              ),
             ),
           ),
 
           if (media.isNotEmpty) ...[
-            const SizedBox(height: 10),
+            const SizedBox(
+              height: 10,
+            ),
 
             _MediaGrid(
-              media: media,
+              media:
+              List<dynamic>.from(
+                media,
+              ),
             ),
           ],
 
-          const SizedBox(height: 10),
+          const SizedBox(
+            height: 10,
+          ),
 
           Row(
             children: [
               InkWell(
                 onTap: onLike,
+
                 child: Row(
                   children: [
                     const Icon(
-                      Icons.favorite_rounded,
+                      Icons
+                          .favorite_rounded,
                       size: 17,
                       color:
-                      Color(0xFFFF4057),
+                      Color(
+                        0xFFFF4057,
+                      ),
                     ),
 
-                    const SizedBox(width: 5),
+                    const SizedBox(
+                      width: 5,
+                    ),
 
                     Text(
                       '$likes',
-                      style: const TextStyle(
-                        fontSize: 9,
+
+                      style:
+                      const TextStyle(
+                        fontSize:
+                        9,
                       ),
                     ),
                   ],
                 ),
               ),
 
-              const SizedBox(width: 28),
+              const SizedBox(
+                width: 28,
+              ),
 
               Row(
                 children: [
@@ -1032,34 +1604,50 @@ class _PostCard extends StatelessWidget {
                         .chat_bubble_outline,
                     size: 16,
                     color:
-                    Color(0xFF66728D),
+                    Color(
+                      0xFF66728D,
+                    ),
                   ),
 
-                  const SizedBox(width: 5),
+                  const SizedBox(
+                    width: 5,
+                  ),
 
                   Text(
                     '$comments',
-                    style: const TextStyle(
+
+                    style:
+                    const TextStyle(
                       fontSize: 9,
                     ),
                   ),
                 ],
               ),
 
-              const SizedBox(width: 28),
+              const SizedBox(
+                width: 28,
+              ),
 
               const Icon(
-                Icons.reply_outlined,
+                Icons
+                    .reply_outlined,
                 size: 17,
-                color: Color(0xFF66728D),
+                color:
+                Color(
+                  0xFF66728D,
+                ),
               ),
 
               const Spacer(),
 
               const Icon(
-                Icons.bookmark_border_rounded,
+                Icons
+                    .bookmark_border_rounded,
                 size: 18,
-                color: Color(0xFF526084),
+                color:
+                Color(
+                  0xFF526084,
+                ),
               ),
             ],
           ),
@@ -1068,11 +1656,15 @@ class _PostCard extends StatelessWidget {
     );
   }
 
-  int _getCount(dynamic value) {
+  int _getCount(
+      dynamic value,
+      ) {
     if (value is List &&
         value.isNotEmpty &&
         value.first is Map) {
-      return value.first['count'] ?? 0;
+      return value.first[
+      'count'] ??
+          0;
     }
 
     return 0;
@@ -1091,54 +1683,779 @@ class _MediaGrid extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(
+      BuildContext context,
+      ) {
+    // Video
+    final videos =
+    media.where(
+          (item) =>
+      item['media_type']
+          ?.toString()
+          .toLowerCase() ==
+          'video',
+    ).toList();
+
+    if (videos.isNotEmpty) {
+      return _CommunityVideoPreview(
+        videoUrl:
+        videos.first[
+        'media_url']
+            .toString(),
+      );
+    }
+
+    // Photos
     final images =
-    media.take(3).toList();
+    media.where(
+          (item) =>
+      item['media_type']
+          ?.toString()
+          .toLowerCase() ==
+          'image',
+    ).toList();
+
+    if (images.isEmpty) {
+      return const SizedBox
+          .shrink();
+    }
+
+    if (images.length == 1) {
+      return GestureDetector(
+        onTap: () {
+          Navigator.push(
+            context,
+
+            MaterialPageRoute(
+              builder: (_) =>
+                  _NetworkPhotoPreviewPage(
+                    imageUrls: [
+                      images.first[
+                      'media_url']
+                          .toString(),
+                    ],
+
+                    initialIndex:
+                    0,
+                  ),
+            ),
+          );
+        },
+
+        child: ClipRRect(
+          borderRadius:
+          BorderRadius.circular(
+            10,
+          ),
+
+          child:
+          Image.network(
+            images.first[
+            'media_url']
+                .toString(),
+
+            width:
+            double.infinity,
+
+            height: 210,
+
+            fit:
+            BoxFit.cover,
+          ),
+        ),
+      );
+    }
+
+    final displayImages =
+    images.take(3).toList();
+
+    final int remainingCount =
+        images.length - 3;
 
     return SizedBox(
-      height: 125,
+      height: 160,
+
       child: Row(
         children: List.generate(
-          images.length,
+          displayImages.length,
               (index) {
+            final bool isLastVisibleImage =
+                index == 2;
+
+            final bool hasMoreImages =
+                images.length > 3;
+
             return Expanded(
               child: Padding(
                 padding: EdgeInsets.only(
                   right:
                   index ==
-                      images.length - 1
+                      displayImages.length - 1
                       ? 0
-                      : 3,
+                      : 4,
                 ),
-                child: ClipRRect(
-                  borderRadius:
-                  BorderRadius.circular(
-                    8,
-                  ),
-                  child: Image.network(
-                    images[index]
-                    ['media_url'],
-                    height: 125,
-                    fit: BoxFit.cover,
-                    errorBuilder:
-                        (_, __, ___) {
-                      return Container(
-                        color:
-                        const Color(
-                          0xFFE9EDF5,
+
+                child: GestureDetector(
+                  onTap: () {
+                    Navigator.push(
+                      context,
+
+                      MaterialPageRoute(
+                        builder: (_) =>
+                            _NetworkPhotoPreviewPage(
+                              imageUrls: images
+                                  .map(
+                                    (item) =>
+                                    item['media_url']
+                                        .toString(),
+                              )
+                                  .toList(),
+
+                              initialIndex: index,
+                            ),
+                      ),
+                    );
+                  },
+
+                  child: ClipRRect(
+                    borderRadius:
+                    BorderRadius.circular(
+                      9,
+                    ),
+
+                    child: Stack(
+                      fit: StackFit.expand,
+
+                      children: [
+                        // =========================================
+                        // PHOTO
+                        // =========================================
+
+                        Image.network(
+                          displayImages[index]
+                          ['media_url']
+                              .toString(),
+
+                          fit: BoxFit.cover,
+
+                          errorBuilder:
+                              (_, __, ___) {
+                            return Container(
+                              color:
+                              const Color(
+                                0xFFE9EDF5,
+                              ),
+
+                              alignment:
+                              Alignment.center,
+
+                              child:
+                              const Icon(
+                                Icons
+                                    .broken_image_outlined,
+
+                                color:
+                                Color(
+                                  0xFF7D879F,
+                                ),
+                              ),
+                            );
+                          },
                         ),
-                        alignment:
-                        Alignment.center,
-                        child: const Icon(
-                          Icons.image,
-                        ),
-                      );
-                    },
+
+                        // =========================================
+                        // +X OVERLAY
+                        // Only on 3rd visible photo
+                        // =========================================
+
+                        if (isLastVisibleImage &&
+                            hasMoreImages)
+                          Container(
+                            color:
+                            const Color(
+                              0x66000000,
+                            ),
+
+                            alignment:
+                            Alignment.center,
+
+                            child: Text(
+                              '+$remainingCount',
+
+                              style:
+                              const TextStyle(
+                                color:
+                                Colors.white,
+
+                                fontSize: 30,
+
+                                fontWeight:
+                                FontWeight.w800,
+
+                                shadows: [
+                                  Shadow(
+                                    color:
+                                    Color(
+                                      0x66000000,
+                                    ),
+
+                                    blurRadius:
+                                    6,
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
                   ),
                 ),
               ),
             );
           },
+        ),
+      ),
+    );
+  }
+}
+
+// ===========================================================
+// COMMUNITY VIDEO PREVIEW CARD
+// ===========================================================
+
+class _CommunityVideoPreview
+    extends StatefulWidget {
+  final String videoUrl;
+
+  const _CommunityVideoPreview({
+    required this.videoUrl,
+  });
+
+  @override
+  State<_CommunityVideoPreview>
+  createState() =>
+      _CommunityVideoPreviewState();
+}
+
+class _CommunityVideoPreviewState
+    extends State<_CommunityVideoPreview> {
+  VideoPlayerController?
+  videoController;
+
+  bool initialized = false;
+  bool hasError = false;
+
+  @override
+  void initState() {
+    super.initState();
+
+    _initialize();
+  }
+
+  Future<void> _initialize() async {
+    try {
+      final controller =
+      VideoPlayerController
+          .networkUrl(
+        Uri.parse(
+          widget.videoUrl,
+        ),
+      );
+
+      videoController =
+          controller;
+
+      await controller
+          .initialize();
+
+      await controller
+          .setLooping(
+        true,
+      );
+
+      if (!mounted) return;
+
+      setState(() {
+        initialized = true;
+      });
+    } catch (_) {
+      if (!mounted) return;
+
+      setState(() {
+        hasError = true;
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    videoController?.dispose();
+
+    super.dispose();
+  }
+
+  @override
+  Widget build(
+      BuildContext context,
+      ) {
+    final controller =
+        videoController;
+
+    if (hasError) {
+      return Container(
+        height: 210,
+
+        decoration:
+        BoxDecoration(
+          color:
+          const Color(
+            0xFFE9EDF5,
+          ),
+
+          borderRadius:
+          BorderRadius.circular(
+            10,
+          ),
+        ),
+
+        alignment:
+        Alignment.center,
+
+        child:
+        const Text(
+          'Unable to load video',
+        ),
+      );
+    }
+
+    if (!initialized ||
+        controller == null) {
+      return Container(
+        height: 210,
+
+        color:
+        Colors.black,
+
+        alignment:
+        Alignment.center,
+
+        child:
+        const CircularProgressIndicator(
+          color:
+          Colors.white,
+        ),
+      );
+    }
+
+    return GestureDetector(
+      onTap: () {
+        Navigator.push(
+          context,
+
+          MaterialPageRoute(
+            builder: (_) =>
+                _NetworkVideoPreviewPage(
+                  videoUrl:
+                  widget.videoUrl,
+                ),
+          ),
+        );
+      },
+
+      child: ClipRRect(
+        borderRadius:
+        BorderRadius.circular(
+          10,
+        ),
+
+        child: Container(
+          height: 210,
+
+          color:
+          Colors.black,
+
+          child: Stack(
+            alignment:
+            Alignment.center,
+
+            children: [
+              Center(
+                child:
+                AspectRatio(
+                  aspectRatio:
+                  controller
+                      .value
+                      .aspectRatio,
+
+                  child:
+                  VideoPlayer(
+                    controller,
+                  ),
+                ),
+              ),
+
+              Container(
+                width: 58,
+                height: 58,
+
+                decoration:
+                const BoxDecoration(
+                  color:
+                  Color(
+                    0x99000000,
+                  ),
+
+                  shape:
+                  BoxShape.circle,
+                ),
+
+                child:
+                const Icon(
+                  Icons
+                      .play_arrow_rounded,
+
+                  color:
+                  Colors.white,
+
+                  size: 38,
+                ),
+              ),
+
+              const Positioned(
+                right: 8,
+                bottom: 8,
+
+                child: Icon(
+                  Icons
+                      .fullscreen_rounded,
+
+                  color:
+                  Colors.white,
+
+                  size: 23,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// ===========================================================
+// NETWORK VIDEO FULLSCREEN
+// ===========================================================
+
+class _NetworkVideoPreviewPage
+    extends StatefulWidget {
+  final String videoUrl;
+
+  const _NetworkVideoPreviewPage({
+    required this.videoUrl,
+  });
+
+  @override
+  State<_NetworkVideoPreviewPage>
+  createState() =>
+      _NetworkVideoPreviewPageState();
+}
+
+class _NetworkVideoPreviewPageState
+    extends State<_NetworkVideoPreviewPage> {
+  VideoPlayerController?
+  videoController;
+
+  bool initialized = false;
+  bool hasError = false;
+
+  @override
+  void initState() {
+    super.initState();
+
+    _initialize();
+  }
+
+  Future<void> _initialize() async {
+    try {
+      final controller =
+      VideoPlayerController
+          .networkUrl(
+        Uri.parse(
+          widget.videoUrl,
+        ),
+      );
+
+      videoController =
+          controller;
+
+      await controller
+          .initialize();
+
+      await controller
+          .setLooping(
+        true,
+      );
+
+      await controller
+          .play();
+
+      if (!mounted) return;
+
+      setState(() {
+        initialized = true;
+      });
+    } catch (_) {
+      if (!mounted) return;
+
+      setState(() {
+        hasError = true;
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    videoController?.dispose();
+
+    super.dispose();
+  }
+
+  @override
+  Widget build(
+      BuildContext context,
+      ) {
+    final controller =
+        videoController;
+
+    return Scaffold(
+      backgroundColor:
+      Colors.black,
+
+      body: SafeArea(
+        child: Stack(
+          children: [
+            Center(
+              child: hasError
+                  ? const Text(
+                'Unable to load video',
+
+                style:
+                TextStyle(
+                  color:
+                  Colors.white,
+                ),
+              )
+                  : !initialized ||
+                  controller ==
+                      null
+                  ? const CircularProgressIndicator(
+                color:
+                Colors.white,
+              )
+                  : GestureDetector(
+                onTap: () {
+                  if (controller
+                      .value
+                      .isPlaying) {
+                    controller
+                        .pause();
+                  } else {
+                    controller
+                        .play();
+                  }
+
+                  setState(
+                        () {},
+                  );
+                },
+
+                child:
+                AspectRatio(
+                  aspectRatio:
+                  controller
+                      .value
+                      .aspectRatio,
+
+                  child:
+                  VideoPlayer(
+                    controller,
+                  ),
+                ),
+              ),
+            ),
+
+            Positioned(
+              top: 8,
+              left: 8,
+
+              child: IconButton(
+                onPressed: () {
+                  Navigator.pop(
+                    context,
+                  );
+                },
+
+                icon:
+                const Icon(
+                  Icons.close_rounded,
+                  color:
+                  Colors.white,
+                  size: 30,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+// ===========================================================
+// NETWORK PHOTO FULLSCREEN
+// ===========================================================
+
+class _NetworkPhotoPreviewPage
+    extends StatefulWidget {
+  final List<String> imageUrls;
+
+  final int initialIndex;
+
+  const _NetworkPhotoPreviewPage({
+    required this.imageUrls,
+    required this.initialIndex,
+  });
+
+  @override
+  State<_NetworkPhotoPreviewPage>
+  createState() =>
+      _NetworkPhotoPreviewPageState();
+}
+
+class _NetworkPhotoPreviewPageState
+    extends State<_NetworkPhotoPreviewPage> {
+  late final PageController
+  pageController;
+
+  late int currentIndex;
+
+  @override
+  void initState() {
+    super.initState();
+
+    currentIndex =
+        widget.initialIndex;
+
+    pageController =
+        PageController(
+          initialPage:
+          widget.initialIndex,
+        );
+  }
+
+  @override
+  void dispose() {
+    pageController.dispose();
+
+    super.dispose();
+  }
+
+  @override
+  Widget build(
+      BuildContext context,
+      ) {
+    return Scaffold(
+      backgroundColor:
+      Colors.black,
+
+      body: SafeArea(
+        child: Stack(
+          children: [
+            PageView.builder(
+              controller:
+              pageController,
+
+              itemCount:
+              widget
+                  .imageUrls
+                  .length,
+
+              onPageChanged:
+                  (index) {
+                setState(() {
+                  currentIndex =
+                      index;
+                });
+              },
+
+              itemBuilder:
+                  (
+                  context,
+                  index,
+                  ) {
+                return InteractiveViewer(
+                  minScale: 1,
+                  maxScale: 4,
+
+                  child: Center(
+                    child:
+                    Image.network(
+                      widget.imageUrls[
+                      index],
+
+                      fit:
+                      BoxFit.contain,
+
+                      width:
+                      double.infinity,
+                    ),
+                  ),
+                );
+              },
+            ),
+
+            Positioned(
+              top: 8,
+              left: 8,
+
+              child: IconButton(
+                onPressed: () {
+                  Navigator.pop(
+                    context,
+                  );
+                },
+
+                icon:
+                const Icon(
+                  Icons.close_rounded,
+                  color:
+                  Colors.white,
+                  size: 30,
+                ),
+              ),
+            ),
+
+            Positioned(
+              top: 18,
+              left: 0,
+              right: 0,
+
+              child: Center(
+                child: Text(
+                  '${currentIndex + 1} / ${widget.imageUrls.length}',
+
+                  style:
+                  const TextStyle(
+                    color:
+                    Colors.white,
+                    fontWeight:
+                    FontWeight.w600,
+                  ),
+                ),
+              ),
+            ),
+          ],
         ),
       ),
     );
