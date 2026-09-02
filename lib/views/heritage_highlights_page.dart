@@ -1,102 +1,127 @@
 import 'package:flutter/material.dart';
-import '../utils/ar_module_colors.dart';
 
-class HeritageHighlightsPage extends StatelessWidget {
-  const HeritageHighlightsPage({super.key});
+import '../controllers/heritage_highlights_controller.dart';
+import '../utils/ar_module_colors.dart';
+import '../widgets/bottom_navbar.dart';
+import '../widgets/speech_bubble.dart';
+
+class HeritageHighlightsPage extends StatefulWidget {
+  const HeritageHighlightsPage({
+    super.key,
+  });
+
+  @override
+  State<HeritageHighlightsPage> createState() =>
+      _HeritageHighlightsPageState();
+}
+
+class _HeritageHighlightsPageState
+    extends State<HeritageHighlightsPage> {
+  late final HeritageHighlightsController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+
+    _controller = HeritageHighlightsController();
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: ARModuleColors.pageBackground,
-      body: SafeArea(
-        child: Column(
-          children: [
-            Expanded(
-              child: SingleChildScrollView(
-                physics: const BouncingScrollPhysics(),
-                padding: const EdgeInsets.fromLTRB(
-                  18,
-                  10,
-                  18,
-                  16,
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    _buildHeader(context),
-
-                    const SizedBox(height: 14),
-
-                    _buildRecognitionSection(),
-
-                    const SizedBox(height: 14),
-
-                    _buildHeritageOverviewCard(),
-
-                    const SizedBox(height: 14),
-
-                    _buildCheckInButton(),
-
-                    const SizedBox(height: 16),
-
-                    const Text(
-                      'What would you like to explore?',
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w800,
-                        color: ARModuleColors.titleBlue,
-                      ),
+    return AnimatedBuilder(
+      animation: _controller,
+      builder: (context, child) {
+        return Scaffold(
+          backgroundColor: ARModuleColors.pageBackground,
+          body: SafeArea(
+            child: Column(
+              children: [
+                Expanded(
+                  child: SingleChildScrollView(
+                    physics: const BouncingScrollPhysics(),
+                    padding: const EdgeInsets.fromLTRB(
+                      18,
+                      10,
+                      18,
+                      16,
                     ),
-
-                    const SizedBox(height: 3),
-
-                    Container(
-                      width: 86,
-                      height: 2,
-                      decoration: BoxDecoration(
-                        color: ARModuleColors.warning,
-                        borderRadius: BorderRadius.circular(20),
-                      ),
-                    ),
-
-                    const SizedBox(height: 12),
-
-                    _buildHistoricalTimelineCard(context),
-
-                    const SizedBox(height: 10),
-
-                    Row(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Expanded(
-                          child: _buildAudioGuideCard(context),
+                        _buildHeader(),
+
+                        const SizedBox(height: 14),
+
+                        _buildRecognitionSection(),
+
+                        const SizedBox(height: 2),
+
+                        _buildHeritageOverviewCard(),
+
+                        const SizedBox(height: 14),
+
+                        _buildCheckInButton(),
+
+                        const SizedBox(height: 16),
+
+                        const Text(
+                          'What would you like to explore?',
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w800,
+                            color: ARModuleColors.titleBlue,
+                          ),
                         ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: _buildRelatedHeritageCard(context),
+
+                        const SizedBox(height: 3),
+
+                        Container(
+                          width: 86,
+                          height: 2,
+                          decoration: BoxDecoration(
+                            color: ARModuleColors.warning,
+                            borderRadius: BorderRadius.circular(20),
+                          ),
                         ),
+
+                        const SizedBox(height: 12),
+
+                        _buildHistoricalTimelineCard(),
+
+                        const SizedBox(height: 10),
+
+                        _buildAudioGuideCard(),
+
+                        const SizedBox(height: 10),
+
+                        _buildRelatedHeritageCard(),
+
+                        const SizedBox(height: 14),
+
+                        _buildTipSection(),
                       ],
                     ),
-
-                    const SizedBox(height: 14),
-
-                    _buildTipSection(),
-                  ],
+                  ),
                 ),
-              ),
-            ),
 
-            _buildBottomNavigation(),
-          ],
-        ),
-      ),
+                const MalaysiaGoBottomNavBar(
+                  currentIndex: 2,
+                ),
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 
-  // =========================================================
-  // HEADER
-  // =========================================================
-
-  Widget _buildHeader(BuildContext context) {
+  Widget _buildHeader() {
     return Row(
       children: [
         InkWell(
@@ -135,79 +160,67 @@ class HeritageHighlightsPage extends StatelessWidget {
     );
   }
 
-  // =========================================================
-  // RECOGNITION / TIGER SECTION
-  // =========================================================
-
   Widget _buildRecognitionSection() {
     return SizedBox(
-      height: 90,
+      height: 100,
       child: Stack(
         clipBehavior: Clip.none,
         children: [
-          // =================================================
-          // TIGER IMAGE PLACEHOLDER
-          // Add tiger image here later
-          // =================================================
-
-          const Positioned(
-            left: 0,
-            bottom: 0,
+          Positioned(
+            left: 2,
+            bottom: -20,
             child: SizedBox(
-              width: 95,
-              height: 85,
+              width: 112,
+              height: 102,
+              child: Image.asset(
+                'assets/images/xt/tiger_hold_camera_say_good.png',
+                fit: BoxFit.contain,
+                alignment: Alignment.bottomCenter,
+                errorBuilder: (_, __, ___) {
+                  return const SizedBox.shrink();
+                },
+              ),
             ),
           ),
 
-          // =================================================
-          // RECOGNITION MESSAGE
-          // =================================================
-
           Positioned(
-            left: 80,
-            right: 0,
-            top: 6,
-            child: Container(
-              padding: const EdgeInsets.fromLTRB(
-                16,
-                11,
-                16,
-                11,
-              ),
-              decoration: BoxDecoration(
-                color: ARModuleColors.white,
-                borderRadius: BorderRadius.circular(18),
-                boxShadow: const [
-                  BoxShadow(
-                    color: ARModuleColors.softShadow,
-                    blurRadius: 12,
-                    offset: Offset(0, 4),
-                  ),
-                ],
-              ),
-              child: const Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Nice one, Explorer! 🎉',
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w800,
-                      color: ARModuleColors.titleBlue,
+            left: 90,
+            right: 10,
+            top: 20,
+            child: SpeechBubble(
+              child: const Padding(
+                padding: EdgeInsets.fromLTRB(
+                  50,
+                  10,
+                  18,
+                  18,
+                ),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Nice one, Explorer! 🎉',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w800,
+                        color: ARModuleColors.titleBlue,
+                      ),
                     ),
-                  ),
 
-                  SizedBox(height: 4),
+                    SizedBox(height: 4),
 
-                  Text(
-                    'We\'ve successfully recognised\nthis heritage landmark.',
-                    style: TextStyle(
-                      fontSize: 10.5,
-                      height: 1.3,
-                      color: ARModuleColors.descriptionGrey,
+                    Text(
+                      'We\'ve successfully recognised\n'
+                          'this heritage landmark.',
+                      style: TextStyle(
+                        fontSize: 10.5,
+                        height: 1.3,
+                        color: ARModuleColors.descriptionGrey,
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
@@ -215,10 +228,6 @@ class HeritageHighlightsPage extends StatelessWidget {
       ),
     );
   }
-
-  // =========================================================
-  // HERITAGE OVERVIEW CARD
-  // =========================================================
 
   Widget _buildHeritageOverviewCard() {
     return Container(
@@ -238,26 +247,7 @@ class HeritageHighlightsPage extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // =================================================
-          // LANDMARK IMAGE PLACEHOLDER
-          // Database image will be displayed here later
-          // =================================================
-
-          Container(
-            width: 118,
-            height: 150,
-            decoration: BoxDecoration(
-              color: ARModuleColors.cameraPlaceholder,
-              borderRadius: BorderRadius.circular(14),
-            ),
-            child: const Center(
-              child: Icon(
-                Icons.image_outlined,
-                size: 34,
-                color: ARModuleColors.iconBlue,
-              ),
-            ),
-          ),
+          _buildLandmarkImage(),
 
           const SizedBox(width: 12),
 
@@ -265,103 +255,187 @@ class HeritageHighlightsPage extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // =================================================
-                // LANDMARK NAME PLACEHOLDER
-                // =================================================
-
-                Container(
-                  width: 130,
-                  height: 18,
-                  decoration: BoxDecoration(
-                    color: ARModuleColors.lightBlueBackground,
-                    borderRadius: BorderRadius.circular(6),
-                  ),
-                ),
+                _buildLandmarkName(),
 
                 const SizedBox(height: 8),
 
-                // =================================================
-                // LOCATION PLACEHOLDER
-                // =================================================
-
-                Row(
-                  children: [
-                    const Icon(
-                      Icons.location_on_outlined,
-                      size: 14,
-                      color: ARModuleColors.descriptionGrey,
-                    ),
-
-                    const SizedBox(width: 4),
-
-                    Expanded(
-                      child: Container(
-                        height: 10,
-                        decoration: BoxDecoration(
-                          color: ARModuleColors.cameraPlaceholder,
-                          borderRadius: BorderRadius.circular(6),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
+                _buildLocation(),
 
                 const SizedBox(height: 12),
 
-                // =================================================
-                // DESCRIPTION PLACEHOLDER
-                // =================================================
-
-                _placeholderLine(),
-
-                const SizedBox(height: 5),
-
-                _placeholderLine(),
-
-                const SizedBox(height: 5),
-
-                _placeholderLine(
-                  widthFactor: 0.78,
-                ),
+                _buildDescription(),
 
                 const SizedBox(height: 14),
 
-                // =================================================
-                // BUILT YEAR PLACEHOLDER
-                // =================================================
-
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 7,
-                  ),
-                  decoration: BoxDecoration(
-                    color: ARModuleColors.paleBlueBackground,
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Icon(
-                        Icons.calendar_today_outlined,
-                        size: 13,
-                        color: ARModuleColors.indicatorBlue,
-                      ),
-
-                      const SizedBox(width: 5),
-
-                      Container(
-                        width: 48,
-                        height: 9,
-                        decoration: BoxDecoration(
-                          color: ARModuleColors.cameraPlaceholder,
-                          borderRadius: BorderRadius.circular(5),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
+                _buildBuiltYear(),
               ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildLandmarkImage() {
+    if (_controller.hasImage) {
+      return ClipRRect(
+        borderRadius: BorderRadius.circular(14),
+        child: Image.network(
+          _controller.imageUrl!,
+          width: 118,
+          height: 150,
+          fit: BoxFit.cover,
+          errorBuilder: (
+              context,
+              error,
+              stackTrace,
+              ) {
+            return _imagePlaceholder();
+          },
+        ),
+      );
+    }
+
+    return _imagePlaceholder();
+  }
+
+  Widget _imagePlaceholder() {
+    return Container(
+      width: 118,
+      height: 150,
+      decoration: BoxDecoration(
+        color: ARModuleColors.cameraPlaceholder,
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: const Center(
+        child: Icon(
+          Icons.image_outlined,
+          size: 34,
+          color: ARModuleColors.iconBlue,
+        ),
+      ),
+    );
+  }
+
+  Widget _buildLandmarkName() {
+    if (_controller.hasLandmarkName) {
+      return Text(
+        _controller.landmarkName,
+        style: const TextStyle(
+          fontSize: 15,
+          fontWeight: FontWeight.w800,
+          color: ARModuleColors.titleBlue,
+        ),
+      );
+    }
+
+    return Container(
+      width: 130,
+      height: 18,
+      decoration: BoxDecoration(
+        color: ARModuleColors.lightBlueBackground,
+        borderRadius: BorderRadius.circular(6),
+      ),
+    );
+  }
+
+  Widget _buildLocation() {
+    return Row(
+      children: [
+        const Icon(
+          Icons.location_on_outlined,
+          size: 14,
+          color: ARModuleColors.descriptionGrey,
+        ),
+
+        const SizedBox(width: 4),
+
+        Expanded(
+          child: _controller.hasLocation
+              ? Text(
+            _controller.location,
+            style: const TextStyle(
+              fontSize: 10.5,
+              color: ARModuleColors.descriptionGrey,
+            ),
+          )
+              : Container(
+            height: 10,
+            decoration: BoxDecoration(
+              color: ARModuleColors.cameraPlaceholder,
+              borderRadius: BorderRadius.circular(6),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildDescription() {
+    if (_controller.hasDescription) {
+      return Text(
+        _controller.description,
+        style: const TextStyle(
+          fontSize: 10.5,
+          height: 1.35,
+          color: ARModuleColors.descriptionGrey,
+        ),
+      );
+    }
+
+    return Column(
+      children: [
+        _placeholderLine(),
+
+        const SizedBox(height: 5),
+
+        _placeholderLine(),
+
+        const SizedBox(height: 5),
+
+        _placeholderLine(
+          widthFactor: 0.78,
+        ),
+      ],
+    );
+  }
+
+  Widget _buildBuiltYear() {
+    return Container(
+      padding: const EdgeInsets.symmetric(
+        horizontal: 10,
+        vertical: 7,
+      ),
+      decoration: BoxDecoration(
+        color: ARModuleColors.paleBlueBackground,
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(
+            Icons.calendar_today_outlined,
+            size: 13,
+            color: ARModuleColors.indicatorBlue,
+          ),
+
+          const SizedBox(width: 5),
+
+          _controller.hasBuiltYear
+              ? Text(
+            'Built in ${_controller.builtYear}',
+            style: const TextStyle(
+              fontSize: 10,
+              fontWeight: FontWeight.w600,
+              color: ARModuleColors.titleBlue,
+            ),
+          )
+              : Container(
+            width: 48,
+            height: 9,
+            decoration: BoxDecoration(
+              color: ARModuleColors.cameraPlaceholder,
+              borderRadius: BorderRadius.circular(5),
             ),
           ),
         ],
@@ -385,26 +459,35 @@ class HeritageHighlightsPage extends StatelessWidget {
     );
   }
 
-  // =========================================================
-  // CHECK IN BUTTON
-  // =========================================================
-
   Widget _buildCheckInButton() {
     return SizedBox(
       width: double.infinity,
       height: 46,
       child: ElevatedButton.icon(
         onPressed: () {
-          // Later:
-          // Connect check-in logic here
+          _controller.checkIn();
+
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                _controller.isCheckedIn
+                    ? 'Attraction checked in successfully!'
+                    : 'Unable to check in.',
+              ),
+            ),
+          );
         },
-        icon: const Icon(
-          Icons.location_on_outlined,
+        icon: Icon(
+          _controller.isCheckedIn
+              ? Icons.check_circle_outline_rounded
+              : Icons.location_on_outlined,
           size: 18,
         ),
-        label: const Text(
-          'Check In Attraction',
-          style: TextStyle(
+        label: Text(
+          _controller.isCheckedIn
+              ? 'Checked In'
+              : 'Check In Attraction',
+          style: const TextStyle(
             fontSize: 13,
             fontWeight: FontWeight.w700,
           ),
@@ -421,30 +504,17 @@ class HeritageHighlightsPage extends StatelessWidget {
     );
   }
 
-  // =========================================================
-  // HISTORICAL TIMELINE CARD
-  // =========================================================
-
-  Widget _buildHistoricalTimelineCard(
-      BuildContext context,
-      ) {
+  Widget _buildHistoricalTimelineCard() {
     return Material(
       color: ARModuleColors.white,
       borderRadius: BorderRadius.circular(18),
       child: InkWell(
         borderRadius: BorderRadius.circular(18),
-        onTap: () {
-          // Later:
-          // Navigator.push(
-          //   context,
-          //   MaterialPageRoute(
-          //     builder: (_) => const HistoricalTimelinePage(),
-          //   ),
-          // );
-        },
+        onTap: () {},
         child: Container(
           width: double.infinity,
-          padding: const EdgeInsets.all(14),
+          height: 110,
+          padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(18),
             border: Border.all(
@@ -453,24 +523,23 @@ class HeritageHighlightsPage extends StatelessWidget {
           ),
           child: Row(
             children: [
-              Container(
-                width: 76,
-                height: 72,
-                decoration: BoxDecoration(
-                  color: ARModuleColors.paleBlueBackground,
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: const Icon(
-                  Icons.history_edu_rounded,
-                  size: 34,
-                  color: ARModuleColors.warning,
+              SizedBox(
+                width: 100,
+                height: 88,
+                child: Image.asset(
+                  'assets/images/xt/historical_timeline.png',
+                  fit: BoxFit.contain,
+                  errorBuilder: (_, __, ___) {
+                    return const SizedBox.shrink();
+                  },
                 ),
               ),
 
-              const SizedBox(width: 13),
+              const SizedBox(width: 14),
 
               const Expanded(
                 child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
@@ -482,13 +551,14 @@ class HeritageHighlightsPage extends StatelessWidget {
                       ),
                     ),
 
-                    SizedBox(height: 5),
+                    SizedBox(height: 6),
 
                     Text(
-                      'Explore key events and stories\nfrom the past.',
+                      'Explore key events and stories\n'
+                          'from the past.',
                       style: TextStyle(
                         fontSize: 10.5,
-                        height: 1.3,
+                        height: 1.35,
                         color: ARModuleColors.descriptionGrey,
                       ),
                     ),
@@ -498,6 +568,7 @@ class HeritageHighlightsPage extends StatelessWidget {
 
               const Icon(
                 Icons.chevron_right_rounded,
+                size: 22,
                 color: ARModuleColors.indicatorBlue,
               ),
             ],
@@ -507,62 +578,67 @@ class HeritageHighlightsPage extends StatelessWidget {
     );
   }
 
-  // =========================================================
-  // AUDIO GUIDE CARD
-  // =========================================================
-
-  Widget _buildAudioGuideCard(
-      BuildContext context,
-      ) {
+  Widget _buildAudioGuideCard() {
     return Material(
       color: ARModuleColors.white,
-      borderRadius: BorderRadius.circular(16),
+      borderRadius: BorderRadius.circular(18),
       child: InkWell(
-        borderRadius: BorderRadius.circular(16),
-        onTap: () {
-          // Later:
-          // Navigate to AudioGuidePage
-        },
+        borderRadius: BorderRadius.circular(18),
+        onTap: () {},
         child: Container(
-          height: 118,
-          padding: const EdgeInsets.all(11),
+          width: double.infinity,
+          height: 110,
+          padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: BorderRadius.circular(18),
             border: Border.all(
               color: ARModuleColors.indicatorInactive,
             ),
           ),
           child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // Tiger / image placeholder
-              const SizedBox(
-                width: 48,
-                height: 76,
+              SizedBox(
+                width: 100,
+                height: 82,
+                child: Center(
+                  child: SizedBox(
+                    width: 80,
+                    height: 80,
+                    child: Image.asset(
+                      'assets/images/xt/tiger_with_mic_singing.png',
+                      fit: BoxFit.contain,
+                      errorBuilder: (_, __, ___) {
+                        return const SizedBox.shrink();
+                      },
+                    ),
+                  ),
+                ),
               ),
 
-              const SizedBox(width: 7),
+              const SizedBox(width: 14),
 
               const Expanded(
                 child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Audio Guides\n& Stories',
+                      'Audio Guides & Stories',
                       style: TextStyle(
-                        fontSize: 10.5,
+                        fontSize: 13,
                         fontWeight: FontWeight.w800,
                         color: ARModuleColors.titleBlue,
                       ),
                     ),
 
-                    SizedBox(height: 5),
+                    SizedBox(height: 6),
 
                     Text(
-                      'Listen to fascinating\nstories and historical\nnarration.',
+                      'Listen to fascinating stories and historical\n'
+                          'narration about this heritage landmark.',
                       style: TextStyle(
-                        fontSize: 8.5,
-                        height: 1.3,
+                        fontSize: 10.5,
+                        height: 1.35,
                         color: ARModuleColors.descriptionGrey,
                       ),
                     ),
@@ -570,9 +646,11 @@ class HeritageHighlightsPage extends StatelessWidget {
                 ),
               ),
 
+              const SizedBox(width: 4),
+
               const Icon(
                 Icons.chevron_right_rounded,
-                size: 18,
+                size: 22,
                 color: ARModuleColors.indicatorBlue,
               ),
             ],
@@ -582,71 +660,61 @@ class HeritageHighlightsPage extends StatelessWidget {
     );
   }
 
-  // =========================================================
-  // RELATED HERITAGE CARD
-  // =========================================================
-
-  Widget _buildRelatedHeritageCard(
-      BuildContext context,
-      ) {
+  Widget _buildRelatedHeritageCard() {
     return Material(
       color: ARModuleColors.white,
-      borderRadius: BorderRadius.circular(16),
+      borderRadius: BorderRadius.circular(18),
       child: InkWell(
-        borderRadius: BorderRadius.circular(16),
-        onTap: () {
-          // Later:
-          // Navigate to RelatedHeritagePage
-        },
+        borderRadius: BorderRadius.circular(18),
+        onTap: () {},
         child: Container(
-          height: 118,
-          padding: const EdgeInsets.all(11),
+          width: double.infinity,
+          height: 110,
+          padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: BorderRadius.circular(18),
             border: Border.all(
               color: ARModuleColors.indicatorInactive,
             ),
           ),
           child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Container(
-                width: 48,
-                height: 76,
-                decoration: BoxDecoration(
-                  color: ARModuleColors.paleBlueBackground,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: const Icon(
-                  Icons.location_on_rounded,
-                  size: 25,
-                  color: ARModuleColors.indicatorBlue,
+              SizedBox(
+                width: 100,
+                height: 88,
+                child: Image.asset(
+                  'assets/images/xt/related_heritage_recommendations.png',
+                  fit: BoxFit.contain,
+                  errorBuilder: (_, __, ___) {
+                    return const SizedBox.shrink();
+                  },
                 ),
               ),
 
-              const SizedBox(width: 7),
+              const SizedBox(width: 14),
 
               const Expanded(
                 child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Related Heritage\nRecommendations',
+                      'Related Heritage Recommendations',
                       style: TextStyle(
-                        fontSize: 9.5,
-                        height: 1.15,
+                        fontSize: 13,
                         fontWeight: FontWeight.w800,
                         color: ARModuleColors.titleBlue,
                       ),
                     ),
 
-                    SizedBox(height: 5),
+                    SizedBox(height: 6),
 
                     Text(
-                      'Discover other\nheritage attractions\nnearby.',
+                      'Discover other heritage attractions\n'
+                          'and historical places nearby.',
                       style: TextStyle(
-                        fontSize: 8.5,
-                        height: 1.3,
+                        fontSize: 10.5,
+                        height: 1.35,
                         color: ARModuleColors.descriptionGrey,
                       ),
                     ),
@@ -654,9 +722,11 @@ class HeritageHighlightsPage extends StatelessWidget {
                 ),
               ),
 
+              const SizedBox(width: 4),
+
               const Icon(
                 Icons.chevron_right_rounded,
-                size: 18,
+                size: 22,
                 color: ARModuleColors.indicatorBlue,
               ),
             ],
@@ -665,184 +735,76 @@ class HeritageHighlightsPage extends StatelessWidget {
       ),
     );
   }
-
-  // =========================================================
-  // TIP SECTION
-  // =========================================================
 
   Widget _buildTipSection() {
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.symmetric(
-        horizontal: 12,
-        vertical: 10,
+      height: 78,
+      padding: const EdgeInsets.fromLTRB(
+        14,
+        8,
+        5,
+        7,
       ),
       decoration: BoxDecoration(
-        color: ARModuleColors.white,
-        borderRadius: BorderRadius.circular(14),
+        color: const Color(0xFFF7F9FC),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: ARModuleColors.indicatorInactive,
+          width: 0.5,
+        ),
       ),
-      child: const Row(
+      child: Row(
         children: [
-          Icon(
-            Icons.lightbulb_outline_rounded,
-            size: 18,
-            color: ARModuleColors.warning,
+          Container(
+            width: 30,
+            height: 30,
+            alignment: Alignment.center,
+            child: const Icon(
+              Icons.lightbulb_outline_rounded,
+              size: 22,
+              color: ARModuleColors.warning,
+            ),
           ),
 
-          SizedBox(width: 8),
+          const SizedBox(width: 6),
 
-          Expanded(
+          const Text(
+            'Tip:',
+            style: TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w800,
+              color: ARModuleColors.titleBlue,
+            ),
+          ),
+
+          const SizedBox(width: 8),
+
+          const Expanded(
             child: Text(
-              'Tip: Explore each section to unlock more knowledge and rewards!',
+              'Explore each section to unlock more\n'
+                  'knowledge and rewards!',
               style: TextStyle(
                 fontSize: 9.5,
-                height: 1.3,
+                height: 1.35,
                 color: ARModuleColors.descriptionGrey,
               ),
             ),
           ),
 
           SizedBox(
-            width: 60,
-            height: 40,
+            width: 82,
+            height: 72,
+            child: Image.asset(
+              'assets/images/xt/tiger_hold_magnifier_with_good.png',
+              fit: BoxFit.contain,
+              alignment: Alignment.bottomRight,
+              errorBuilder: (_, __, ___) {
+                return const SizedBox.shrink();
+              },
+            ),
           ),
         ],
-      ),
-    );
-  }
-
-  // =========================================================
-  // BOTTOM NAVIGATION
-  // =========================================================
-
-  Widget _buildBottomNavigation() {
-    return Container(
-      height: 82,
-      margin: const EdgeInsets.fromLTRB(
-        15,
-        0,
-        15,
-        9,
-      ),
-      decoration: BoxDecoration(
-        color: ARModuleColors.white,
-        borderRadius: BorderRadius.circular(30),
-        boxShadow: const [
-          BoxShadow(
-            color: ARModuleColors.lightShadow,
-            blurRadius: 18,
-            offset: Offset(0, 5),
-          ),
-        ],
-      ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceAround,
-        children: [
-          _bottomNavItem(
-            icon: Icons.home_outlined,
-            label: 'Home',
-          ),
-
-          _bottomNavItem(
-            icon: Icons.explore_outlined,
-            label: 'Explore',
-          ),
-
-          _scanARBottomItem(),
-
-          _bottomNavItem(
-            icon: Icons.groups_outlined,
-            label: 'Community',
-          ),
-
-          _bottomNavItem(
-            icon: Icons.person_outline_rounded,
-            label: 'Profile',
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _bottomNavItem({
-    required IconData icon,
-    required String label,
-  }) {
-    return Expanded(
-      child: InkWell(
-        onTap: () {},
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(
-              icon,
-              size: 23,
-              color: ARModuleColors.navInactive,
-            ),
-
-            const SizedBox(height: 5),
-
-            Text(
-              label,
-              style: const TextStyle(
-                fontSize: 9.5,
-                color: ARModuleColors.navInactive,
-                fontWeight: FontWeight.w500,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _scanARBottomItem() {
-    return Expanded(
-      child: Transform.translate(
-        offset: const Offset(0, -9),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Container(
-              width: 58,
-              height: 58,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: ARModuleColors.accentBlue,
-                border: Border.all(
-                  color: ARModuleColors.white,
-                  width: 5,
-                ),
-                boxShadow: const [
-                  BoxShadow(
-                    color: ARModuleColors.accentShadow,
-                    blurRadius: 12,
-                    offset: Offset(
-                      0,
-                      4,
-                    ),
-                  ),
-                ],
-              ),
-              child: const Icon(
-                Icons.center_focus_strong_rounded,
-                color: ARModuleColors.white,
-                size: 27,
-              ),
-            ),
-
-            const SizedBox(height: 1),
-
-            const Text(
-              'Scan AR',
-              style: TextStyle(
-                fontSize: 10,
-                fontWeight: FontWeight.w700,
-                color: ARModuleColors.accentBlue,
-              ),
-            ),
-          ],
-        ),
       ),
     );
   }

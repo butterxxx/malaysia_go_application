@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import '../controllers/ar_scanner_controller.dart';
 import '../utils/ar_module_colors.dart';
 import '../widgets/bottom_navbar.dart';
+import 'heritage_highlights_page.dart';
+import '../widgets/speech_bubble.dart';
 
 class ARHeritageHomePage extends StatefulWidget {
   const ARHeritageHomePage({super.key});
@@ -13,31 +15,55 @@ class ARHeritageHomePage extends StatefulWidget {
       _ARHeritageHomePageState();
 }
 
-class _ARHeritageHomePageState
-    extends State<ARHeritageHomePage> {
+class _ARHeritageHomePageState extends State<ARHeritageHomePage> {
   late final ARScannerController _controller;
+  late final PageController _landmarkCardController;
+
+  int _currentLandmarkCardIndex = 0;
+  bool _isCameraFullscreen = false;
+
+  static const List<_LandmarkGuideItem> _landmarkGuideItems = [
+    _LandmarkGuideItem(
+      imagePath: 'assets/images/xt/heritage1.png',
+      title: 'Heritage Landmarks',
+      description:
+      'Look for historical buildings,\n'
+          'monuments or cultural sites.',
+    ),
+    _LandmarkGuideItem(
+      imagePath: 'assets/images/xt/heritage2.png',
+      title: 'Cultural Sites',
+      description:
+      'Discover museums, temples,\n'
+          'mosques and cultural places.',
+    ),
+    _LandmarkGuideItem(
+      imagePath: 'assets/images/xt/heritage3.png',
+      title: 'Historic Buildings',
+      description:
+      'Scan important architecture\n'
+          'and historical structures.',
+    ),
+  ];
 
   @override
   void initState() {
     super.initState();
 
     _controller = ARScannerController();
+    _landmarkCardController = PageController();
 
-    WidgetsBinding.instance
-        .addPostFrameCallback((_) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
       _initializeCamera();
     });
   }
 
   @override
   void dispose() {
+    _landmarkCardController.dispose();
     _controller.dispose();
     super.dispose();
   }
-
-  // =========================================================
-  // CAMERA INITIALIZATION
-  // =========================================================
 
   Future<void> _initializeCamera() async {
     final String? error =
@@ -50,10 +76,6 @@ class _ARHeritageHomePageState
     }
   }
 
-  // =========================================================
-  // FLASH
-  // =========================================================
-
   Future<void> _toggleFlash() async {
     final String? error =
     await _controller.toggleFlash();
@@ -65,10 +87,6 @@ class _ARHeritageHomePageState
     }
   }
 
-  // =========================================================
-  // SWITCH CAMERA
-  // =========================================================
-
   Future<void> _switchCamera() async {
     final String? error =
     await _controller.switchCamera();
@@ -79,10 +97,6 @@ class _ARHeritageHomePageState
       _showSnackBar(error);
     }
   }
-
-  // =========================================================
-  // CAPTURE
-  // =========================================================
 
   Future<void> _captureLandmark() async {
     final CaptureLandmarkResult result =
@@ -100,24 +114,8 @@ class _ARHeritageHomePageState
       return;
     }
 
-    // =======================================================
-    // Later MVC flow:
-    //
-    // Controller captures image
-    //      ↓
-    // Landmark Recognition Service
-    //      ↓
-    // Heritage Model
-    //      ↓
-    // Heritage Highlights View
-    // =======================================================
-
     _showCapturedDialog();
   }
-
-  // =========================================================
-  // MAIN UI
-  // =========================================================
 
   @override
   Widget build(BuildContext context) {
@@ -125,67 +123,207 @@ class _ARHeritageHomePageState
       animation: _controller,
       builder: (context, child) {
         return Scaffold(
-          backgroundColor:
-          ARModuleColors.pageBackground,
-          body: SafeArea(
-            child: Column(
-              children: [
-                Expanded(
-                  child: SingleChildScrollView(
-                    physics:
-                    const BouncingScrollPhysics(),
-                    padding:
-                    const EdgeInsets.fromLTRB(
-                      18,
-                      10,
-                      18,
-                      14,
-                    ),
-                    child: Column(
-                      children: [
-                        _buildHeader(),
-
-                        const SizedBox(
-                          height: 10,
-                        ),
-
-                        _buildInstructionSection(),
-
-                        _buildScannerArea(),
-
-                        const SizedBox(
-                          height: 14,
-                        ),
-
-                        _buildScanButton(),
-                      ],
-                    ),
-                  ),
-                ),
-
-                const MalaysiaGoBottomNavBar(
-                  currentIndex:  2,
-                ),
-              ],
-            ),
-          ),
+          backgroundColor: ARModuleColors.pageBackground,
+          body: _isCameraFullscreen
+              ? _buildFullscreenCamera()
+              : _buildNormalPage(),
         );
       },
     );
   }
 
-  // =========================================================
-  // HEADER
-  // =========================================================
+  Widget _buildNormalPage() {
+    return SafeArea(
+      child: Column(
+        children: [
+          Expanded(
+            child: SingleChildScrollView(
+              physics: const BouncingScrollPhysics(),
+              padding: const EdgeInsets.fromLTRB(
+                18,
+                10,
+                18,
+                14,
+              ),
+              child: Column(
+                children: [
+                  _buildHeader(),
+                  const SizedBox(height: 10),
+                  _buildInstructionSection(),
+                  _buildScannerArea(),
+                  const SizedBox(height: 14),
+                  _buildScanButton(),
+                ],
+              ),
+            ),
+          ),
+
+          const MalaysiaGoBottomNavBar(
+            currentIndex: 2,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildFullscreenCamera() {
+    return SafeArea(
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          _buildCameraPreview(),
+
+          Container(
+            color: ARModuleColors.cameraLightOverlay,
+          ),
+
+          Positioned(
+            top: 26,
+            left: 24,
+            child: _scanCorner(
+              top: true,
+              left: true,
+            ),
+          ),
+
+          Positioned(
+            top: 26,
+            right: 24,
+            child: _scanCorner(
+              top: true,
+              left: false,
+            ),
+          ),
+
+          Positioned(
+            bottom: 105,
+            left: 24,
+            child: _scanCorner(
+              top: false,
+              left: true,
+            ),
+          ),
+
+          Positioned(
+            bottom: 105,
+            right: 24,
+            child: _scanCorner(
+              top: false,
+              left: false,
+            ),
+          ),
+
+          Positioned(
+            top: 18,
+            right: 18,
+            child: _fullscreenControlButton(
+              icon: Icons.fullscreen_exit_rounded,
+              onTap: () {
+                setState(() {
+                  _isCameraFullscreen = false;
+                });
+              },
+            ),
+          ),
+
+          Positioned(
+            right: 18,
+            top: 90,
+            child: Column(
+              children: [
+                _cameraControlButton(
+                  icon: _controller.flashEnabled
+                      ? Icons.flash_on_rounded
+                      : Icons.flash_off_rounded,
+                  label: 'Flash',
+                  onTap: _toggleFlash,
+                ),
+
+                const SizedBox(height: 12),
+
+                _cameraControlButton(
+                  icon: Icons.cameraswitch_rounded,
+                  label: 'Flip',
+                  onTap: _switchCamera,
+                ),
+              ],
+            ),
+          ),
+
+          Positioned(
+            left: 62,
+            right: 62,
+            top: MediaQuery.of(context).size.height * 0.43,
+            child: Container(
+              padding: const EdgeInsets.symmetric(
+                horizontal: 12,
+                vertical: 7,
+              ),
+              decoration: BoxDecoration(
+                color: ARModuleColors.cameraDarkOverlay,
+                borderRadius: BorderRadius.circular(6),
+              ),
+              child: const Text(
+                'Align landmark within the frame',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: ARModuleColors.cameraOverlayText,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+            ),
+          ),
+
+          Positioned(
+            left: 18,
+            right: 18,
+            bottom: 20,
+            child: _buildScanButton(),
+          ),
+
+          if (_controller.isCapturing)
+            Positioned.fill(
+              child: Container(
+                color: ARModuleColors.cameraDarkOverlay,
+                child: const Center(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      SizedBox(
+                        width: 42,
+                        height: 42,
+                        child: CircularProgressIndicator(
+                          color: ARModuleColors.white,
+                          strokeWidth: 3,
+                        ),
+                      ),
+
+                      SizedBox(height: 14),
+
+                      Text(
+                        'Capturing landmark...',
+                        style: TextStyle(
+                          color: ARModuleColors.white,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
 
   Widget _buildHeader() {
     return Row(
-      crossAxisAlignment:
-      CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _circleButton(
-          icon:
-          Icons.arrow_back_ios_new_rounded,
+          icon: Icons.arrow_back_ios_new_rounded,
           onTap: () {
             Navigator.of(context).maybePop();
           },
@@ -202,8 +340,7 @@ class _ARHeritageHomePageState
                 style: TextStyle(
                   fontSize: 18,
                   fontWeight: FontWeight.w800,
-                  color:
-                  ARModuleColors.titleBlue,
+                  color: ARModuleColors.titleBlue,
                 ),
               ),
 
@@ -216,8 +353,7 @@ class _ARHeritageHomePageState
                 style: TextStyle(
                   fontSize: 11.5,
                   height: 1.35,
-                  color:
-                  ARModuleColors.textGrey,
+                  color: ARModuleColors.textGrey,
                 ),
               ),
             ],
@@ -227,8 +363,7 @@ class _ARHeritageHomePageState
         const SizedBox(width: 12),
 
         _circleButton(
-          icon:
-          Icons.question_mark_rounded,
+          icon: Icons.question_mark_rounded,
           onTap: _showHelpDialog,
         ),
       ],
@@ -242,30 +377,23 @@ class _ARHeritageHomePageState
     return Material(
       color: ARModuleColors.white,
       elevation: 2,
-      shadowColor:
-      ARModuleColors.lightShadow,
+      shadowColor: ARModuleColors.lightShadow,
       shape: const CircleBorder(),
       child: InkWell(
         onTap: onTap,
-        customBorder:
-        const CircleBorder(),
+        customBorder: const CircleBorder(),
         child: SizedBox(
           width: 40,
           height: 40,
           child: Icon(
             icon,
             size: 18,
-            color:
-            ARModuleColors.titleBlue,
+            color: ARModuleColors.titleBlue,
           ),
         ),
       ),
     );
   }
-
-  // =========================================================
-  // TIGER + SPEECH BUBBLE
-  // =========================================================
 
   Widget _buildInstructionSection() {
     return SizedBox(
@@ -280,7 +408,7 @@ class _ARHeritageHomePageState
               width: 112,
               height: 102,
               child: Image.asset(
-                'assets/images/'
+                'assets/images/xt/'
                     'tiger_hold_camera_say_hi.png',
                 fit: BoxFit.contain,
               ),
@@ -291,35 +419,27 @@ class _ARHeritageHomePageState
             left: 90,
             right: 10,
             top: 20,
-            child: CustomPaint(
-              painter:
-              _SpeechBubblePainter(),
+            child: SpeechBubble(
               child: const Padding(
-                padding:
-                EdgeInsets.fromLTRB(
+                padding: EdgeInsets.fromLTRB(
                   50,
                   10,
                   18,
                   18,
                 ),
                 child: Row(
-                  mainAxisAlignment:
-                  MainAxisAlignment.center,
+                  mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     Flexible(
                       child: Text(
                         'Point your camera at a\n'
                             'heritage landmark!',
-                        textAlign:
-                        TextAlign.center,
+                        textAlign: TextAlign.center,
                         style: TextStyle(
                           fontSize: 13,
                           height: 1.22,
-                          fontWeight:
-                          FontWeight.w800,
-                          color:
-                          ARModuleColors
-                              .titleBlue,
+                          fontWeight: FontWeight.w800,
+                          color: ARModuleColors.titleBlue,
                         ),
                       ),
                     ),
@@ -342,41 +462,30 @@ class _ARHeritageHomePageState
     );
   }
 
-  // =========================================================
-  // CAMERA PREVIEW
-  // =========================================================
-
   Widget _buildCameraPreview() {
     if (_controller.isSwitchingCamera) {
       return Container(
         color: ARModuleColors.black,
         alignment: Alignment.center,
-        child:
-        const CircularProgressIndicator(
+        child: const CircularProgressIndicator(
           color: ARModuleColors.white,
         ),
       );
     }
 
-    final CameraController?
-    cameraController =
+    final CameraController? cameraController =
         _controller.cameraController;
 
-    final Future<void>?
-    initializeFuture =
-        _controller
-            .initializeControllerFuture;
+    final Future<void>? initializeFuture =
+        _controller.initializeControllerFuture;
 
     if (cameraController == null ||
         initializeFuture == null) {
       return Container(
-        color:
-        ARModuleColors.cameraPlaceholder,
+        color: ARModuleColors.cameraPlaceholder,
         alignment: Alignment.center,
-        child:
-        const CircularProgressIndicator(
-          color:
-          ARModuleColors.primaryBlue,
+        child: const CircularProgressIndicator(
+          color: ARModuleColors.primaryBlue,
         ),
       );
     }
@@ -386,11 +495,8 @@ class _ARHeritageHomePageState
       builder: (context, snapshot) {
         if (snapshot.connectionState ==
             ConnectionState.done &&
-            cameraController
-                .value.isInitialized &&
-            cameraController
-                .value.previewSize !=
-                null) {
+            cameraController.value.isInitialized &&
+            cameraController.value.previewSize != null) {
           return GestureDetector(
             onScaleStart: (_) {
               _controller.startZoom();
@@ -398,8 +504,7 @@ class _ARHeritageHomePageState
             onScaleUpdate: (details) {
               _controller.updateZoom(
                 scale: details.scale,
-                pointerCount:
-                details.pointerCount,
+                pointerCount: details.pointerCount,
               );
             },
             child: SizedBox.expand(
@@ -424,28 +529,19 @@ class _ARHeritageHomePageState
         }
 
         return Container(
-          color:
-          ARModuleColors
-              .cameraPlaceholder,
+          color: ARModuleColors.cameraPlaceholder,
           alignment: Alignment.center,
-          child:
-          const CircularProgressIndicator(
-            color:
-            ARModuleColors.primaryBlue,
+          child: const CircularProgressIndicator(
+            color: ARModuleColors.primaryBlue,
           ),
         );
       },
     );
   }
 
-  // =========================================================
-  // SCANNER AREA
-  // =========================================================
-
   Widget _buildScannerArea() {
     return ClipRRect(
-      borderRadius:
-      BorderRadius.circular(22),
+      borderRadius: BorderRadius.circular(22),
       child: AspectRatio(
         aspectRatio: 0.72,
         child: Stack(
@@ -454,37 +550,28 @@ class _ARHeritageHomePageState
             _buildCameraPreview(),
 
             Container(
-              color: ARModuleColors
-                  .cameraLightOverlay,
+              color: ARModuleColors.cameraLightOverlay,
             ),
-
-            // =================================================
-            // TIPS
-            // =================================================
 
             Positioned(
               top: 13,
               left: 55,
               right: 55,
               child: Container(
-                padding:
-                const EdgeInsets.symmetric(
+                padding: const EdgeInsets.symmetric(
                   horizontal: 12,
                   vertical: 8,
                 ),
                 decoration: BoxDecoration(
-                  color: ARModuleColors.white
-                      .withValues(
+                  color: ARModuleColors.white.withValues(
                     alpha: 0.84,
                   ),
-                  borderRadius:
-                  BorderRadius.circular(
+                  borderRadius: BorderRadius.circular(
                     25,
                   ),
                 ),
                 child: const Row(
-                  mainAxisAlignment:
-                  MainAxisAlignment.center,
+                  mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     Text(
                       '💡',
@@ -500,15 +587,11 @@ class _ARHeritageHomePageState
                         'Tips: Make sure the '
                             'landmark is\n'
                             'clear and well-lit.',
-                        textAlign:
-                        TextAlign.center,
+                        textAlign: TextAlign.center,
                         style: TextStyle(
-                          color:
-                          ARModuleColors
-                              .titleBlue,
+                          color: ARModuleColors.titleBlue,
                           fontSize: 10.5,
-                          fontWeight:
-                          FontWeight.w600,
+                          fontWeight: FontWeight.w600,
                           height: 1.2,
                         ),
                       ),
@@ -518,10 +601,6 @@ class _ARHeritageHomePageState
               ),
             ),
 
-            // =================================================
-            // SCANNER CORNERS
-            // =================================================
-
             Positioned(
               top: 72,
               left: 23,
@@ -557,49 +636,46 @@ class _ARHeritageHomePageState
                 left: false,
               ),
             ),
-
-            // =================================================
-            // ALIGN TEXT
-            // =================================================
 
             Positioned(
               top: 175,
               left: 54,
               right: 54,
               child: Container(
-                padding:
-                const EdgeInsets.symmetric(
+                padding: const EdgeInsets.symmetric(
                   horizontal: 11,
                   vertical: 6,
                 ),
                 decoration: BoxDecoration(
-                  color: ARModuleColors
-                      .cameraDarkOverlay,
-                  borderRadius:
-                  BorderRadius.circular(
+                  color: ARModuleColors.cameraDarkOverlay,
+                  borderRadius: BorderRadius.circular(
                     5,
                   ),
                 ),
                 child: const Text(
-                  'Align landmark within '
-                      'the frame',
-                  textAlign:
-                  TextAlign.center,
+                  'Align landmark within the frame',
+                  textAlign: TextAlign.center,
                   style: TextStyle(
-                    color:
-                    ARModuleColors
-                        .cameraOverlayText,
+                    color: ARModuleColors.cameraOverlayText,
                     fontSize: 10.5,
-                    fontWeight:
-                    FontWeight.w500,
+                    fontWeight: FontWeight.w500,
                   ),
                 ),
               ),
             ),
 
-            // =================================================
-            // FLASH + FLIP
-            // =================================================
+            Positioned(
+              right: 7,
+              top: 78,
+              child: _fullscreenControlButton(
+                icon: Icons.fullscreen_rounded,
+                onTap: () {
+                  setState(() {
+                    _isCameraFullscreen = true;
+                  });
+                },
+              ),
+            ),
 
             Positioned(
               right: 7,
@@ -607,24 +683,17 @@ class _ARHeritageHomePageState
               child: Column(
                 children: [
                   _cameraControlButton(
-                    icon:
-                    _controller
-                        .flashEnabled
-                        ? Icons
-                        .flash_on_rounded
-                        : Icons
-                        .flash_off_rounded,
+                    icon: _controller.flashEnabled
+                        ? Icons.flash_on_rounded
+                        : Icons.flash_off_rounded,
                     label: 'Flash',
                     onTap: _toggleFlash,
                   ),
 
-                  const SizedBox(
-                    height: 10,
-                  ),
+                  const SizedBox(height: 10),
 
                   _cameraControlButton(
-                    icon: Icons
-                        .cameraswitch_rounded,
+                    icon: Icons.cameraswitch_rounded,
                     label: 'Flip',
                     onTap: _switchCamera,
                   ),
@@ -632,51 +701,36 @@ class _ARHeritageHomePageState
               ),
             ),
 
-            // =================================================
-            // LANDMARK INFO
-            // =================================================
-
             Positioned(
               left: 16,
               right: 16,
               bottom: 13,
-              child:
-              _buildLandmarkInfoCard(),
+              child: _buildLandmarkInfoCard(),
             ),
 
             if (_controller.isCapturing)
               Container(
-                color: ARModuleColors
-                    .cameraDarkOverlay,
+                color: ARModuleColors.cameraDarkOverlay,
                 child: const Center(
                   child: Column(
-                    mainAxisSize:
-                    MainAxisSize.min,
+                    mainAxisSize: MainAxisSize.min,
                     children: [
                       SizedBox(
                         width: 38,
                         height: 38,
-                        child:
-                        CircularProgressIndicator(
-                          color:
-                          ARModuleColors
-                              .white,
+                        child: CircularProgressIndicator(
+                          color: ARModuleColors.white,
                           strokeWidth: 3,
                         ),
                       ),
 
-                      SizedBox(
-                        height: 13,
-                      ),
+                      SizedBox(height: 13),
 
                       Text(
                         'Capturing landmark...',
                         style: TextStyle(
-                          color:
-                          ARModuleColors
-                              .white,
-                          fontWeight:
-                          FontWeight.w700,
+                          color: ARModuleColors.white,
+                          fontWeight: FontWeight.w700,
                         ),
                       ),
                     ],
@@ -689,9 +743,32 @@ class _ARHeritageHomePageState
     );
   }
 
-  // =========================================================
-  // SCAN CORNER
-  // =========================================================
+  Widget _fullscreenControlButton({
+    required IconData icon,
+    required VoidCallback onTap,
+  }) {
+    return Material(
+      color: ARModuleColors.white.withValues(
+        alpha: 0.93,
+      ),
+      elevation: 3,
+      shadowColor: ARModuleColors.lightShadow,
+      shape: const CircleBorder(),
+      child: InkWell(
+        onTap: onTap,
+        customBorder: const CircleBorder(),
+        child: SizedBox(
+          width: 46,
+          height: 46,
+          child: Icon(
+            icon,
+            color: ARModuleColors.cameraControl,
+            size: 25,
+          ),
+        ),
+      ),
+    );
+  }
 
   Widget _scanCorner({
     required bool top,
@@ -705,8 +782,7 @@ class _ARHeritageHomePageState
           top: top
               ? const BorderSide(
             color:
-            ARModuleColors
-                .scannerFrame,
+            ARModuleColors.scannerFrame,
             width: 4,
           )
               : BorderSide.none,
@@ -714,8 +790,7 @@ class _ARHeritageHomePageState
           bottom: !top
               ? const BorderSide(
             color:
-            ARModuleColors
-                .scannerFrame,
+            ARModuleColors.scannerFrame,
             width: 4,
           )
               : BorderSide.none,
@@ -723,8 +798,7 @@ class _ARHeritageHomePageState
           left: left
               ? const BorderSide(
             color:
-            ARModuleColors
-                .scannerFrame,
+            ARModuleColors.scannerFrame,
             width: 4,
           )
               : BorderSide.none,
@@ -732,15 +806,13 @@ class _ARHeritageHomePageState
           right: !left
               ? const BorderSide(
             color:
-            ARModuleColors
-                .scannerFrame,
+            ARModuleColors.scannerFrame,
             width: 4,
           )
               : BorderSide.none,
         ),
 
-        borderRadius:
-        BorderRadius.only(
+        borderRadius: BorderRadius.only(
           topLeft: top && left
               ? const Radius.circular(11)
               : Radius.zero,
@@ -761,10 +833,6 @@ class _ARHeritageHomePageState
     );
   }
 
-  // =========================================================
-  // CAMERA BUTTON
-  // =========================================================
-
   Widget _cameraControlButton({
     required IconData icon,
     required String label,
@@ -774,22 +842,17 @@ class _ARHeritageHomePageState
       onTap: onTap,
       child: Container(
         width: 47,
-        padding:
-        const EdgeInsets.symmetric(
+        padding: const EdgeInsets.symmetric(
           vertical: 7,
         ),
         decoration: BoxDecoration(
-          color: ARModuleColors.white
-              .withValues(
+          color: ARModuleColors.white.withValues(
             alpha: 0.93,
           ),
-          borderRadius:
-          BorderRadius.circular(25),
+          borderRadius: BorderRadius.circular(25),
           boxShadow: const [
             BoxShadow(
-              color:
-              ARModuleColors
-                  .lightShadow,
+              color: ARModuleColors.lightShadow,
               blurRadius: 5,
             ),
           ],
@@ -798,9 +861,7 @@ class _ARHeritageHomePageState
           children: [
             Icon(
               icon,
-              color:
-              ARModuleColors
-                  .cameraControl,
+              color: ARModuleColors.cameraControl,
               size: 20,
             ),
 
@@ -810,11 +871,8 @@ class _ARHeritageHomePageState
               label,
               style: const TextStyle(
                 fontSize: 9,
-                fontWeight:
-                FontWeight.w600,
-                color:
-                ARModuleColors
-                    .cameraControl,
+                fontWeight: FontWeight.w600,
+                color: ARModuleColors.cameraControl,
               ),
             ),
           ],
@@ -823,31 +881,17 @@ class _ARHeritageHomePageState
     );
   }
 
-  // =========================================================
-  // LANDMARK INFO
-  // =========================================================
-
   Widget _buildLandmarkInfoCard() {
     return Container(
-      padding:
-      const EdgeInsets.fromLTRB(
-        11,
-        9,
-        11,
-        8,
-      ),
+      height: 96,
       decoration: BoxDecoration(
-        color: ARModuleColors.white
-            .withValues(
+        color: ARModuleColors.white.withValues(
           alpha: 0.96,
         ),
-        borderRadius:
-        BorderRadius.circular(17),
+        borderRadius: BorderRadius.circular(17),
         boxShadow: const [
           BoxShadow(
-            color:
-            ARModuleColors
-                .lightShadow,
+            color: ARModuleColors.lightShadow,
             blurRadius: 8,
             offset: Offset(0, 3),
           ),
@@ -855,80 +899,122 @@ class _ARHeritageHomePageState
       ),
       child: Column(
         children: [
-          Row(
-            children: [
-              Container(
-                width: 58,
-                height: 52,
-                decoration: BoxDecoration(
-                  color:
-                  ARModuleColors
-                      .lightBlueBackground,
-                  borderRadius:
-                  BorderRadius.circular(
-                    11,
+          Expanded(
+            child: PageView.builder(
+              controller: _landmarkCardController,
+              itemCount: _landmarkGuideItems.length,
+              physics: const BouncingScrollPhysics(),
+              onPageChanged: (index) {
+                setState(() {
+                  _currentLandmarkCardIndex = index;
+                });
+              },
+              itemBuilder: (
+                  context,
+                  index,
+                  ) {
+                final item =
+                _landmarkGuideItems[index];
+
+                return Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    10,
+                    7,
+                    10,
+                    2,
                   ),
-                ),
-                child: const Icon(
-                  Icons
-                      .account_balance_rounded,
-                  color:
-                  ARModuleColors
-                      .iconBlue,
-                  size: 28,
-                ),
-              ),
-
-              const SizedBox(width: 10),
-
-              const Expanded(
-                child: Column(
-                  crossAxisAlignment:
-                  CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Heritage Landmarks',
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight:
-                        FontWeight.w800,
-                        color:
-                        ARModuleColors
-                            .titleBlue,
+                  child: Row(
+                    children: [
+                      SizedBox(
+                        width: 78,
+                        height: 60,
+                        child: Image.asset(
+                          item.imagePath,
+                          fit: BoxFit.contain,
+                          errorBuilder: (
+                              context,
+                              error,
+                              stackTrace,
+                              ) {
+                            return Container(
+                              decoration: BoxDecoration(
+                                color: ARModuleColors
+                                    .lightBlueBackground,
+                                borderRadius:
+                                BorderRadius.circular(
+                                  11,
+                                ),
+                              ),
+                              child: const Icon(
+                                Icons.image_outlined,
+                                color:
+                                ARModuleColors.iconBlue,
+                                size: 27,
+                              ),
+                            );
+                          },
+                        ),
                       ),
-                    ),
 
-                    SizedBox(height: 3),
+                      const SizedBox(width: 10),
 
-                    Text(
-                      'Look for historical '
-                          'buildings,\n'
-                          'monuments or cultural '
-                          'sites.',
-                      style: TextStyle(
-                        color:
-                        ARModuleColors
-                            .descriptionGrey,
-                        height: 1.25,
-                        fontSize: 10.5,
+                      Expanded(
+                        child: Column(
+                          mainAxisAlignment:
+                          MainAxisAlignment.center,
+                          crossAxisAlignment:
+                          CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              item.title,
+                              style: const TextStyle(
+                                fontSize: 13,
+                                fontWeight:
+                                FontWeight.w800,
+                                color:
+                                ARModuleColors.titleBlue,
+                              ),
+                            ),
+
+                            const SizedBox(height: 3),
+
+                            Text(
+                              item.description,
+                              style: const TextStyle(
+                                color:
+                                ARModuleColors
+                                    .descriptionGrey,
+                                height: 1.25,
+                                fontSize: 10.5,
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
+                    ],
+                  ),
+                );
+              },
+            ),
           ),
 
-          const SizedBox(height: 5),
-
-          Row(
-            mainAxisAlignment:
-            MainAxisAlignment.center,
-            children: [
-              _indicatorDot(true),
-              _indicatorDot(false),
-              _indicatorDot(false),
-            ],
+          Padding(
+            padding: const EdgeInsets.only(
+              bottom: 7,
+            ),
+            child: Row(
+              mainAxisAlignment:
+              MainAxisAlignment.center,
+              children: List.generate(
+                _landmarkGuideItems.length,
+                    (index) {
+                  return _indicatorDot(
+                    index ==
+                        _currentLandmarkCardIndex,
+                  );
+                },
+              ),
+            ),
           ),
         ],
       ),
@@ -938,27 +1024,24 @@ class _ARHeritageHomePageState
   Widget _indicatorDot(
       bool active,
       ) {
-    return Container(
-      width: active ? 7 : 6,
-      height: active ? 7 : 6,
-      margin:
-      const EdgeInsets.symmetric(
+    return AnimatedContainer(
+      duration: const Duration(
+        milliseconds: 220,
+      ),
+      curve: Curves.easeOut,
+      width: active ? 8 : 6,
+      height: active ? 8 : 6,
+      margin: const EdgeInsets.symmetric(
         horizontal: 3,
       ),
       decoration: BoxDecoration(
         shape: BoxShape.circle,
         color: active
-            ? ARModuleColors
-            .indicatorBlue
-            : ARModuleColors
-            .indicatorInactive,
+            ? ARModuleColors.indicatorBlue
+            : ARModuleColors.indicatorInactive,
       ),
     );
   }
-
-  // =========================================================
-  // SCAN BUTTON
-  // =========================================================
 
   Widget _buildScanButton() {
     return SizedBox(
@@ -972,8 +1055,7 @@ class _ARHeritageHomePageState
             ? null
             : _captureLandmark,
 
-        style:
-        ElevatedButton.styleFrom(
+        style: ElevatedButton.styleFrom(
           elevation: 5,
           shadowColor:
           ARModuleColors.primaryBlue
@@ -985,37 +1067,29 @@ class _ARHeritageHomePageState
           foregroundColor:
           ARModuleColors.white,
           disabledBackgroundColor:
-          ARModuleColors
-              .disabledButton,
+          ARModuleColors.disabledButton,
           shape: RoundedRectangleBorder(
-            borderRadius:
-            BorderRadius.circular(
+            borderRadius: BorderRadius.circular(
               28,
             ),
           ),
         ),
 
-        child:
-        _controller.isCapturing
+        child: _controller.isCapturing
             ? const SizedBox(
           width: 22,
           height: 22,
-          child:
-          CircularProgressIndicator(
-            color:
-            ARModuleColors
-                .white,
+          child: CircularProgressIndicator(
+            color: ARModuleColors.white,
             strokeWidth: 2.5,
           ),
         )
             : const Row(
           mainAxisAlignment:
-          MainAxisAlignment
-              .center,
+          MainAxisAlignment.center,
           children: [
             Icon(
-              Icons
-                  .center_focus_strong_rounded,
+              Icons.center_focus_strong_rounded,
               size: 21,
             ),
 
@@ -1026,8 +1100,7 @@ class _ARHeritageHomePageState
               style: TextStyle(
                 fontSize: 15,
                 fontWeight:
-                FontWeight
-                    .w700,
+                FontWeight.w700,
               ),
             ),
           ],
@@ -1036,44 +1109,35 @@ class _ARHeritageHomePageState
     );
   }
 
-  // =========================================================
-  // CAPTURE DIALOG
-  // =========================================================
-
   void _showCapturedDialog() {
     showModalBottomSheet(
       context: context,
       backgroundColor:
       Colors.transparent,
-      builder: (context) {
+      builder: (bottomSheetContext) {
         return Container(
-          padding:
-          const EdgeInsets.fromLTRB(
+          padding: const EdgeInsets.fromLTRB(
             22,
             14,
             22,
             28,
           ),
-          decoration:
-          const BoxDecoration(
-            color:
-            ARModuleColors.white,
+          decoration: const BoxDecoration(
+            color: ARModuleColors.white,
             borderRadius:
             BorderRadius.vertical(
               top: Radius.circular(28),
             ),
           ),
           child: Column(
-            mainAxisSize:
-            MainAxisSize.min,
+            mainAxisSize: MainAxisSize.min,
             children: [
               Container(
                 width: 42,
                 height: 4,
                 decoration: BoxDecoration(
                   color:
-                  ARModuleColors
-                      .sheetHandle,
+                  ARModuleColors.sheetHandle,
                   borderRadius:
                   BorderRadius.circular(
                     20,
@@ -1081,9 +1145,7 @@ class _ARHeritageHomePageState
                 ),
               ),
 
-              const SizedBox(
-                height: 18,
-              ),
+              const SizedBox(height: 18),
 
               Container(
                 width: 60,
@@ -1096,8 +1158,7 @@ class _ARHeritageHomePageState
                       .paleBlueBackground,
                 ),
                 child: const Icon(
-                  Icons
-                      .photo_camera_rounded,
+                  Icons.photo_camera_rounded,
                   color:
                   ARModuleColors
                       .indicatorBlue,
@@ -1105,29 +1166,23 @@ class _ARHeritageHomePageState
                 ),
               ),
 
-              const SizedBox(
-                height: 12,
-              ),
+              const SizedBox(height: 12),
 
               const Text(
                 'Landmark Captured',
                 style: TextStyle(
                   fontSize: 20,
-                  fontWeight:
-                  FontWeight.w800,
+                  fontWeight: FontWeight.w800,
                   color:
-                  ARModuleColors
-                      .titleBlue,
+                  ARModuleColors.titleBlue,
                 ),
               ),
 
               const SizedBox(height: 6),
 
               const Text(
-                'The landmark image has '
-                    'been captured successfully.',
-                textAlign:
-                TextAlign.center,
+                'The landmark image has been captured successfully.',
+                textAlign: TextAlign.center,
                 style: TextStyle(
                   fontSize: 13,
                   color:
@@ -1139,21 +1194,16 @@ class _ARHeritageHomePageState
               const SizedBox(height: 5),
 
               const Text(
-                'Landmark recognition will '
-                    'be connected later.',
-                textAlign:
-                TextAlign.center,
+                'Landmark recognition will be connected later.',
+                textAlign: TextAlign.center,
                 style: TextStyle(
                   fontSize: 11.5,
                   color:
-                  ARModuleColors
-                      .mutedText,
+                  ARModuleColors.mutedText,
                 ),
               ),
 
-              const SizedBox(
-                height: 18,
-              ),
+              const SizedBox(height: 18),
 
               SizedBox(
                 width: double.infinity,
@@ -1161,23 +1211,30 @@ class _ARHeritageHomePageState
                 child: ElevatedButton(
                   onPressed: () {
                     Navigator.pop(
+                      bottomSheetContext,
+                    );
+
+                    Navigator.push(
                       context,
+                      MaterialPageRoute(
+                        builder: (
+                            context,
+                            ) =>
+                        const HeritageHighlightsPage(),
+                      ),
                     );
                   },
                   style:
-                  ElevatedButton
-                      .styleFrom(
+                  ElevatedButton.styleFrom(
                     backgroundColor:
                     ARModuleColors
                         .primaryBlue,
                     foregroundColor:
-                    ARModuleColors
-                        .white,
+                    ARModuleColors.white,
                     shape:
                     RoundedRectangleBorder(
                       borderRadius:
-                      BorderRadius
-                          .circular(
+                      BorderRadius.circular(
                         25,
                       ),
                     ),
@@ -1198,10 +1255,6 @@ class _ARHeritageHomePageState
     );
   }
 
-  // =========================================================
-  // HELP
-  // =========================================================
-
   void _showHelpDialog() {
     showDialog(
       context: context,
@@ -1209,8 +1262,7 @@ class _ARHeritageHomePageState
         return AlertDialog(
           backgroundColor:
           ARModuleColors.white,
-          shape:
-          RoundedRectangleBorder(
+          shape: RoundedRectangleBorder(
             borderRadius:
             BorderRadius.circular(
               20,
@@ -1220,8 +1272,7 @@ class _ARHeritageHomePageState
             'How to Scan',
             style: TextStyle(
               color:
-              ARModuleColors
-                  .titleBlue,
+              ARModuleColors.titleBlue,
             ),
           ),
           content: const Text(
@@ -1262,10 +1313,6 @@ class _ARHeritageHomePageState
     );
   }
 
-  // =========================================================
-  // SNACKBAR
-  // =========================================================
-
   void _showSnackBar(
       String message,
       ) {
@@ -1294,88 +1341,14 @@ class _ARHeritageHomePageState
   }
 }
 
-// ===========================================================
-// SPEECH BUBBLE UI HELPER
-// ===========================================================
+class _LandmarkGuideItem {
+  final String imagePath;
+  final String title;
+  final String description;
 
-class _SpeechBubblePainter
-    extends CustomPainter {
-  @override
-  void paint(
-      Canvas canvas,
-      Size size,
-      ) {
-    final shadowPaint = Paint()
-      ..color =
-          ARModuleColors.lightShadow
-      ..maskFilter =
-      const MaskFilter.blur(
-        BlurStyle.normal,
-        10,
-      );
-
-    final fillPaint = Paint()
-      ..color =
-          ARModuleColors.white
-      ..style =
-          PaintingStyle.fill;
-
-    final path = Path();
-
-    final bubbleRect =
-    Rect.fromLTWH(
-      14,
-      0,
-      size.width - 14,
-      size.height - 8,
-    );
-
-    path.addRRect(
-      RRect.fromRectAndRadius(
-        bubbleRect,
-        const Radius.circular(24),
-      ),
-    );
-
-    path.moveTo(
-      43,
-      size.height - 19,
-    );
-
-    path.quadraticBezierTo(
-      30,
-      size.height + 1,
-      3,
-      size.height - 3,
-    );
-
-    path.quadraticBezierTo(
-      24,
-      size.height - 9,
-      31,
-      size.height - 29,
-    );
-
-    path.close();
-
-    canvas.drawPath(
-      path.shift(
-        const Offset(0, 4),
-      ),
-      shadowPaint,
-    );
-
-    canvas.drawPath(
-      path,
-      fillPaint,
-    );
-  }
-
-  @override
-  bool shouldRepaint(
-      covariant CustomPainter
-      oldDelegate,
-      ) {
-    return false;
-  }
+  const _LandmarkGuideItem({
+    required this.imagePath,
+    required this.title,
+    required this.description,
+  });
 }
