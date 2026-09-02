@@ -1,12 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'package:malaysia_go_application/explore_page.dart';
+
 import '../../controllers/main_home_controller.dart';
 import '../../models/main_home_model.dart';
 import '../../utils/app_navigation.dart';
 import '../../widgets/bottom_navbar.dart';
 import '../../widgets/main_homepage_widget.dart';
 import 'transport_home_page.dart';
+
 
 class MalaysiaGoHomePage extends StatefulWidget {
   const MalaysiaGoHomePage({
@@ -100,10 +103,14 @@ class _MalaysiaGoHomePageState
         return;
 
       case HomeFeatureType.culturalDiscovery:
-        _showComingSoon(
-          'Cultural Discovery',
-        );
-        return;
+      await Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) =>
+              const KyExplorePage(),
+        ),
+      );
+      return;
 
       case HomeFeatureType.rewardsAchievements:
         _showComingSoon(
