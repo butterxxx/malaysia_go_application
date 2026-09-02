@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'database/database_link.dart';
 import 'quiz_question_page.dart';
 
 // ============================================================
@@ -10,10 +10,7 @@ import 'quiz_question_page.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  await Supabase.initialize(
-    url: 'https://cwxwhuyirayqvryakpow.supabase.co',
-    anonKey: 'sb_publishable_gUtDXaF8CqkPc8MuWFisQQ_Wampo9So',
-  );
+  await DatabaseLink.initialize();
 
   runApp(const QuizStartTestApp());
 }

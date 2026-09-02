@@ -2,8 +2,8 @@ import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter/material.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'database/database_link.dart';
 import 'quiz_result_page.dart';
 
 class QuizQuestionPage extends StatefulWidget {
@@ -15,10 +15,10 @@ class QuizQuestionPage extends StatefulWidget {
 
 class _QuizQuestionPageState extends State<QuizQuestionPage> {
   // ============================================================
-  // SUPABASE
+  // DATABASE
   // ============================================================
 
-  final SupabaseClient _supabase = Supabase.instance.client;
+  final _supabase = DatabaseLink.client;
 
   // ============================================================
   // QUIZ DATA

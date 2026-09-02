@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'database/database_link.dart';
 import 'event_card.dart';
 import 'event_details_page.dart';
 import 'event_model.dart';
@@ -152,7 +152,7 @@ class _KyExplorePageState extends State<KyExplorePage> {
       }
 
       final List<dynamic> response =
-          await Supabase.instance.client
+          await DatabaseLink.client
               .from('events')
               .select()
               .eq('active', true)
@@ -420,6 +420,90 @@ class _KyExplorePageState extends State<KyExplorePage> {
     return nearby.take(count).toList();
   }
 
+  List<KyEventModel> _getSearchMatches(
+    String value, {
+    int maxResults = 5,
+  }) {
+    final String query =
+        value.trim().toLowerCase();
+
+    if (query.isEmpty) {
+      return [];
+    }
+
+    final List<KyEventModel> matches =
+        _events.where((event) {
+      return event.title
+              .toLowerCase()
+              .contains(query) ||
+          event.category
+              .toLowerCase()
+              .contains(query) ||
+          event.location
+              .toLowerCase()
+              .contains(query);
+    }).toList();
+
+    matches.sort((a, b) {
+      final String aTitle =
+          a.title.toLowerCase();
+      final String bTitle =
+          b.title.toLowerCase();
+
+      // Exact title match first.
+      final bool aExact = aTitle == query;
+      final bool bExact = bTitle == query;
+
+      if (aExact != bExact) {
+        return aExact ? -1 : 1;
+      }
+
+      // Then title beginning with the query.
+      final bool aStarts =
+          aTitle.startsWith(query);
+      final bool bStarts =
+          bTitle.startsWith(query);
+
+      if (aStarts != bStarts) {
+        return aStarts ? -1 : 1;
+      }
+
+      // Then nearest event when location is available.
+      if (_currentPosition != null) {
+        final int distanceCompare =
+            _distanceToEvent(a)
+                .compareTo(_distanceToEvent(b));
+
+        if (distanceCompare != 0) {
+          return distanceCompare;
+        }
+      }
+
+      return a.title.compareTo(b.title);
+    });
+
+    return matches.take(maxResults).toList();
+  }
+
+  void _openSearchEvent(KyEventModel event) {
+    _searchController.text = event.title;
+    _searchController.selection =
+        TextSelection.fromPosition(
+      TextPosition(
+        offset: _searchController.text.length,
+      ),
+    );
+
+    _saveSearchHistory(event.title);
+
+    setState(() {
+      _showSearchSuggestions = false;
+    });
+
+    FocusScope.of(context).unfocus();
+    _openEvent(event);
+  }
+
   void _submitSearch(String value) {
     final String query = value.trim();
 
@@ -427,13 +511,41 @@ class _KyExplorePageState extends State<KyExplorePage> {
       return;
     }
 
+    final List<KyEventModel> matches =
+        _getSearchMatches(
+      query,
+      maxResults: _events.length,
+    );
+
+    // Exact event title -> open directly.
+    KyEventModel? exactMatch;
+
+    for (final event in matches) {
+      if (event.title.toLowerCase() ==
+          query.toLowerCase()) {
+        exactMatch = event;
+        break;
+      }
+    }
+
+    if (exactMatch != null) {
+      _openSearchEvent(exactMatch);
+      return;
+    }
+
+    // Only one matching event -> open directly.
+    if (matches.length == 1) {
+      _openSearchEvent(matches.first);
+      return;
+    }
+
     _saveSearchHistory(query);
 
+    // Multiple matches stay visible so the user can choose one.
     setState(() {
-      _showSearchSuggestions = false;
+      _showSearchSuggestions = true;
+      _showWelcomeCard = false;
     });
-
-    FocusScope.of(context).unfocus();
   }
 
   void _useHistory(String history) {
@@ -445,16 +557,119 @@ class _KyExplorePageState extends State<KyExplorePage> {
       ),
     );
 
+    final List<KyEventModel> matches =
+        _getSearchMatches(
+      history,
+      maxResults: _events.length,
+    );
+
+    KyEventModel? exactMatch;
+
+    for (final event in matches) {
+      if (event.title.toLowerCase() ==
+          history.toLowerCase()) {
+        exactMatch = event;
+        break;
+      }
+    }
+
+    if (exactMatch != null) {
+      _openSearchEvent(exactMatch);
+      return;
+    }
+
     _saveSearchHistory(history);
 
     setState(() {
-      _showSearchSuggestions = false;
+      _showSearchSuggestions = true;
+      _showWelcomeCard = false;
     });
-
-    FocusScope.of(context).unfocus();
   }
 
   Widget _buildSearchSuggestions() {
+    final String query =
+        _searchController.text.trim();
+
+    // ------------------------------------------------------------
+    // USER IS TYPING:
+    // Show matching events. Tapping any row opens Event Details.
+    // ------------------------------------------------------------
+    if (query.isNotEmpty) {
+      final List<KyEventModel> matches =
+          _getSearchMatches(query);
+
+      return Material(
+        color: Colors.transparent,
+        elevation: 12,
+        borderRadius:
+            BorderRadius.circular(18),
+        child: Container(
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius:
+                BorderRadius.circular(18),
+            border: Border.all(
+              color:
+                  const Color(0xFFDCE5FA),
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black
+                    .withOpacity(0.10),
+                blurRadius: 18,
+                offset:
+                    const Offset(0, 6),
+              ),
+            ],
+          ),
+          child: Column(
+            mainAxisSize:
+                MainAxisSize.min,
+            children: [
+              const _KySearchSectionTitle(
+                text: 'Search Results',
+              ),
+              if (matches.isEmpty)
+                const Padding(
+                  padding:
+                      EdgeInsets.fromLTRB(
+                    15,
+                    12,
+                    15,
+                    16,
+                  ),
+                  child: Align(
+                    alignment:
+                        Alignment.centerLeft,
+                    child: Text(
+                      'No matching events found.',
+                      style: TextStyle(
+                        color:
+                            Color(0xFF7481A3),
+                        fontSize: 11,
+                        fontWeight:
+                            FontWeight.w500,
+                      ),
+                    ),
+                  ),
+                )
+              else
+                ...matches.map(
+                  (event) =>
+                      _buildSearchEventRow(
+                    event,
+                  ),
+                ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    // ------------------------------------------------------------
+    // EMPTY SEARCH BOX:
+    // Keep your original recent-search + nearby behaviour.
+    // ------------------------------------------------------------
     final List<String> histories =
         _searchHistory.take(3).toList();
 
@@ -491,16 +706,16 @@ class _KyExplorePageState extends State<KyExplorePage> {
                 text: 'Recent Searches',
               ),
               ...histories.map(
-                (history) => _buildHistoryRow(history),
+                (history) =>
+                    _buildHistoryRow(history),
               ),
             ],
 
             if (recommendations.isNotEmpty) ...[
               _KySearchSectionTitle(
-                text: histories.isEmpty
-                    ? 'Recommended Nearby'
-                    : 'Recommended Nearby',
-                addTopDivider: histories.isNotEmpty,
+                text: 'Recommended Nearby',
+                addTopDivider:
+                    histories.isNotEmpty,
               ),
               ...recommendations.map(
                 (event) => _buildNearbyRow(event),
@@ -551,7 +766,29 @@ class _KyExplorePageState extends State<KyExplorePage> {
     );
   }
 
+  Widget _buildSearchEventRow(
+    KyEventModel event,
+  ) {
+    return InkWell(
+      onTap: () => _openSearchEvent(event),
+      child: _buildEventSuggestionContent(
+        event,
+      ),
+    );
+  }
+
   Widget _buildNearbyRow(KyEventModel event) {
+    return InkWell(
+      onTap: () => _openSearchEvent(event),
+      child: _buildEventSuggestionContent(
+        event,
+      ),
+    );
+  }
+
+  Widget _buildEventSuggestionContent(
+    KyEventModel event,
+  ) {
     final double distanceKm =
         _distanceToEvent(event) / 1000;
 
@@ -559,76 +796,77 @@ class _KyExplorePageState extends State<KyExplorePage> {
         _currentPosition != null &&
         distanceKm.isFinite;
 
-    return InkWell(
-      onTap: () {
-        setState(() {
-          _showSearchSuggestions = false;
-        });
-
-        FocusScope.of(context).unfocus();
-        _openEvent(event);
-      },
-      child: Padding(
-        padding: const EdgeInsets.symmetric(
-          horizontal: 15,
-          vertical: 11,
-        ),
-        child: Row(
-          children: [
-            Container(
-              width: 30,
-              height: 30,
-              decoration: BoxDecoration(
-                color: event.color.withOpacity(0.12),
-                shape: BoxShape.circle,
-              ),
-              child: Icon(
-                event.icon,
-                size: 16,
-                color: event.color,
-              ),
+    return Padding(
+      padding: const EdgeInsets.symmetric(
+        horizontal: 15,
+        vertical: 11,
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 30,
+            height: 30,
+            decoration: BoxDecoration(
+              color: event.color.withOpacity(0.12),
+              shape: BoxShape.circle,
             ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    event.title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: kyNavy,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    event.location,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: Color(0xFF7481A3),
-                      fontSize: 10,
-                    ),
-                  ),
-                ],
-              ),
+            child: Icon(
+              event.icon,
+              size: 16,
+              color: event.color,
             ),
-            if (canShowDistance) ...[
-              const SizedBox(width: 8),
-              Text(
-                '${distanceKm.toStringAsFixed(1)} km',
-                style: const TextStyle(
-                  color: Color(0xFF7481A3),
-                  fontSize: 9.5,
-                  fontWeight: FontWeight.w600,
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment:
+                  CrossAxisAlignment.start,
+              children: [
+                Text(
+                  event.title,
+                  maxLines: 1,
+                  overflow:
+                      TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: kyNavy,
+                    fontSize: 12,
+                    fontWeight:
+                        FontWeight.w700,
+                  ),
                 ),
+                const SizedBox(height: 2),
+                Text(
+                  event.location,
+                  maxLines: 1,
+                  overflow:
+                      TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color:
+                        Color(0xFF7481A3),
+                    fontSize: 10,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (canShowDistance) ...[
+            const SizedBox(width: 8),
+            Text(
+              '${distanceKm.toStringAsFixed(1)} km',
+              style: const TextStyle(
+                color: Color(0xFF7481A3),
+                fontSize: 9.5,
+                fontWeight: FontWeight.w600,
               ),
-            ],
+            ),
           ],
-        ),
+          const SizedBox(width: 4),
+          const Icon(
+            Icons.chevron_right_rounded,
+            size: 18,
+            color: Color(0xFF9AA6C0),
+          ),
+        ],
       ),
     );
   }
@@ -643,7 +881,7 @@ class _KyExplorePageState extends State<KyExplorePage> {
     }
 
     final user =
-        Supabase.instance.client.auth.currentUser;
+        DatabaseLink.client.auth.currentUser;
 
     if (user == null) {
       if (mounted) {
@@ -661,7 +899,7 @@ class _KyExplorePageState extends State<KyExplorePage> {
 
     try {
       final List<dynamic> response =
-          await Supabase.instance.client
+          await DatabaseLink.client
               .from('event_wishlist')
               .select('event_id')
               .eq('user_id', user.id);
@@ -713,7 +951,7 @@ class _KyExplorePageState extends State<KyExplorePage> {
     }
 
     final user =
-        Supabase.instance.client.auth.currentUser;
+        DatabaseLink.client.auth.currentUser;
 
     if (user == null) {
       if (!mounted) {
@@ -759,13 +997,13 @@ class _KyExplorePageState extends State<KyExplorePage> {
 
     try {
       if (wasWishlisted) {
-        await Supabase.instance.client
+        await DatabaseLink.client
             .from('event_wishlist')
             .delete()
             .eq('user_id', user.id)
             .eq('event_id', event.id);
       } else {
-        await Supabase.instance.client
+        await DatabaseLink.client
             .from('event_wishlist')
             .upsert(
           {
@@ -1278,26 +1516,17 @@ class _KyExplorePageState extends State<KyExplorePage> {
                             _searchController,
 
                         onTap: () {
-                          if (_searchController.text
-                              .trim()
-                              .isEmpty) {
-                            setState(() {
-                              _showSearchSuggestions = true;
-                              _showWelcomeCard = false;
-                            });
-                          }
+                          setState(() {
+                            _showSearchSuggestions = true;
+                            _showWelcomeCard = false;
+                          });
                         },
 
                         onChanged: (value) {
-                          final bool shouldShow =
-                              value.trim().isEmpty;
-
-                          if (shouldShow !=
-                              _showSearchSuggestions) {
-                            setState(() {
-                              _showSearchSuggestions = shouldShow;
-                            });
-                          }
+                          setState(() {
+                            _showSearchSuggestions = true;
+                            _showWelcomeCard = false;
+                          });
                         },
 
                         onSubmitted: _submitSearch,
@@ -1658,8 +1887,7 @@ class _KyExplorePageState extends State<KyExplorePage> {
           // or 3 nearby when there is no history.
           // ====================================================
 
-          if (_showSearchSuggestions &&
-              _searchController.text.trim().isEmpty)
+          if (_showSearchSuggestions)
             Positioned(
               left: 13,
               right: 68,
@@ -1704,10 +1932,6 @@ class _KyExplorePageState extends State<KyExplorePage> {
       {
         'label': 'Sports',
         'icon': Icons.sports_soccer_rounded,
-      },
-      {
-        'label': 'Wishlist',
-        'icon': Icons.favorite_rounded,
       },
       {
         'label': 'Wishlist',
@@ -2323,7 +2547,7 @@ class _KyRecommendedFullPageState
 
   Future<void> _loadSeeAllWishlist() async {
     final user =
-        Supabase.instance.client.auth.currentUser;
+        DatabaseLink.client.auth.currentUser;
 
     if (user == null) {
       if (!mounted) {
@@ -2340,7 +2564,7 @@ class _KyRecommendedFullPageState
 
     try {
       final List<dynamic> response =
-          await Supabase.instance.client
+          await DatabaseLink.client
               .from('event_wishlist')
               .select('event_id')
               .eq('user_id', user.id);
@@ -2390,7 +2614,7 @@ class _KyRecommendedFullPageState
     }
 
     final user =
-        Supabase.instance.client.auth.currentUser;
+        DatabaseLink.client.auth.currentUser;
 
     if (user == null) {
       ScaffoldMessenger.of(context)
@@ -2432,13 +2656,13 @@ class _KyRecommendedFullPageState
 
     try {
       if (wasWishlisted) {
-        await Supabase.instance.client
+        await DatabaseLink.client
             .from('event_wishlist')
             .delete()
             .eq('user_id', user.id)
             .eq('event_id', event.id);
       } else {
-        await Supabase.instance.client
+        await DatabaseLink.client
             .from('event_wishlist')
             .upsert(
           {

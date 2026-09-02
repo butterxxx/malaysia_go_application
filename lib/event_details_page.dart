@@ -6,8 +6,8 @@ import 'package:timezone/data/latest_all.dart' as tz;
 import 'package:timezone/timezone.dart' as tz;
 import 'package:url_launcher/url_launcher.dart';
 import 'package:share_plus/share_plus.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'database/database_link.dart';
 import 'event_model.dart';
 
 class KyEventDetailsPage extends StatefulWidget {
@@ -47,7 +47,7 @@ class _KyEventDetailsPageState extends State<KyEventDetailsPage> {
 
   Future<void> _loadWishlistState() async {
     final user =
-        Supabase.instance.client.auth.currentUser;
+        DatabaseLink.client.auth.currentUser;
 
     if (user == null) {
       return;
@@ -55,7 +55,7 @@ class _KyEventDetailsPageState extends State<KyEventDetailsPage> {
 
     try {
       final List<dynamic> response =
-          await Supabase.instance.client
+          await DatabaseLink.client
               .from('event_wishlist')
               .select('event_id')
               .eq('user_id', user.id)
@@ -85,7 +85,7 @@ class _KyEventDetailsPageState extends State<KyEventDetailsPage> {
     }
 
     final user =
-        Supabase.instance.client.auth.currentUser;
+        DatabaseLink.client.auth.currentUser;
 
     if (user == null) {
       _showMessage(
@@ -104,13 +104,13 @@ class _KyEventDetailsPageState extends State<KyEventDetailsPage> {
 
     try {
       if (wasWishlisted) {
-        await Supabase.instance.client
+        await DatabaseLink.client
             .from('event_wishlist')
             .delete()
             .eq('user_id', user.id)
             .eq('event_id', event.id);
       } else {
-        await Supabase.instance.client
+        await DatabaseLink.client
             .from('event_wishlist')
             .upsert(
           {
