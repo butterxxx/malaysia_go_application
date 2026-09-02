@@ -1,370 +1,389 @@
 import 'package:flutter/material.dart';
 
-class DigitalPassportScreen extends StatefulWidget {
-  const DigitalPassportScreen({super.key});
+/// =====================================================================
+/// Malaysia Go — Administrative Module
+/// Admin Dashboard Page
+///
+/// Covers the 3 admin areas from the project spec:
+///   1. Tourism Content Management
+///   2. Rewards and Engagement Management
+///   3. User & Community Management
+///
+/// Colors are pulled from Theme.of(context).colorScheme, so this
+/// automatically matches your app's seed color (0xFF064A86) — no
+/// hardcoded palette to maintain.
+///
+/// Drop this file into lib/views/admin_dashboard_page.dart
+/// =====================================================================
 
-  @override
-  State<DigitalPassportScreen> createState() => _DigitalPassportScreenState();
+// ---------------------------------------------------------------------
+// Data model for a single admin action tile.
+// `color` is optional — when null, the card falls back to the theme's
+// primary color at build time.
+// ---------------------------------------------------------------------
+class AdminAction {
+  final String title;
+  final String subtitle;
+  final IconData icon;
+  final Color? color;
+  final VoidCallback onTap;
+
+  const AdminAction({
+    required this.title,
+    required this.subtitle,
+    required this.icon,
+    required this.onTap,
+    this.color,
+  });
 }
 
-class _DigitalPassportScreenState extends State<DigitalPassportScreen> {
-  String selectedFilter = 'All';
+// ---------------------------------------------------------------------
+// Data model for a section (e.g. "Tourism Content Management")
+// ---------------------------------------------------------------------
+class AdminSection {
+  final String title;
+  final IconData icon;
+  final List<AdminAction> actions;
 
-  final List<Map<String, dynamic>> stamps = [
-    {
-      'id': '1',
-      'title': 'Petronas Twin Towers',
-      'state': 'Kuala Lumpur',
-      'category': 'Landmark',
-      'dateUnlocked': '12 May 2026',
-      'xpGained': 250,
-      'isUnlocked': true,
-      'icon': Icons.apartment_rounded,
-      'description': 'Verified visit to KLCC Plaza & Observation Deck.',
-    },
-    {
-      'id': '2',
-      'title': 'A Famosa Fortress',
-      'state': 'Melaka',
-      'category': 'Heritage',
-      'dateUnlocked': '04 Apr 2026',
-      'xpGained': 300,
-      'isUnlocked': true,
-      'icon': Icons.fort_rounded,
-      'description': 'Historical landmark check-in at Bandar Hilir.',
-    },
-    {
-      'id': '3',
-      'title': 'Penang Street Art',
-      'state': 'Penang',
-      'category': 'Culture',
-      'dateUnlocked': '18 Mar 2026',
-      'xpGained': 200,
-      'isUnlocked': true,
-      'icon': Icons.palette_rounded,
-      'description': 'Scanned Kids on Bicycle mural in George Town.',
-    },
-    {
-      'id': '4',
-      'title': 'Mount Kinabalu',
-      'state': 'Sabah',
-      'category': 'Nature',
-      'dateUnlocked': null,
-      'xpGained': 500,
-      'isUnlocked': false,
-      'icon': Icons.landscape_rounded,
-      'description': 'Reach Low\'s Peak Summit Trail point.',
-    },
-    {
-      'id': '5',
-      'title': 'Batu Caves',
-      'state': 'Selangor',
-      'category': 'Culture',
-      'dateUnlocked': '22 Jun 2026',
-      'xpGained': 200,
-      'isUnlocked': true,
-      'icon': Icons.temple_hindu_rounded,
-      'description': 'Completed 272 colorful steps check-in.',
-    },
-    {
-      'id': '6',
-      'title': 'Bako National Park',
-      'state': 'Sarawak',
-      'category': 'Nature',
-      'dateUnlocked': null,
-      'xpGained': 450,
-      'isUnlocked': false,
-      'icon': Icons.forest_rounded,
-      'description': 'Explore Sea Stack trail at Bako.',
-    },
-  ];
+  const AdminSection({
+    required this.title,
+    required this.icon,
+    required this.actions,
+  });
+}
+
+// ---------------------------------------------------------------------
+// Main Admin Dashboard Page
+// ---------------------------------------------------------------------
+class AdminDashboardPage extends StatelessWidget {
+  const AdminDashboardPage({super.key});
+
+  List<AdminSection> _buildSections(BuildContext context) {
+    return [
+      AdminSection(
+        title: 'Tourism Content Management',
+        icon: Icons.map_outlined,
+        actions: [
+          AdminAction(
+            title: 'Manage Attractions',
+            subtitle: 'Add, edit, or remove tourist attractions',
+            icon: Icons.place_outlined,
+            onTap: () => _goTo(context, 'Manage Attractions'),
+          ),
+          AdminAction(
+            title: 'Manage Heritage Content',
+            subtitle: 'AR heritage stories, timelines & media',
+            icon: Icons.account_balance_outlined,
+            onTap: () => _goTo(context, 'Manage Heritage Content'),
+          ),
+          AdminAction(
+            title: 'Manage Cultural Events',
+            subtitle: 'Festivals, workshops & event schedules',
+            icon: Icons.festival_outlined,
+            onTap: () => _goTo(context, 'Manage Cultural Events'),
+          ),
+          AdminAction(
+            title: 'Manage Tourism Trails',
+            subtitle: 'Heritage, food, nature & street-art trails',
+            icon: Icons.route_outlined,
+            onTap: () => _goTo(context, 'Manage Tourism Trails'),
+          ),
+        ],
+      ),
+      AdminSection(
+        title: 'Rewards & Engagement Management',
+        icon: Icons.emoji_events_outlined,
+        actions: [
+          AdminAction(
+            title: 'Manage XP Rules',
+            subtitle: 'Configure XP earned per activity',
+            icon: Icons.bolt_outlined,
+            onTap: () => _goTo(context, 'Manage XP Rules'),
+          ),
+          AdminAction(
+            title: 'Manage Badges',
+            subtitle: 'Create & edit achievement badges',
+            icon: Icons.military_tech_outlined,
+            onTap: () => _goTo(context, 'Manage Badges'),
+          ),
+          AdminAction(
+            title: 'Manage Achievements',
+            subtitle: 'Set milestones & unlock conditions',
+            icon: Icons.flag_outlined,
+            onTap: () => _goTo(context, 'Manage Achievements'),
+          ),
+          AdminAction(
+            title: 'Manage Vouchers',
+            subtitle: 'Create promo vouchers for local businesses',
+            icon: Icons.confirmation_number_outlined,
+            onTap: () => _goTo(context, 'Manage Vouchers'),
+          ),
+          AdminAction(
+            title: 'Manage Reward Redemption',
+            subtitle: 'Approve & track redemption requests',
+            icon: Icons.redeem_outlined,
+            onTap: () => _goTo(context, 'Manage Reward Redemption'),
+          ),
+        ],
+      ),
+      AdminSection(
+        title: 'User & Community Management',
+        icon: Icons.groups_outlined,
+        actions: [
+          AdminAction(
+            title: 'Manage User Accounts',
+            subtitle: 'View, edit & search user profiles',
+            icon: Icons.manage_accounts_outlined,
+            onTap: () => _goTo(context, 'Manage User Accounts'),
+          ),
+          AdminAction(
+            title: 'Suspend / Delete Users',
+            subtitle: 'Take action on flagged accounts',
+            icon: Icons.person_off_outlined,
+            color: Theme.of(context).colorScheme.error,
+            onTap: () => _goTo(context, 'Suspend / Delete Users'),
+          ),
+          AdminAction(
+            title: 'View User Travel History',
+            subtitle: 'Check-ins, trails & itineraries completed',
+            icon: Icons.history_outlined,
+            onTap: () => _goTo(context, 'View User Travel History'),
+          ),
+          AdminAction(
+            title: 'Moderate Posts & Comments',
+            subtitle: 'Review flagged community content',
+            icon: Icons.forum_outlined,
+            onTap: () => _goTo(context, 'Moderate Posts & Comments'),
+          ),
+          AdminAction(
+            title: 'Moderate Reviews',
+            subtitle: 'Review flagged attraction/business reviews',
+            icon: Icons.rate_review_outlined,
+            onTap: () => _goTo(context, 'Moderate Reviews'),
+          ),
+        ],
+      ),
+    ];
+  }
+
+  void _goTo(BuildContext context, String label) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => AdminPlaceholderPage(title: label),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
-    final filteredStamps = selectedFilter == 'All'
-        ? stamps
-        : stamps.where((s) => s['state'] == selectedFilter || (selectedFilter == 'Unlocked' && s['isUnlocked'])).toList();
-
-    final unlockedCount = stamps.where((s) => s['isUnlocked']).length;
+    final sections = _buildSections(context);
+    final scheme = Theme.of(context).colorScheme;
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: scheme.surface,
       appBar: AppBar(
-        title: const Text(
-          'Digital Travel Passport',
-          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
-        ),
-        backgroundColor: const Color(0xFF059669),
-        foregroundColor: Colors.white,
+        backgroundColor: scheme.primary,
+        foregroundColor: scheme.onPrimary,
         elevation: 0,
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.share_rounded),
-            onPressed: () {},
-          ),
-        ],
+        title: const Text(
+          'Admin Dashboard',
+          style: TextStyle(fontWeight: FontWeight.w600),
+        ),
       ),
-      body: CustomScrollView(
-        slivers: [
-          // Passport Summary Header
-          SliverToBoxAdapter(
-            child: Container(
-              color: const Color(0xFF059669),
-              padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
-              child: Container(
-                padding: const EdgeInsets.all(20),
-                decoration: BoxDecoration(
-                  color: const Color(0xFF047857),
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(color: Colors.white.withValues(alpha: 0.2), width: 1.5),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.15),
-                      blurRadius: 10,
-                      offset: const Offset(0, 4),
-                    ),
-                  ],
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Row(
-                          children: [
-                            const CircleAvatar(
-                              radius: 20,
-                              backgroundColor: Color(0xFFF59E0B),
-                              child: Icon(Icons.menu_book_rounded, color: Colors.white, size: 20),
-                            ),
-                            const SizedBox(width: 12),
-                            Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: const [
-                                Text(
-                                  'MALAYSIA PASSPORT',
-                                  style: TextStyle(
-                                    color: Colors.white70,
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.bold,
-                                    letterSpacing: 1.2,
-                                  ),
-                                ),
-                                Text(
-                                  'Heritage Explorer',
-                                  style: TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 16,
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ],
-                        ),
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                          decoration: BoxDecoration(
-                            color: Colors.white.withValues(alpha: 0.2),
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: const Text(
-                            'NO. MY-2026-88',
-                            style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 20),
-                    const Text(
-                      'State Discovery Progress',
-                      style: TextStyle(color: Colors.white70, fontSize: 12),
-                    ),
-                    const SizedBox(height: 6),
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(8),
-                      child: LinearProgressIndicator(
-                        value: unlockedCount / stamps.length,
-                        minHeight: 8,
-                        backgroundColor: Colors.white24,
-                        valueColor: const AlwaysStoppedAnimation<Color>(Color(0xFFF59E0B)),
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        _buildHeaderStat('Stamps Earned', '$unlockedCount / ${stamps.length}'),
-                        _buildHeaderStat('States Explored', '5 / 13'),
-                        _buildHeaderStat('Passport Tier', 'Gold'),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-
-          // State Filter Chips
-          SliverToBoxAdapter(
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
-              child: Row(
-                children: ['All', 'Unlocked', 'Kuala Lumpur', 'Melaka', 'Penang', 'Selangor', 'Sabah', 'Sarawak']
-                    .map((filter) => Padding(
-                  padding: const EdgeInsets.only(right: 8),
-                  child: FilterChip(
-                    label: Text(filter),
-                    selected: selectedFilter == filter,
-                    onSelected: (selected) {
-                      setState(() {
-                        selectedFilter = filter;
-                      });
-                    },
-                    selectedColor: const Color(0xFF059669).withValues(alpha: 0.15),
-                    checkmarkColor: const Color(0xFF059669),
-                    labelStyle: TextStyle(
-                      color: selectedFilter == filter ? const Color(0xFF059669) : const Color(0xFF64748B),
-                      fontWeight: selectedFilter == filter ? FontWeight.bold : FontWeight.normal,
-                      fontSize: 13,
-                    ),
-                    backgroundColor: Colors.white,
-                    side: BorderSide(
-                      color: selectedFilter == filter ? const Color(0xFF059669) : const Color(0xFFE2E8F0),
-                    ),
-                  ),
-                ))
-                    .toList(),
-              ),
-            ),
-          ),
-
-          // Stamp Gallery Grid
-          SliverPadding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            sliver: SliverGrid(
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
+        children: [
+          const _OverviewStatsRow(),
+          const SizedBox(height: 24),
+          for (final section in sections) ...[
+            _SectionHeader(title: section.title, icon: section.icon),
+            const SizedBox(height: 10),
+            GridView.builder(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              itemCount: section.actions.length,
               gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
                 crossAxisCount: 2,
-                crossAxisSpacing: 12,
                 mainAxisSpacing: 12,
-                childAspectRatio: 0.82,
+                crossAxisSpacing: 12,
+                childAspectRatio: 0.95,
               ),
-              delegate: SliverChildBuilderDelegate(
-                    (context, index) {
-                  final stamp = filteredStamps[index];
-                  return _buildStampCard(stamp);
-                },
-                childCount: filteredStamps.length,
-              ),
+              itemBuilder: (context, index) {
+                return _AdminActionCard(action: section.actions[index]);
+              },
             ),
-          ),
-          const SliverPadding(padding: EdgeInsets.only(bottom: 24)),
+            const SizedBox(height: 24),
+          ],
         ],
       ),
     );
   }
+}
 
-  Widget _buildHeaderStat(String label, String value) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+// ---------------------------------------------------------------------
+// Quick stats row (wire these up to your Supabase counts)
+// ---------------------------------------------------------------------
+class _OverviewStatsRow extends StatelessWidget {
+  const _OverviewStatsRow();
+
+  @override
+  Widget build(BuildContext context) {
+    final stats = const [
+      _StatItem(label: 'Attractions', value: '128', icon: Icons.place),
+      _StatItem(label: 'Active Users', value: '3.4K', icon: Icons.people),
+      _StatItem(label: 'Flagged Items', value: '7', icon: Icons.flag),
+    ];
+    return Row(
       children: [
-        Text(label, style: const TextStyle(color: Colors.white70, fontSize: 11)),
-        const SizedBox(height: 2),
-        Text(value, style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.bold)),
+        for (int i = 0; i < stats.length; i++) ...[
+          Expanded(child: stats[i]),
+          if (i != stats.length - 1) const SizedBox(width: 10),
+        ],
       ],
     );
   }
+}
 
-  Widget _buildStampCard(Map<String, dynamic> stamp) {
-    final bool isUnlocked = stamp['isUnlocked'];
+class _StatItem extends StatelessWidget {
+  final String label;
+  final String value;
+  final IconData icon;
 
-    return GestureDetector(
-      onTap: () => _showStampDetailModal(stamp),
-      child: Container(
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(
-            color: isUnlocked ? const Color(0xFF059669).withValues(alpha: 0.3) : const Color(0xFFE2E8F0),
-            width: isUnlocked ? 1.5 : 1.0,
+  const _StatItem({
+    required this.label,
+    required this.value,
+    required this.icon,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 10),
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(14),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.05),
+            blurRadius: 8,
+            offset: const Offset(0, 3),
           ),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.04),
-              blurRadius: 8,
-              offset: const Offset(0, 2),
+        ],
+      ),
+      child: Column(
+        children: [
+          Icon(icon, color: scheme.primary, size: 20),
+          const SizedBox(height: 6),
+          Text(
+            value,
+            style: TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.bold,
+              color: scheme.onSurface,
             ),
-          ],
+          ),
+          const SizedBox(height: 2),
+          Text(
+            label,
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// ---------------------------------------------------------------------
+// Section header ("Tourism Content Management" etc.)
+// ---------------------------------------------------------------------
+class _SectionHeader extends StatelessWidget {
+  final String title;
+  final IconData icon;
+
+  const _SectionHeader({required this.title, required this.icon});
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Row(
+      children: [
+        Icon(icon, size: 18, color: scheme.secondary),
+        const SizedBox(width: 8),
+        Text(
+          title,
+          style: TextStyle(
+            fontSize: 15,
+            fontWeight: FontWeight.w700,
+            color: scheme.onSurface,
+          ),
         ),
-        child: Padding(
-          padding: const EdgeInsets.all(14.0),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              // Circular Decorative Stamp Border
-              Container(
-                width: 76,
-                height: 76,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: isUnlocked ? const Color(0xFF059669).withValues(alpha: 0.1) : const Color(0xFFF1F5F9),
-                  border: Border.all(
-                    color: isUnlocked ? const Color(0xFF059669) : const Color(0xFF94A3B8),
-                    width: 2,
-                    style: isUnlocked ? BorderStyle.solid : BorderStyle.solid,
-                  ),
-                ),
-                child: Icon(
-                  stamp['icon'] as IconData,
-                  size: 36,
-                  color: isUnlocked ? const Color(0xFF059669) : const Color(0xFF94A3B8),
-                ),
+      ],
+    );
+  }
+}
+
+// ---------------------------------------------------------------------
+// Single admin action card
+// ---------------------------------------------------------------------
+class _AdminActionCard extends StatelessWidget {
+  final AdminAction action;
+
+  const _AdminActionCard({required this.action});
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final tint = action.color ?? scheme.primary;
+
+    return Material(
+      color: scheme.surfaceContainerLow,
+      borderRadius: BorderRadius.circular(16),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: action.onTap,
+        child: Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(16),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withOpacity(0.05),
+                blurRadius: 8,
+                offset: const Offset(0, 3),
               ),
-              const SizedBox(height: 12),
+            ],
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: tint.withOpacity(0.1),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Icon(action.icon, color: tint, size: 20),
+              ),
+              const Spacer(),
               Text(
-                stamp['title'],
-                textAlign: TextAlign.center,
-                maxLines: 1,
+                action.title,
+                maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  fontWeight: FontWeight.bold,
                   fontSize: 13,
-                  color: isUnlocked ? const Color(0xFF0F172A) : const Color(0xFF64748B),
+                  fontWeight: FontWeight.w600,
+                  color: scheme.onSurface,
                 ),
               ),
               const SizedBox(height: 4),
               Text(
-                stamp['state'],
-                style: const TextStyle(fontSize: 11, color: Color(0xFF64748B)),
-              ),
-              const SizedBox(height: 8),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                decoration: BoxDecoration(
-                  color: isUnlocked ? const Color(0xFFF59E0B).withValues(alpha: 0.15) : const Color(0xFFF1F5F9),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      isUnlocked ? Icons.verified_rounded : Icons.lock_outline_rounded,
-                      size: 12,
-                      color: isUnlocked ? const Color(0xFFD97706) : const Color(0xFF94A3B8),
-                    ),
-                    const SizedBox(width: 4),
-                    Text(
-                      isUnlocked ? '+${stamp['xpGained']} XP' : 'Locked',
-                      style: TextStyle(
-                        fontSize: 10,
-                        fontWeight: FontWeight.bold,
-                        color: isUnlocked ? const Color(0xFFD97706) : const Color(0xFF94A3B8),
-                      ),
-                    ),
-                  ],
-                ),
+                action.subtitle,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 10.5, color: scheme.onSurfaceVariant),
               ),
             ],
           ),
@@ -372,120 +391,44 @@ class _DigitalPassportScreenState extends State<DigitalPassportScreen> {
       ),
     );
   }
+}
 
-  void _showStampDetailModal(Map<String, dynamic> stamp) {
-    final bool isUnlocked = stamp['isUnlocked'];
+// ---------------------------------------------------------------------
+// Placeholder destination page — replace with the real CRUD screen
+// for each action (e.g. ManageAttractionsPage, ManageBadgesPage...)
+// ---------------------------------------------------------------------
+class AdminPlaceholderPage extends StatelessWidget {
+  final String title;
+  const AdminPlaceholderPage({super.key, required this.title});
 
-    showModalBottomSheet(
-      context: context,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Scaffold(
+      backgroundColor: scheme.surface,
+      appBar: AppBar(
+        backgroundColor: scheme.primary,
+        foregroundColor: scheme.onPrimary,
+        title: Text(title),
       ),
-      builder: (context) {
-        return Padding(
-          padding: const EdgeInsets.all(24.0),
+      body: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Container(
-                width: 40,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: const Color(0xFFCBD5E1),
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              ),
-              const SizedBox(height: 20),
-              CircleAvatar(
-                radius: 40,
-                backgroundColor: isUnlocked ? const Color(0xFF059669).withValues(alpha: 0.1) : const Color(0xFFF1F5F9),
-                child: Icon(
-                  stamp['icon'] as IconData,
-                  size: 44,
-                  color: isUnlocked ? const Color(0xFF059669) : const Color(0xFF94A3B8),
-                ),
-              ),
-              const SizedBox(height: 16),
+              Icon(Icons.construction_outlined,
+                  size: 48, color: scheme.onSurfaceVariant.withOpacity(0.5)),
+              const SizedBox(height: 12),
               Text(
-                stamp['title'],
-                style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
-              ),
-              Text(
-                '${stamp['state']} • ${stamp['category']}',
-                style: const TextStyle(fontSize: 13, color: Color(0xFF64748B)),
-              ),
-              const SizedBox(height: 16),
-              Text(
-                stamp['description'],
+                '$title screen goes here.\nHook this up to your Supabase table.',
                 textAlign: TextAlign.center,
-                style: const TextStyle(fontSize: 13, color: Color(0xFF334155)),
-              ),
-              const SizedBox(height: 20),
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFF8FAFC),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: const Color(0xFFE2E8F0)),
-                ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceAround,
-                  children: [
-                    Column(
-                      children: [
-                        const Text('Status', style: TextStyle(fontSize: 11, color: Color(0xFF64748B))),
-                        const SizedBox(height: 2),
-                        Text(
-                          isUnlocked ? 'Unlocked' : 'Locked',
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.bold,
-                            color: isUnlocked ? const Color(0xFF059669) : const Color(0xFFEF4444),
-                          ),
-                        ),
-                      ],
-                    ),
-                    Column(
-                      children: [
-                        const Text('Date Collected', style: TextStyle(fontSize: 11, color: Color(0xFF64748B))),
-                        const SizedBox(height: 2),
-                        Text(
-                          stamp['dateUnlocked'] ?? 'N/A',
-                          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
-                        ),
-                      ],
-                    ),
-                    Column(
-                      children: [
-                        const Text('XP Reward', style: TextStyle(fontSize: 11, color: Color(0xFF64748B))),
-                        const SizedBox(height: 2),
-                        Text(
-                          '+${stamp['xpGained']} XP',
-                          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Color(0xFFD97706)),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 24),
-              SizedBox(
-                width: double.infinity,
-                child: ElevatedButton(
-                  onPressed: () => Navigator.pop(context),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF059669),
-                    foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(vertical: 14),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                  ),
-                  child: Text(isUnlocked ? 'Close' : 'Find Location on Map'),
-                ),
+                style: TextStyle(color: scheme.onSurfaceVariant),
               ),
             ],
           ),
-        );
-      },
+        ),
+      ),
     );
   }
 }
