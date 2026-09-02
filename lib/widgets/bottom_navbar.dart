@@ -1,33 +1,46 @@
 import 'package:flutter/material.dart';
 
+import '../utils/app_navigation.dart';
+
 class MalaysiaGoBottomNavBar extends StatelessWidget {
   final int currentIndex;
-  final ValueChanged<int> onTap;
 
   const MalaysiaGoBottomNavBar({
     super.key,
     required this.currentIndex,
-    required this.onTap,
   });
 
   static const Color navy = Color(0xFF102257);
   static const Color primaryBlue = Color(0xFF2E7CF6);
   static const Color inactive = Color(0xFF6D788F);
 
+  void _navigate(
+      BuildContext context,
+      int index,
+      ) {
+    AppNavigation.navigateBottomNav(
+      context,
+      index,
+      currentIndex,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return SafeArea(
       top: false,
-      minimum: const EdgeInsets.fromLTRB(14, 0, 14, 8),
+      minimum: const EdgeInsets.fromLTRB(
+        14,
+        0,
+        14,
+        8,
+      ),
       child: SizedBox(
         height: 98,
         child: Stack(
           clipBehavior: Clip.none,
           alignment: Alignment.bottomCenter,
           children: [
-            // =========================================================
-            // MAIN NAV BAR
-            // =========================================================
             Container(
               height: 76,
               decoration: BoxDecoration(
@@ -48,9 +61,6 @@ class MalaysiaGoBottomNavBar extends StatelessWidget {
                 borderRadius: BorderRadius.circular(36),
                 child: Stack(
                   children: [
-                    // =================================================
-                    // LEFT GRASS
-                    // =================================================
                     Positioned(
                       left: 8,
                       bottom: -18,
@@ -73,10 +83,6 @@ class MalaysiaGoBottomNavBar extends StatelessWidget {
                         ),
                       ),
                     ),
-
-                    // =================================================
-                    // RIGHT GRASS
-                    // =================================================
                     Positioned(
                       right: 10,
                       bottom: -6,
@@ -99,10 +105,6 @@ class MalaysiaGoBottomNavBar extends StatelessWidget {
                         ),
                       ),
                     ),
-
-                    // =================================================
-                    // NAV ITEMS
-                    // =================================================
                     Row(
                       children: [
                         Expanded(
@@ -111,40 +113,57 @@ class MalaysiaGoBottomNavBar extends StatelessWidget {
                             icon: Icons.home_outlined,
                             selectedIcon: Icons.home_rounded,
                             selected: currentIndex == 0,
-                            onTap: () => onTap(0),
+                            onTap: () {
+                              _navigate(
+                                context,
+                                0,
+                              );
+                            },
                           ),
                         ),
-
                         Expanded(
                           child: _NavItem(
                             label: 'Explore',
                             icon: Icons.explore_outlined,
                             selectedIcon: Icons.explore_rounded,
                             selected: currentIndex == 1,
-                            onTap: () => onTap(1),
+                            onTap: () {
+                              _navigate(
+                                context,
+                                1,
+                              );
+                            },
                           ),
                         ),
-
-                        // 留空间给中间 Scan AR 按钮
-                        const SizedBox(width: 84),
-
+                        const SizedBox(
+                          width: 84,
+                        ),
                         Expanded(
                           child: _NavItem(
                             label: 'Community',
                             icon: Icons.groups_2_outlined,
                             selectedIcon: Icons.groups_2_rounded,
                             selected: currentIndex == 3,
-                            onTap: () => onTap(3),
+                            onTap: () {
+                              _navigate(
+                                context,
+                                3,
+                              );
+                            },
                           ),
                         ),
-
                         Expanded(
                           child: _NavItem(
                             label: 'Rewards',
                             icon: Icons.emoji_events_outlined,
                             selectedIcon: Icons.emoji_events_rounded,
                             selected: currentIndex == 4,
-                            onTap: () => onTap(4),
+                            onTap: () {
+                              _navigate(
+                                context,
+                                4,
+                              );
+                            },
                           ),
                         ),
                       ],
@@ -153,17 +172,18 @@ class MalaysiaGoBottomNavBar extends StatelessWidget {
                 ),
               ),
             ),
-
-            // =========================================================
-            // CENTER SCAN AR BUTTON
-            // =========================================================
             Positioned(
               top: 0,
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   InkWell(
-                    onTap: () => onTap(2),
+                    onTap: () {
+                      _navigate(
+                        context,
+                        2,
+                      );
+                    },
                     customBorder: const CircleBorder(),
                     child: Container(
                       width: 72,
@@ -192,13 +212,13 @@ class MalaysiaGoBottomNavBar extends StatelessWidget {
                       ),
                     ),
                   ),
-
                   const SizedBox(height: 2),
-
-                  const Text(
+                  Text(
                     'Scan AR',
                     style: TextStyle(
-                      color: primaryBlue,
+                      color: currentIndex == 2
+                          ? primaryBlue
+                          : primaryBlue,
                       fontSize: 10.5,
                       fontWeight: FontWeight.w800,
                     ),
@@ -213,9 +233,6 @@ class MalaysiaGoBottomNavBar extends StatelessWidget {
   }
 }
 
-// =========================================================
-// NAV ITEM
-// =========================================================
 class _NavItem extends StatelessWidget {
   final String label;
   final IconData icon;
@@ -246,22 +263,29 @@ class _NavItem extends StatelessWidget {
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Icon(
-              selected ? selectedIcon : icon,
-              color: selected ? primaryBlue : navy,
+              selected
+                  ? selectedIcon
+                  : icon,
+              color: selected
+                  ? primaryBlue
+                  : navy,
               size: 27,
             ),
-
             const SizedBox(height: 3),
-
             Text(
               label,
               maxLines: 1,
               overflow: TextOverflow.visible,
               style: TextStyle(
-                color: selected ? primaryBlue : inactive,
-                fontSize: label == 'Community' ? 8.4 : 9.5,
-                fontWeight:
-                selected ? FontWeight.w800 : FontWeight.w600,
+                color: selected
+                    ? primaryBlue
+                    : inactive,
+                fontSize: label == 'Community'
+                    ? 8.4
+                    : 9.5,
+                fontWeight: selected
+                    ? FontWeight.w800
+                    : FontWeight.w600,
               ),
             ),
           ],

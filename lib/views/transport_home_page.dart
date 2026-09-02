@@ -102,7 +102,7 @@ class _TransportHomePageState
         'Please set your current location first.',
       );
 
-      _openLocationInput();
+      _openEditLocation();
 
       return;
     }
@@ -122,8 +122,18 @@ class _TransportHomePageState
     );
   }
 
-  void _openLocationInput() {
-    controller.manualLocationController.clear();
+  void _openEditLocation() {
+    controller.manualLocationController.text =
+    controller.hasCurrentLocation
+        ? controller.currentLocationName
+        : '';
+
+    controller.manualLocationController.selection =
+        TextSelection.fromPosition(
+          TextPosition(
+            offset: controller.manualLocationController.text.length,
+          ),
+        );
 
     showModalBottomSheet(
       context: context,
@@ -132,8 +142,7 @@ class _TransportHomePageState
       builder: (sheetContext) {
         return Padding(
           padding: EdgeInsets.only(
-            bottom:
-            MediaQuery.of(sheetContext)
+            bottom: MediaQuery.of(sheetContext)
                 .viewInsets
                 .bottom,
           ),
@@ -146,16 +155,14 @@ class _TransportHomePageState
             ),
             decoration: const BoxDecoration(
               color: Colors.white,
-              borderRadius:
-              BorderRadius.vertical(
+              borderRadius: BorderRadius.vertical(
                 top: Radius.circular(28),
               ),
             ),
             child: SafeArea(
               top: false,
               child: Column(
-                mainAxisSize:
-                MainAxisSize.min,
+                mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment:
                 CrossAxisAlignment.start,
                 children: [
@@ -163,219 +170,106 @@ class _TransportHomePageState
                     child: Container(
                       width: 44,
                       height: 5,
-                      decoration:
-                      BoxDecoration(
-                        color:
-                        const Color(
+                      decoration: BoxDecoration(
+                        color: const Color(
                           0xFFD8DDE7,
                         ),
                         borderRadius:
-                        BorderRadius.circular(
-                          20,
-                        ),
+                        BorderRadius.circular(20),
                       ),
                     ),
                   ),
                   const SizedBox(height: 22),
                   const Text(
-                    'Set Current Location',
+                    'Edit Current Location',
                     style: TextStyle(
                       color:
-                      TransportModuleColors
-                          .darkText,
-                      fontSize: 21,
-                      fontWeight:
-                      FontWeight.w800,
+                      TransportModuleColors.darkText,
+                      fontSize: 20,
+                      fontWeight: FontWeight.w800,
                     ),
                   ),
                   const SizedBox(height: 6),
                   const Text(
-                    'Use your device location or enter a location manually.',
+                    'Enter a different starting location.',
                     style: TextStyle(
                       color:
-                      TransportModuleColors
-                          .greyText,
+                      TransportModuleColors.greyText,
                       fontSize: 12,
-                      height: 1.4,
                     ),
-                  ),
-                  const SizedBox(height: 20),
-                  SizedBox(
-                    width: double.infinity,
-                    height: 52,
-                    child:
-                    ElevatedButton.icon(
-                      onPressed: () {
-                        Navigator.pop(
-                          sheetContext,
-                        );
-
-                        _detectLocation();
-                      },
-                      icon: const Icon(
-                        Icons
-                            .my_location_rounded,
-                        size: 20,
-                      ),
-                      label: const Text(
-                        'Use My Current Location',
-                        style: TextStyle(
-                          fontSize: 14,
-                          fontWeight:
-                          FontWeight.w700,
-                        ),
-                      ),
-                      style: ElevatedButton
-                          .styleFrom(
-                        backgroundColor:
-                        TransportModuleColors
-                            .brightBlue,
-                        foregroundColor:
-                        Colors.white,
-                        elevation: 0,
-                        shape:
-                        RoundedRectangleBorder(
-                          borderRadius:
-                          BorderRadius.circular(
-                            15,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 18),
-                  const Row(
-                    children: [
-                      Expanded(
-                        child: Divider(),
-                      ),
-                      Padding(
-                        padding:
-                        EdgeInsets.symmetric(
-                          horizontal: 12,
-                        ),
-                        child: Text(
-                          'OR',
-                          style: TextStyle(
-                            color:
-                            TransportModuleColors
-                                .greyText,
-                            fontSize: 11,
-                            fontWeight:
-                            FontWeight.w700,
-                          ),
-                        ),
-                      ),
-                      Expanded(
-                        child: Divider(),
-                      ),
-                    ],
                   ),
                   const SizedBox(height: 18),
                   TextField(
-                    controller: controller
-                        .manualLocationController,
+                    controller:
+                    controller.manualLocationController,
+                    autofocus: true,
                     textInputAction:
-                    TextInputAction.search,
+                    TextInputAction.done,
                     onSubmitted: (_) async {
-                      await _submitManualLocation(
+                      await _saveEditedLocation(
                         sheetContext,
                       );
                     },
                     style: const TextStyle(
                       color:
-                      TransportModuleColors
-                          .darkText,
+                      TransportModuleColors.darkText,
                       fontSize: 14,
-                      fontWeight:
-                      FontWeight.w600,
+                      fontWeight: FontWeight.w600,
                     ),
-                    decoration:
-                    InputDecoration(
-                      hintText:
-                      'Enter current location',
-                      hintStyle:
-                      const TextStyle(
+                    decoration: InputDecoration(
+                      hintText: 'Enter current location',
+                      prefixIcon: const Icon(
+                        Icons.location_on_outlined,
                         color:
-                        TransportModuleColors
-                            .lightGreyText,
-                        fontSize: 13,
-                      ),
-                      prefixIcon:
-                      const Icon(
-                        Icons
-                            .location_on_outlined,
-                        color:
-                        TransportModuleColors
-                            .primaryBlue,
+                        TransportModuleColors.primaryBlue,
                       ),
                       filled: true,
                       fillColor:
-                      TransportModuleColors
-                          .inputBackground,
-                      enabledBorder:
-                      OutlineInputBorder(
+                      TransportModuleColors.inputBackground,
+                      enabledBorder: OutlineInputBorder(
                         borderRadius:
-                        BorderRadius.circular(
-                          15,
-                        ),
-                        borderSide:
-                        const BorderSide(
+                        BorderRadius.circular(15),
+                        borderSide: const BorderSide(
                           color:
-                          TransportModuleColors
-                              .borderGrey,
+                          TransportModuleColors.borderGrey,
                         ),
                       ),
-                      focusedBorder:
-                      OutlineInputBorder(
+                      focusedBorder: OutlineInputBorder(
                         borderRadius:
-                        BorderRadius.circular(
-                          15,
-                        ),
-                        borderSide:
-                        const BorderSide(
+                        BorderRadius.circular(15),
+                        borderSide: const BorderSide(
                           color:
-                          TransportModuleColors
-                              .brightBlue,
+                          TransportModuleColors.brightBlue,
                           width: 1.5,
                         ),
                       ),
                     ),
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 14),
                   SizedBox(
                     width: double.infinity,
                     height: 49,
-                    child: OutlinedButton(
+                    child: ElevatedButton(
                       onPressed: () async {
-                        await _submitManualLocation(
+                        await _saveEditedLocation(
                           sheetContext,
                         );
                       },
-                      style:
-                      OutlinedButton.styleFrom(
-                        foregroundColor:
-                        TransportModuleColors
-                            .primaryBlue,
-                        side: const BorderSide(
-                          color:
-                          TransportModuleColors
-                              .brightBlue,
-                        ),
-                        shape:
-                        RoundedRectangleBorder(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor:
+                        TransportModuleColors.brightBlue,
+                        foregroundColor: Colors.white,
+                        elevation: 0,
+                        shape: RoundedRectangleBorder(
                           borderRadius:
-                          BorderRadius.circular(
-                            15,
-                          ),
+                          BorderRadius.circular(15),
                         ),
                       ),
                       child: const Text(
-                        'Use This Location',
+                        'Save Location',
                         style: TextStyle(
                           fontSize: 14,
-                          fontWeight:
-                          FontWeight.w700,
+                          fontWeight: FontWeight.w700,
                         ),
                       ),
                     ),
@@ -387,6 +281,28 @@ class _TransportHomePageState
         );
       },
     );
+  }
+
+  Future<void> _saveEditedLocation(
+      BuildContext sheetContext,
+      ) async {
+    final String? error =
+    await controller.setManualLocation(
+      controller.manualLocationController.text,
+    );
+
+    if (!mounted) {
+      return;
+    }
+
+    if (error != null) {
+      _showMessage(error);
+      return;
+    }
+
+    if (sheetContext.mounted) {
+      Navigator.pop(sheetContext);
+    }
   }
 
   Future<void> _submitManualLocation(
@@ -569,27 +485,16 @@ class _TransportHomePageState
                         ),
                         child:
                         TransportSearchLocationCard(
-                          controller:
-                          controller
-                              .searchController,
-                          focusNode:
-                          controller
-                              .searchFocusNode,
-                          location:
-                          controller
-                              .currentLocationName,
+                          controller: controller.searchController,
+                          focusNode: controller.searchFocusNode,
+                          location: controller.currentLocationName,
                           isDetectingLocation:
-                          controller
-                              .isDetectingLocation,
-                          onSearch:
-                          _searchDestination,
+                          controller.isDetectingLocation,
+                          onSearch: _searchDestination,
                           onClearSearch:
-                          controller
-                              .clearDestination,
+                          controller.clearDestination,
                           onLocationTap:
-                          _openLocationInput,
-                          onDetectLocationTap:
-                          _detectLocation,
+                          _openEditLocation,
                         ),
                       ),
                     ),
@@ -606,20 +511,13 @@ class _TransportHomePageState
                           horizontal: 14,
                         ),
                         child:
-                        TransportFeatureGrid(
-                          onRecommendationTap:
-                              () {
-                            _openPage(
-                              'Transportation Recommendation',
-                            );
-                          },
+                        TransportTravelTools(
                           onNearbyTap: () {
                             _openPage(
                               'Nearby Transportation',
                             );
                           },
-                          onOptimizerTap:
-                              () {
+                          onOptimizerTap: () {
                             _openPage(
                               'Route Optimizer',
                             );
@@ -659,10 +557,7 @@ class _TransportHomePageState
               Alignment.bottomCenter,
               child:
               MalaysiaGoBottomNavBar(
-                currentIndex:
-                _bottomIndex,
-                onTap:
-                _handleBottomNavigation,
+                currentIndex: -1,
               ),
             ),
           ],

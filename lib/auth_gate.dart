@@ -5,7 +5,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'database/database_link.dart';
 import 'login_page.dart';
-import 'main_homepage.dart';
+import 'views/main_homepage.dart';
 //import 'admin_homepage.dart';
 
 class AuthGate extends StatefulWidget {

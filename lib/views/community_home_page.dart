@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../widgets/bottom_navbar.dart';
-import 'ar_heritage_home_page.dart';
 
 class CommunityHomePage extends StatefulWidget {
   const CommunityHomePage({super.key});
@@ -21,7 +20,6 @@ class _CommunityHomePageState extends State<CommunityHomePage> {
   static const Color pageBackground = Color(0xFFF9FBFF);
 
   int selectedTab = 0;
-  int _bottomIndex = 3;
 
   final List<String> feedTabs = [
     'For You',
@@ -77,9 +75,8 @@ class _CommunityHomePageState extends State<CommunityHomePage> {
 
             Align(
               alignment: Alignment.bottomCenter,
-              child: MalaysiaGoBottomNavBar(
-                currentIndex: _bottomIndex,
-                onTap: _handleBottomNavigation,
+              child: const MalaysiaGoBottomNavBar(
+                currentIndex: 3,
               ),
             ),
           ],
@@ -92,78 +89,6 @@ class _CommunityHomePageState extends State<CommunityHomePage> {
     if (!mounted) return;
 
     setState(() {});
-  }
-
-  // --------- Bottom ------------
-  void _handleBottomNavigation(int index) {
-    if (index == 3) {
-      // currently on Community Page
-      return;
-    }
-
-    setState(() {
-      _bottomIndex = index;
-    });
-
-    switch (index) {
-      case 0:
-      // Back to Home Page
-        Navigator.of(context).pop();
-        break;
-
-      case 1:
-        _showComingSoon('Explore');
-        setState(() {
-          _bottomIndex = 3;
-        });
-        break;
-
-      case 2:
-        _openARHeritage();
-        break;
-
-      case 3:
-        // Already on Community
-        break;
-
-      case 4:
-        _showComingSoon('Rewards');
-        setState(() {
-          _bottomIndex = 3;
-        });
-        break;
-    }
-  }
-
-  Future<void> _openARHeritage() async {
-    setState(() {
-      _bottomIndex = 2;
-    });
-
-    await Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (context) =>
-        const ARHeritageHomePage(),
-      ),
-    );
-
-    if (!mounted) return;
-
-    setState(() {
-      // Return to Community active state
-      _bottomIndex = 3;
-    });
-  }
-
-  void _showComingSoon(String name) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('$name page'),
-        duration:
-        const Duration(milliseconds: 900),
-      ),
-    );
   }
 
   // -------------- HEADER ----------------

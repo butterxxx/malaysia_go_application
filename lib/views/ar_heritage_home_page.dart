@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../controllers/ar_scanner_controller.dart';
 import '../utils/ar_module_colors.dart';
+import '../widgets/bottom_navbar.dart';
 
 class ARHeritageHomePage extends StatefulWidget {
   const ARHeritageHomePage({super.key});
@@ -162,7 +163,9 @@ class _ARHeritageHomePageState
                   ),
                 ),
 
-                _buildBottomNavigation(),
+                const MalaysiaGoBottomNavBar(
+                  currentIndex: 2,
+                ),
               ],
             ),
           ),
@@ -1025,166 +1028,6 @@ class _ARHeritageHomePageState
                 fontWeight:
                 FontWeight
                     .w700,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  // =========================================================
-  // BOTTOM NAV
-  // =========================================================
-
-  Widget _buildBottomNavigation() {
-    return Container(
-      height: 82,
-      margin:
-      const EdgeInsets.fromLTRB(
-        15,
-        0,
-        15,
-        9,
-      ),
-      decoration: BoxDecoration(
-        color: ARModuleColors.white,
-        borderRadius:
-        BorderRadius.circular(30),
-        boxShadow: const [
-          BoxShadow(
-            color:
-            ARModuleColors
-                .lightShadow,
-            blurRadius: 18,
-            offset: Offset(0, 5),
-          ),
-        ],
-      ),
-      child: Row(
-        mainAxisAlignment:
-        MainAxisAlignment
-            .spaceAround,
-        children: [
-          _bottomNavItem(
-            icon:
-            Icons.home_outlined,
-            label: 'Home',
-          ),
-          _bottomNavItem(
-            icon:
-            Icons.explore_outlined,
-            label: 'Explore',
-          ),
-          _scanARBottomItem(),
-          _bottomNavItem(
-            icon:
-            Icons.groups_outlined,
-            label: 'Community',
-          ),
-          _bottomNavItem(
-            icon: Icons
-                .person_outline_rounded,
-            label: 'Profile',
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _bottomNavItem({
-    required IconData icon,
-    required String label,
-  }) {
-    return Expanded(
-      child: InkWell(
-        onTap: () {},
-        child: Column(
-          mainAxisAlignment:
-          MainAxisAlignment.center,
-          children: [
-            Icon(
-              icon,
-              size: 23,
-              color:
-              ARModuleColors
-                  .navInactive,
-            ),
-            const SizedBox(
-              height: 5,
-            ),
-            Text(
-              label,
-              style: const TextStyle(
-                fontSize: 9.5,
-                color:
-                ARModuleColors
-                    .navInactive,
-                fontWeight:
-                FontWeight.w500,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _scanARBottomItem() {
-    return Expanded(
-      child: Transform.translate(
-        offset:
-        const Offset(0, -9),
-        child: Column(
-          mainAxisAlignment:
-          MainAxisAlignment.center,
-          children: [
-            Container(
-              width: 58,
-              height: 58,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color:
-                ARModuleColors
-                    .accentBlue,
-                border: Border.all(
-                  color:
-                  ARModuleColors
-                      .white,
-                  width: 5,
-                ),
-                boxShadow: const [
-                  BoxShadow(
-                    color:
-                    ARModuleColors
-                        .accentShadow,
-                    blurRadius: 12,
-                    offset:
-                    Offset(0, 4),
-                  ),
-                ],
-              ),
-              child: const Icon(
-                Icons
-                    .center_focus_strong_rounded,
-                color:
-                ARModuleColors
-                    .white,
-                size: 27,
-              ),
-            ),
-
-            const SizedBox(height: 1),
-
-            const Text(
-              'Scan AR',
-              style: TextStyle(
-                fontSize: 10,
-                fontWeight:
-                FontWeight.w700,
-                color:
-                ARModuleColors
-                    .accentBlue,
               ),
             ),
           ],
