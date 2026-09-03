@@ -485,8 +485,11 @@ class _KyExplorePageState extends State<KyExplorePage> {
     return matches.take(maxResults).toList();
   }
 
-  void _openSearchEvent(KyEventModel event) {
+  Future<void> _openSearchEvent(
+    KyEventModel event,
+  ) async {
     _searchController.text = event.title;
+
     _searchController.selection =
         TextSelection.fromPosition(
       TextPosition(
@@ -494,14 +497,29 @@ class _KyExplorePageState extends State<KyExplorePage> {
       ),
     );
 
-    _saveSearchHistory(event.title);
+    _saveSearchHistory(
+      event.title,
+    );
+
+    if (mounted) {
+      setState(() {
+        _showSearchSuggestions = false;
+      });
+    }
+
+    FocusScope.of(context).unfocus();
+
+    await _openEvent(event);
+
+    if (!mounted) {
+      return;
+    }
+
+    _searchController.clear();
 
     setState(() {
       _showSearchSuggestions = false;
     });
-
-    FocusScope.of(context).unfocus();
-    _openEvent(event);
   }
 
   void _submitSearch(String value) {
@@ -770,7 +788,11 @@ class _KyExplorePageState extends State<KyExplorePage> {
     KyEventModel event,
   ) {
     return InkWell(
-      onTap: () => _openSearchEvent(event),
+      onTap: () async {
+        await _openSearchEvent(
+          event,
+        );
+      },
       child: _buildEventSuggestionContent(
         event,
       ),
@@ -779,7 +801,11 @@ class _KyExplorePageState extends State<KyExplorePage> {
 
   Widget _buildNearbyRow(KyEventModel event) {
     return InkWell(
-      onTap: () => _openSearchEvent(event),
+      onTap: () async {
+        await _openSearchEvent(
+          event,
+        );
+      },
       child: _buildEventSuggestionContent(
         event,
       ),
@@ -1580,13 +1606,11 @@ class _KyExplorePageState extends State<KyExplorePage> {
                             onSubmitted:
                                 _submitSearch,
                             onTapOutside: (_) {
-                              if (_showSearchSuggestions) {
-                                setState(() {
-                                  _showSearchSuggestions =
-                                      false;
-                                });
-                              }
-
+                              // Keep search suggestions visible here.
+                              // A tap on a suggestion is also outside
+                              // the TextField, so hiding the panel here
+                              // can remove the result before its onTap
+                              // opens Event Details.
                               FocusScope.of(
                                 context,
                               ).unfocus();

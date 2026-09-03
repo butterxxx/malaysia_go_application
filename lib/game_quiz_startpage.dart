@@ -1,34 +1,6 @@
 import 'package:flutter/material.dart';
 
-import 'database/database_link.dart';
 import 'quiz_question_page.dart';
-
-// ============================================================
-// TEMP MAIN
-// 让你可以直接 run game_quiz_startpage.dart
-// ============================================================
-Future<void> main() async {
-  WidgetsFlutterBinding.ensureInitialized();
-
-  await DatabaseLink.initialize();
-
-  runApp(const QuizStartTestApp());
-}
-
-// ============================================================
-// TEST APP
-// ============================================================
-class QuizStartTestApp extends StatelessWidget {
-  const QuizStartTestApp({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return const MaterialApp(
-      debugShowCheckedModeBanner: false,
-      home: GameQuizStartPage(),
-    );
-  }
-}
 
 // ============================================================
 // QUIZ START PAGE
