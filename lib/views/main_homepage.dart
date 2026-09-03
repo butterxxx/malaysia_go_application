@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'package:malaysia_go_application/explore_page.dart';
+import 'package:malaysia_go_application/game_hub_page.dart';
 
 import '../../controllers/main_home_controller.dart';
 import '../../models/main_home_model.dart';
@@ -27,13 +28,16 @@ class _MalaysiaGoHomePageState
   late final MainHomeController controller;
 
   // ============================================================
-  // GAME HUB
+  // FLOATING GAME BUTTON
   // ============================================================
 
-  bool _isGameHubOpen = false;
-
-  // Keep this close to the size of the Cultural Discovery icon.
   static const double _gameIconSize = 64;
+
+  // null = use the default position on first build.
+  Offset? _gameIconPosition;
+
+  // Used so the button behaves like an AssistiveTouch-style button.
+  bool _isDraggingGameIcon = false;
 
 
   @override
@@ -148,52 +152,155 @@ class _MalaysiaGoHomePageState
   // GAME HUB
   // ============================================================
 
-  void _toggleGameHub() {
+  Future<void> _openGameHub() async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) =>
+            const GameHubPage(),
+      ),
+    );
+  }
+
+
+  // ============================================================
+  // FLOATING GAME BUTTON POSITION HELPERS
+  // ============================================================
+
+  Offset _defaultGameIconPosition(
+    BoxConstraints constraints,
+  ) {
+    final double maxX =
+        constraints.maxWidth -
+            _gameIconSize -
+            12;
+
+    // Put it around the right side of the Exploration Map.
+    final double defaultY =
+        constraints.maxHeight *
+            0.49;
+
+    final double maxY =
+        constraints.maxHeight -
+            _gameIconSize -
+            118;
+
+    return Offset(
+      maxX.clamp(
+        12.0,
+        double.infinity,
+      ),
+      defaultY.clamp(
+        12.0,
+        maxY > 12
+            ? maxY
+            : 12.0,
+      ),
+    );
+  }
+
+
+  Offset _clampGameIconPosition(
+    Offset position,
+    BoxConstraints constraints,
+  ) {
+    const double sideMargin = 8;
+
+    // Leave some room above the bottom navigation bar.
+    const double bottomReservedSpace = 110;
+
+    final double maxX =
+        constraints.maxWidth -
+            _gameIconSize -
+            sideMargin;
+
+    final double maxY =
+        constraints.maxHeight -
+            _gameIconSize -
+            bottomReservedSpace;
+
+    return Offset(
+      position.dx.clamp(
+        sideMargin,
+        maxX > sideMargin
+            ? maxX
+            : sideMargin,
+      ),
+      position.dy.clamp(
+        sideMargin,
+        maxY > sideMargin
+            ? maxY
+            : sideMargin,
+      ),
+    );
+  }
+
+
+  void _moveGameIcon(
+    DragUpdateDetails details,
+    BoxConstraints constraints,
+  ) {
+    final Offset current =
+        _gameIconPosition ??
+            _defaultGameIconPosition(
+              constraints,
+            );
+
+    final Offset next =
+        current +
+            details.delta;
+
     setState(() {
-      _isGameHubOpen =
-          !_isGameHubOpen;
+      _gameIconPosition =
+          _clampGameIconPosition(
+        next,
+        constraints,
+      );
     });
   }
 
 
-  void _closeGameHub() {
-    if (!_isGameHubOpen) {
-      return;
-    }
+  void _snapGameIconToNearestSide(
+    BoxConstraints constraints,
+  ) {
+    final Offset current =
+        _gameIconPosition ??
+            _defaultGameIconPosition(
+              constraints,
+            );
+
+    const double sideMargin = 8;
+
+    final double rightX =
+        constraints.maxWidth -
+            _gameIconSize -
+            sideMargin;
+
+    final double centreX =
+        constraints.maxWidth /
+            2;
+
+    final double snappedX =
+        current.dx +
+                    (_gameIconSize /
+                        2) <
+                centreX
+            ? sideMargin
+            : rightX;
 
     setState(() {
-      _isGameHubOpen = false;
+      _gameIconPosition =
+          _clampGameIconPosition(
+        Offset(
+          snappedX,
+          current.dy,
+        ),
+        constraints,
+      );
+
+      _isDraggingGameIcon =
+          false;
     });
-  }
-
-
-  void _openQuiz() {
-    _closeGameHub();
-
-    // Replace this with Navigator.push when linking your quiz page.
-    _showComingSoon(
-      'Quiz',
-    );
-  }
-
-
-  void _openMiniChallenge() {
-    _closeGameHub();
-
-    // Replace this with Navigator.push when linking your mini challenge page.
-    _showComingSoon(
-      'Mini Challenge',
-    );
-  }
-
-
-  void _openNfcHunt() {
-    _closeGameHub();
-
-    // Replace this with Navigator.push when linking your NFC page.
-    _showComingSoon(
-      'NFC Hunt',
-    );
   }
 
 
@@ -202,355 +309,57 @@ class _MalaysiaGoHomePageState
   // ============================================================
 
   Widget _buildGameHubButton() {
-    return Column(
-      mainAxisSize:
-          MainAxisSize.min,
-      children: [
-        Material(
-          color:
-              Colors.white,
-          elevation: 5,
-          shadowColor:
-              Colors.black.withOpacity(
-            0.18,
-          ),
-          shape:
-              const CircleBorder(),
-          child: InkWell(
-            onTap:
-                _toggleGameHub,
-            customBorder:
-                const CircleBorder(),
-            child: Container(
-              width:
-                  _gameIconSize,
-              height:
-                  _gameIconSize,
-              padding:
-                  const EdgeInsets.all(
-                3,
-              ),
-              decoration:
-                  BoxDecoration(
-                shape:
-                    BoxShape.circle,
-                border:
-                    Border.all(
-                  color:
-                      const Color(
-                    0xFFBBD8FF,
-                  ),
-                  width: 2,
-                ),
-              ),
-              child:
-                  ClipOval(
-                child:
-                    Image.asset(
-                  'assets/images/game_icon.png',
-                  fit:
-                      BoxFit.cover,
-                ),
-              ),
-            ),
-          ),
-        ),
-
-        const SizedBox(
-          height: 5,
-        ),
-
-        GestureDetector(
-          onTap:
-              _toggleGameHub,
-          child:
-              Container(
-            padding:
-                const EdgeInsets.symmetric(
-              horizontal: 12,
-              vertical: 5,
-            ),
-            decoration:
-                BoxDecoration(
-              color:
-                  const Color(
-                0xFF1267F4,
-              ),
-              borderRadius:
-                  BorderRadius.circular(
-                18,
-              ),
-              boxShadow: [
-                BoxShadow(
-                  color:
-                      Colors.black.withOpacity(
-                    0.14,
-                  ),
-                  blurRadius:
-                      7,
-                  offset:
-                      const Offset(
-                    0,
-                    3,
-                  ),
-                ),
-              ],
-            ),
-            child:
-                Row(
-              mainAxisSize:
-                  MainAxisSize.min,
-              children: [
-                const Text(
-                  'Game Hub',
-                  style:
-                      TextStyle(
-                    color:
-                        Colors.white,
-                    fontSize:
-                        11.5,
-                    fontWeight:
-                        FontWeight.w700,
-                  ),
-                ),
-
-                const SizedBox(
-                  width: 3,
-                ),
-
-                AnimatedRotation(
-                  turns:
-                      _isGameHubOpen
-                          ? 0.5
-                          : 0,
-                  duration:
-                      const Duration(
-                    milliseconds:
-                        180,
-                  ),
-                  child:
-                      const Icon(
-                    Icons
-                        .keyboard_arrow_down_rounded,
-                    color:
-                        Colors.white,
-                    size:
-                        17,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
-
-  // ============================================================
-  // GAME HUB MENU
-  // ============================================================
-
-  Widget _buildGameHubMenu() {
-    return Container(
-      width: 210,
-      decoration:
-          BoxDecoration(
-        color:
-            Colors.white,
-        borderRadius:
-            BorderRadius.circular(
-          17,
-        ),
-        border:
-            Border.all(
-          color:
-              const Color(
-            0xFFE4E9F3,
-          ),
-        ),
-        boxShadow: [
-          BoxShadow(
-            color:
-                Colors.black.withOpacity(
-              0.16,
-            ),
-            blurRadius:
-                14,
-            offset:
-                const Offset(
-              0,
-              5,
-            ),
-          ),
-        ],
-      ),
-      child:
-          Column(
-        mainAxisSize:
-            MainAxisSize.min,
-        children: [
-          _buildGameMenuItem(
-            icon:
-                Icons.quiz_rounded,
-            iconColor:
-                const Color(
-              0xFF8E54E9,
-            ),
-            iconBackground:
-                const Color(
-              0xFFF1E9FF,
-            ),
-            title:
-                'Quiz',
-            onTap:
-                _openQuiz,
-          ),
-
-          const Divider(
-            height: 1,
-            thickness: 1,
-            indent: 13,
-            endIndent: 13,
-            color:
-                Color(
-              0xFFEDF0F6,
-            ),
-          ),
-
-          _buildGameMenuItem(
-            icon:
-                Icons.emoji_events_rounded,
-            iconColor:
-                const Color(
-              0xFFFFA600,
-            ),
-            iconBackground:
-                const Color(
-              0xFFFFF2D2,
-            ),
-            title:
-                'Mini Challenge',
-            onTap:
-                _openMiniChallenge,
-          ),
-
-          const Divider(
-            height: 1,
-            thickness: 1,
-            indent: 13,
-            endIndent: 13,
-            color:
-                Color(
-              0xFFEDF0F6,
-            ),
-          ),
-
-          _buildGameMenuItem(
-            icon:
-                Icons.contactless_rounded,
-            iconColor:
-                const Color(
-              0xFF38B957,
-            ),
-            iconBackground:
-                const Color(
-              0xFFE5F8E9,
-            ),
-            title:
-                'NFC Hunt',
-            onTap:
-                _openNfcHunt,
-          ),
-        ],
-      ),
-    );
-  }
-
-
-  Widget _buildGameMenuItem({
-    required IconData icon,
-    required Color iconColor,
-    required Color iconBackground,
-    required String title,
-    required VoidCallback onTap,
-  }) {
     return Material(
       color:
-          Colors.transparent,
-      child:
-          InkWell(
+          Colors.white,
+      elevation:
+          _isDraggingGameIcon
+              ? 8
+              : 5,
+      shadowColor:
+          Colors.black.withOpacity(
+        _isDraggingGameIcon
+            ? 0.24
+            : 0.18,
+      ),
+      shape:
+          const CircleBorder(),
+      child: InkWell(
         onTap:
-            onTap,
-        borderRadius:
-            BorderRadius.circular(
-          15,
-        ),
-        child:
-            Padding(
+            _openGameHub,
+        customBorder:
+            const CircleBorder(),
+        child: Container(
+          width:
+              _gameIconSize,
+          height:
+              _gameIconSize,
           padding:
-              const EdgeInsets.symmetric(
-            horizontal: 13,
-            vertical: 11,
+              const EdgeInsets.all(
+            3,
+          ),
+          decoration:
+              BoxDecoration(
+            shape:
+                BoxShape.circle,
+            border:
+                Border.all(
+              color:
+                  const Color(
+                0xFFBBD8FF,
+              ),
+              width:
+                  2,
+            ),
           ),
           child:
-              Row(
-            children: [
-              Container(
-                width: 34,
-                height: 34,
-                alignment:
-                    Alignment.center,
-                decoration:
-                    BoxDecoration(
-                  color:
-                      iconBackground,
-                  borderRadius:
-                      BorderRadius.circular(
-                    10,
-                  ),
-                ),
-                child:
-                    Icon(
-                  icon,
-                  color:
-                      iconColor,
-                  size: 20,
-                ),
-              ),
-
-              const SizedBox(
-                width: 11,
-              ),
-
-              Expanded(
-                child:
-                    Text(
-                  title,
-                  style:
-                      const TextStyle(
-                    color:
-                        Color(
-                      0xFF07156A,
-                    ),
-                    fontSize:
-                        12.5,
-                    fontWeight:
-                        FontWeight.w700,
-                  ),
-                ),
-              ),
-
-              const Icon(
-                Icons
-                    .chevron_right_rounded,
-                size: 18,
-                color:
-                    Color(
-                  0xFF9AA6C0,
-                ),
-              ),
-            ],
+              ClipOval(
+            child:
+                Image.asset(
+              'assets/images/game_icon.png',
+              fit:
+                  BoxFit.cover,
+            ),
           ),
         ),
       ),
@@ -566,103 +375,120 @@ class _MalaysiaGoHomePageState
   Widget build(
     BuildContext context,
   ) {
-    final Size screen =
-        MediaQuery.sizeOf(
-      context,
-    );
-
     return Scaffold(
       backgroundColor:
           Colors.white,
-      extendBody: true,
-      body: SafeArea(
-        bottom: false,
-        child: Stack(
-          children: [
-            // ======================================================
-            // ORIGINAL HOMEPAGE
-            // ======================================================
+      extendBody:
+          true,
+      body:
+          SafeArea(
+        bottom:
+            false,
+        child:
+            LayoutBuilder(
+          builder: (
+            context,
+            constraints,
+          ) {
+            final Offset position =
+                _clampGameIconPosition(
+              _gameIconPosition ??
+                  _defaultGameIconPosition(
+                    constraints,
+                  ),
+              constraints,
+            );
 
-            Positioned.fill(
-              child:
-                  MainHomepageContent(
-                controller:
-                    controller,
-                onComingSoon:
-                    _showComingSoon,
-                onFeatureTap:
-                    _handleFeatureTap,
-              ),
-            ),
+            return Stack(
+              children: [
+                // ======================================================
+                // ORIGINAL HOMEPAGE
+                // ======================================================
 
-
-            // ======================================================
-            // TAP OUTSIDE TO CLOSE GAME HUB
-            // ======================================================
-
-            if (_isGameHubOpen)
-              Positioned.fill(
-                child:
-                    GestureDetector(
-                  behavior:
-                      HitTestBehavior.translucent,
-                  onTap:
-                      _closeGameHub,
+                Positioned.fill(
                   child:
-                      const SizedBox.expand(),
+                      MainHomepageContent(
+                    controller:
+                        controller,
+                    onComingSoon:
+                        _showComingSoon,
+                    onFeatureTap:
+                        _handleFeatureTap,
+                  ),
                 ),
-              ),
 
 
-            // ======================================================
-            // GAME HUB
-            //
-            // Positioned over the right side of the Exploration Map.
-            // ======================================================
+                // ======================================================
+                // DRAGGABLE GAME HUB BUTTON
+                //
+                // Like an AssistiveTouch button:
+                // - Tap -> open Game Hub
+                // - Drag -> move anywhere on screen
+                // - Release -> snap to left/right edge
+                // ======================================================
 
-            Positioned(
-              right: 15,
+                Positioned(
+                  left:
+                      position.dx,
+                  top:
+                      position.dy,
+                  child:
+                      GestureDetector(
+                    behavior:
+                        HitTestBehavior
+                            .translucent,
 
-              // Relative positioning makes it more suitable
-              // for different phone heights.
-              top:
-                  screen.height *
-                      0.49,
+                    onPanStart: (_) {
+                      setState(() {
+                        _isDraggingGameIcon =
+                            true;
+                      });
+                    },
 
-              child:
-                  _buildGameHubButton(),
-            ),
+                    onPanUpdate: (
+                      details,
+                    ) {
+                      _moveGameIcon(
+                        details,
+                        constraints,
+                      );
+                    },
+
+                    onPanEnd: (_) {
+                      _snapGameIconToNearestSide(
+                        constraints,
+                      );
+                    },
+
+                    onPanCancel: () {
+                      setState(() {
+                        _isDraggingGameIcon =
+                            false;
+                      });
+                    },
+
+                    child:
+                        _buildGameHubButton(),
+                  ),
+                ),
 
 
-            // ======================================================
-            // GAME HUB EXPANDED MENU
-            // ======================================================
+                // ======================================================
+                // ORIGINAL BOTTOM NAVIGATION
+                // ======================================================
 
-            if (_isGameHubOpen)
-              Positioned(
-                right: 15,
-                top:
-                    (screen.height *
-                            0.49) +
-                        103,
-                child:
-                    _buildGameHubMenu(),
-              ),
-
-
-            // ======================================================
-            // ORIGINAL BOTTOM NAVIGATION
-            // ======================================================
-
-            const Align(
-              alignment:
-                  Alignment.bottomCenter,
-              child:
-                  MalaysiaGoBottomNavBar(
-                currentIndex: 0,
-              ),
-            ),
-          ],
+                const Align(
+                  alignment:
+                      Alignment.bottomCenter,
+                  child:
+                      MalaysiaGoBottomNavBar(
+                    currentIndex:
+                        0,
+                  ),
+                ),
+              ],
+            );
+          },
         ),
       ),
     );

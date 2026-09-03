@@ -1462,7 +1462,10 @@ class _KyExplorePageState extends State<KyExplorePage> {
           ),
 
           // ====================================================
-          // SEARCH BAR
+          // TOP CONTROLS
+          //
+          // Row 1: Back button + Search bar
+          // Row 2: Filter button on the right
           // ====================================================
 
           SafeArea(
@@ -1473,125 +1476,176 @@ class _KyExplorePageState extends State<KyExplorePage> {
                 13,
                 0,
               ),
-
-              child: Row(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  Expanded(
-                    child: Container(
-                      height: 49,
-
-                      decoration: BoxDecoration(
+                  Row(
+                    children: [
+                      // =============================================
+                      // BACK BUTTON
+                      // =============================================
+                      Material(
                         color: Colors.white,
-
-                        borderRadius:
-                            BorderRadius.circular(
-                          26,
+                        elevation: 4,
+                        shadowColor:
+                            Colors.black.withOpacity(
+                          0.15,
                         ),
-
-                        border: Border.all(
-                          color: const Color(
-                            0xFFC6D8FF,
+                        shape:
+                            const CircleBorder(),
+                        child: InkWell(
+                          onTap: () {
+                            Navigator.of(
+                              context,
+                            ).maybePop();
+                          },
+                          customBorder:
+                              const CircleBorder(),
+                          child: const SizedBox(
+                            width: 46,
+                            height: 46,
+                            child: Icon(
+                              Icons
+                                  .arrow_back_rounded,
+                              size: 25,
+                              color: kyBlue,
+                            ),
                           ),
                         ),
+                      ),
 
-                        boxShadow: [
-                          BoxShadow(
+                      const SizedBox(
+                        width: 9,
+                      ),
+
+                      // =============================================
+                      // SEARCH BAR
+                      // =============================================
+                      Expanded(
+                        child: Container(
+                          height: 49,
+                          decoration:
+                              BoxDecoration(
                             color:
-                                Colors.black.withOpacity(
-                              0.08,
+                                Colors.white,
+                            borderRadius:
+                                BorderRadius
+                                    .circular(
+                              26,
                             ),
+                            border:
+                                Border.all(
+                              color:
+                                  const Color(
+                                0xFFC6D8FF,
+                              ),
+                            ),
+                            boxShadow: [
+                              BoxShadow(
+                                color:
+                                    Colors.black
+                                        .withOpacity(
+                                  0.08,
+                                ),
+                                blurRadius:
+                                    13,
+                                offset:
+                                    const Offset(
+                                  0,
+                                  4,
+                                ),
+                              ),
+                            ],
+                          ),
+                          child: TextField(
+                            controller:
+                                _searchController,
+                            onTap: () {
+                              setState(() {
+                                _showSearchSuggestions =
+                                    true;
+                                _showWelcomeCard =
+                                    false;
+                              });
+                            },
+                            onChanged:
+                                (value) {
+                              setState(() {
+                                _showSearchSuggestions =
+                                    true;
+                                _showWelcomeCard =
+                                    false;
+                              });
+                            },
+                            onSubmitted:
+                                _submitSearch,
+                            onTapOutside: (_) {
+                              if (_showSearchSuggestions) {
+                                setState(() {
+                                  _showSearchSuggestions =
+                                      false;
+                                });
+                              }
 
-                            blurRadius: 13,
-
-                            offset: const Offset(
-                              0,
-                              4,
+                              FocusScope.of(
+                                context,
+                              ).unfocus();
+                            },
+                            textInputAction:
+                                TextInputAction
+                                    .search,
+                            style:
+                                const TextStyle(
+                              fontSize: 12,
+                              color: kyNavy,
+                            ),
+                            decoration:
+                                const InputDecoration(
+                              hintText:
+                                  'Search places, events...',
+                              hintStyle:
+                                  TextStyle(
+                                fontSize: 12,
+                                color: Color(
+                                  0xFF7481A3,
+                                ),
+                              ),
+                              prefixIcon:
+                                  Icon(
+                                Icons
+                                    .search_rounded,
+                                color: kyNavy,
+                                size: 21,
+                              ),
+                              border:
+                                  InputBorder
+                                      .none,
+                              contentPadding:
+                                  EdgeInsets
+                                      .symmetric(
+                                vertical: 14,
+                              ),
                             ),
                           ),
-                        ],
-                      ),
-
-                      child: TextField(
-                        controller:
-                            _searchController,
-
-                        onTap: () {
-                          setState(() {
-                            _showSearchSuggestions = true;
-                            _showWelcomeCard = false;
-                          });
-                        },
-
-                        onChanged: (value) {
-                          setState(() {
-                            _showSearchSuggestions = true;
-                            _showWelcomeCard = false;
-                          });
-                        },
-
-                        onSubmitted: _submitSearch,
-
-                        onTapOutside: (_) {
-                          if (_showSearchSuggestions) {
-                            setState(() {
-                              _showSearchSuggestions = false;
-                            });
-                          }
-
-                          FocusScope.of(context).unfocus();
-                        },
-
-                        textInputAction:
-                            TextInputAction.search,
-
-                        style: const TextStyle(
-                          fontSize: 12,
-                          color: kyNavy,
                         ),
-
-                        decoration:
-                            const InputDecoration(
-                          hintText:
-                              'Search places, events...',
-
-                          hintStyle: TextStyle(
-                            fontSize: 12,
-
-                            color: Color(
-                              0xFF7481A3,
-                            ),
-                          ),
-
-                          prefixIcon: Icon(
-                            Icons.search_rounded,
-
-                            color: kyNavy,
-
-                            size: 21,
-                          ),
-
-                          border:
-                              InputBorder.none,
-
-                          contentPadding:
-                              EdgeInsets.symmetric(
-                            vertical: 14,
-                          ),
-                        ),
                       ),
-                    ),
+                    ],
                   ),
 
                   const SizedBox(
-                    width: 9,
+                    height: 9,
                   ),
 
-                  _KyRoundMapButton(
-                    icon:
-                        Icons.tune_rounded,
-
-                    onTap:
-                        _showFilterSheet,
+                  Align(
+                    alignment:
+                        Alignment.centerRight,
+                    child:
+                        _KyRoundMapButton(
+                      icon:
+                          Icons.tune_rounded,
+                      onTap:
+                          _showFilterSheet,
+                    ),
                   ),
                 ],
               ),
@@ -1608,8 +1662,8 @@ class _KyExplorePageState extends State<KyExplorePage> {
               left: 16,
               right: 16,
 
-              // Below search bar
-              top: 83,
+              // Below the second-row filter button
+              top: 140,
 
               child: GestureDetector(
                 onTap: () {
@@ -1889,7 +1943,7 @@ class _KyExplorePageState extends State<KyExplorePage> {
 
           if (_showSearchSuggestions)
             Positioned(
-              left: 13,
+              left: 68,
               right: 68,
               top: 86,
               child: _buildSearchSuggestions(),
