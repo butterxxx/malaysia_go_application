@@ -2,13 +2,11 @@ import 'package:flutter/material.dart';
 
 import 'database/database_link.dart';
 import 'auth_gate.dart';
-import 'utils/app_routes.dart';
-import 'views/ar_heritage_home_page.dart';
-import 'views/community_home_page.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
+  // Initialize Supabase first
   await DatabaseLink.initialize();
 
   runApp(
@@ -16,41 +14,35 @@ Future<void> main() async {
   );
 }
 
-class MalaysiaGoApp
-    extends StatelessWidget {
+class MalaysiaGoApp extends StatelessWidget {
   const MalaysiaGoApp({
     super.key,
   });
 
   @override
-  Widget build(
-      BuildContext context,
-      ) {
+  Widget build(BuildContext context) {
     return MaterialApp(
+      debugShowCheckedModeBanner: false,
+
       title: 'Malaysia GO',
-      debugShowCheckedModeBanner:
-      false,
+
       theme: ThemeData(
         useMaterial3: true,
+
         scaffoldBackgroundColor:
         Colors.white,
+
         fontFamily: 'Arial',
+
         colorScheme:
         ColorScheme.fromSeed(
           seedColor:
-          const Color(
-            0xFF064A86,
-          ),
+          const Color(0xFF064A86),
         ),
       ),
-      routes: {
-        AppRoutes.arHeritage:
-            (context) =>
-        const ARHeritageHomePage(),
-        AppRoutes.community:
-            (context) =>
-        const CommunityHomePage(),
-      },
+
+      // IMPORTANT:
+      // AuthGate controls Login / User / Admin
       home: const AuthGate(),
     );
   }

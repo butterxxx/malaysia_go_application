@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
-
+import 'XP_Progression.dart';
 import 'database/database_link.dart';
 
 class UserProfilePage extends StatefulWidget {
@@ -632,150 +632,101 @@ class _UserProfilePageState
                 // XP CARD
                 // =====================================
 
-                Container(
-                  width:
-                  double.infinity,
-                  padding:
-                  const EdgeInsets
-                      .all(18),
-                  decoration:
-                  BoxDecoration(
-                    gradient:
-                    const LinearGradient(
-                      begin:
-                      Alignment
-                          .topLeft,
-                      end:
-                      Alignment
-                          .bottomRight,
-                      colors: [
-                        Color(
-                          0xFF064A86,
-                        ),
-                        Color(
-                          0xFF2E7CF6,
-                        ),
-                      ],
-                    ),
-                    borderRadius:
-                    BorderRadius
-                        .circular(
-                      22,
-                    ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: deepBlue
-                            .withValues(
-                          alpha:
-                          0.16,
-                        ),
-                        blurRadius:
-                        15,
-                        offset:
-                        const Offset(
-                          0,
-                          7,
-                        ),
+                InkWell(
+                  onTap: () async {
+                    debugPrint('Travel XP card clicked');
+
+                    await Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (context) => const XpProgressionPage(),
                       ),
-                    ],
-                  ),
-                  child: Row(
-                    children: [
-                      Container(
-                        width: 52,
-                        height: 52,
-                        decoration:
-                        BoxDecoration(
-                          color: Colors
-                              .white
-                              .withValues(
-                            alpha:
-                            0.15,
+                    );
+
+                    if (mounted) {
+                      _loadProfile();
+                    }
+                  },
+                  borderRadius: BorderRadius.circular(22),
+                  child: Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(18),
+                    decoration: BoxDecoration(
+                      gradient: const LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: [
+                          Color(0xFF064A86),
+                          Color(0xFF2E7CF6),
+                        ],
+                      ),
+                      borderRadius: BorderRadius.circular(22),
+                    ),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 52,
+                          height: 52,
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: 0.15),
+                            borderRadius: BorderRadius.circular(16),
                           ),
-                          borderRadius:
-                          BorderRadius
-                              .circular(
-                            16,
+                          child: const Icon(
+                            Icons.emoji_events_rounded,
+                            color: yellow,
+                            size: 29,
                           ),
                         ),
-                        child:
-                        const Icon(
-                          Icons
-                              .emoji_events_rounded,
-                          color:
-                          yellow,
-                          size:
-                          29,
+
+                        const SizedBox(width: 14),
+
+                        const Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Travel XP',
+                                style: TextStyle(
+                                  color: Color(0xFFDCEBFF),
+                                  fontSize: 12,
+                                ),
+                              ),
+                              SizedBox(height: 3),
+                              Text(
+                                'Malaysia GO Explorer',
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
-                      ),
 
-                      const SizedBox(
-                        width: 14,
-                      ),
-
-                      const Expanded(
-                        child:
                         Column(
-                          crossAxisAlignment:
-                          CrossAxisAlignment
-                              .start,
+                          crossAxisAlignment: CrossAxisAlignment.end,
                           children: [
                             Text(
-                              'Travel XP',
-                              style:
-                              TextStyle(
-                                color:
-                                Color(
-                                  0xFFDCEBFF,
-                                ),
-                                fontSize:
-                                12,
+                              '$_xp XP',
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 20,
+                                fontWeight: FontWeight.w800,
                               ),
                             ),
-                            SizedBox(
-                              height:
-                              3,
-                            ),
-                            Text(
-                              'Malaysia GO Explorer',
-                              style:
-                              TextStyle(
-                                color:
-                                Colors
-                                    .white,
-                                fontSize:
-                                15,
-                                fontWeight:
-                                FontWeight
-                                    .w700,
-                              ),
+                            const SizedBox(height: 4),
+                            const Icon(
+                              Icons.arrow_forward_ios_rounded,
+                              color: Colors.white,
+                              size: 16,
                             ),
                           ],
                         ),
-                      ),
-
-                      Text(
-                        '$_xp XP',
-                        style:
-                        const TextStyle(
-                          color:
-                          Colors
-                              .white,
-                          fontSize:
-                          20,
-                          fontWeight:
-                          FontWeight
-                              .w800,
-                        ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
-
-                const SizedBox(
-                  height: 28,
-                ),
-
                 // =====================================
                 // ACCOUNT SECTION
                 // =====================================

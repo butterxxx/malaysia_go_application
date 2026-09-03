@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import 'tourism_trail.dart';
+import 'rewards_management.dart';
+import 'redemption_reward.dart';
 
 /// =====================================================================
 /// Malaysia Go — Administrative Module
@@ -98,31 +101,36 @@ class AdminDashboardPage extends StatelessWidget {
             title: 'Manage XP Rules',
             subtitle: 'Configure XP earned per activity',
             icon: Icons.bolt_outlined,
-            onTap: () => _goTo(context, 'Manage XP Rules'),
+            onTap: () => Navigator.push(context,
+                MaterialPageRoute(builder: (_) => const XpRulesManagementPage())),
           ),
           AdminAction(
             title: 'Manage Badges',
             subtitle: 'Create & edit achievement badges',
             icon: Icons.military_tech_outlined,
-            onTap: () => _goTo(context, 'Manage Badges'),
+            onTap: () => Navigator.push(context,
+                MaterialPageRoute(builder: (_) => const BadgesManagementPage())),
           ),
           AdminAction(
             title: 'Manage Achievements',
             subtitle: 'Set milestones & unlock conditions',
             icon: Icons.flag_outlined,
-            onTap: () => _goTo(context, 'Manage Achievements'),
+            onTap: () => Navigator.push(context,
+                MaterialPageRoute(builder: (_) => const AchievementsManagementPage())),
           ),
           AdminAction(
             title: 'Manage Vouchers',
             subtitle: 'Create promo vouchers for local businesses',
             icon: Icons.confirmation_number_outlined,
-            onTap: () => _goTo(context, 'Manage Vouchers'),
+            onTap: () => Navigator.push(context,
+                MaterialPageRoute(builder: (_) => const VouchersManagementPage())),
           ),
           AdminAction(
             title: 'Manage Reward Redemption',
             subtitle: 'Approve & track redemption requests',
             icon: Icons.redeem_outlined,
-            onTap: () => _goTo(context, 'Manage Reward Redemption'),
+            onTap: () => Navigator.push(context,
+                MaterialPageRoute(builder: (_) => const RewardRedemptionPage())),
           ),
         ],
       ),
@@ -167,13 +175,20 @@ class AdminDashboardPage extends StatelessWidget {
   }
 
   void _goTo(BuildContext context, String label) {
+    Widget destination;
+
+    if (label == 'Manage Tourism Trails') {
+      destination = const TourismTrailTrackingPage();
+    } else {
+      destination = AdminPlaceholderPage(title: label);
+    }
+
     Navigator.push(
       context,
-      MaterialPageRoute(
-        builder: (_) => AdminPlaceholderPage(title: label),
-      ),
+      MaterialPageRoute(builder: (_) => destination),
     );
   }
+
 
   @override
   Widget build(BuildContext context) {
