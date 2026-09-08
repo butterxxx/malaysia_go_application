@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../widgets/bottom_navbar.dart';
+import 'create_new_trip_page.dart';
 
 class AITravelPlanHomePage extends StatefulWidget {
   const AITravelPlanHomePage({super.key});
@@ -409,19 +410,20 @@ class _AITravelPlanHomePageState
             // ====================================================
 
             Positioned(
-              right: 6,
+              right: 5,
               bottom: 0,
+              top: 3,
               child:
               SizedBox(
-                width: 145,
-                height: 165,
+                width: 210,
+                height: 240,
 
                 // Later:
                 //
-                // child: Image.asset(
-                //   'assets/images/ai_travel_tiger.png',
-                //   fit: BoxFit.contain,
-                // ),
+                child: Image.asset(
+                  'assets/images/tiger_seeMap.png',
+                  fit: BoxFit.contain,
+                ),
               ),
             ),
 
@@ -468,14 +470,17 @@ class _AITravelPlanHomePageState
 
   Widget _buildCreateNewTripCard() {
     return InkWell(
-      borderRadius:
-      BorderRadius.circular(
+      borderRadius: BorderRadius.circular(
         20,
       ),
 
       onTap: () {
-        // TODO:
-        // Navigate to Travel Preference Selection
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (context) => const CreateNewTripPage(),
+          ),
+        );
       },
 
       child:
@@ -507,12 +512,22 @@ class _AITravelPlanHomePageState
             // IMAGE PLACEHOLDER
             // ====================================================
 
-            const SizedBox(
+            SizedBox(
               width: 112,
-              height:
-              double.infinity,
-
-              // Later add tiger image here.
+              height: double.infinity,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  4,
+                  8,
+                  0,
+                  4,
+                ),
+                child: Image.asset(
+                  'assets/images/tigerBag.png',
+                  fit: BoxFit.contain,
+                  alignment: Alignment.bottomCenter,
+                ),
+              ),
             ),
 
             const SizedBox(
@@ -686,12 +701,22 @@ class _AITravelPlanHomePageState
         Row(
           children: [
 
-            const SizedBox(
+            SizedBox(
               width: 112,
-              height:
-              double.infinity,
-
-              // Image placeholder
+              height: double.infinity,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  4,
+                  6,
+                  0,
+                  4,
+                ),
+                child: Image.asset(
+                  'assets/images/luggage.png',
+                  fit: BoxFit.contain,
+                  alignment: Alignment.center,
+                ),
+              ),
             ),
 
             const SizedBox(
@@ -879,12 +904,22 @@ class _AITravelPlanHomePageState
         Row(
           children: [
 
-            const SizedBox(
+            SizedBox(
               width: 112,
-              height:
-              double.infinity,
-
-              // Image placeholder
+              height: double.infinity,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  4,
+                  6,
+                  0,
+                  4,
+                ),
+                child: Image.asset(
+                  'assets/images/polario.png',
+                  fit: BoxFit.contain,
+                  alignment: Alignment.center,
+                ),
+              ),
             ),
 
             const SizedBox(
