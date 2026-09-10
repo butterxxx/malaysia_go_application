@@ -55,12 +55,12 @@ class _KyEventDetailsPageState extends State<KyEventDetailsPage> {
 
     try {
       final List<dynamic> response =
-          await DatabaseLink.client
-              .from('event_wishlist')
-              .select('event_id')
-              .eq('user_id', user.id)
-              .eq('event_id', event.id)
-              .limit(1);
+      await DatabaseLink.client
+          .from('event_wishlist')
+          .select('event_id')
+          .eq('user_id', user.id)
+          .eq('event_id', event.id)
+          .limit(1);
 
       if (!mounted) {
         return;
@@ -342,10 +342,10 @@ class _KyEventDetailsPageState extends State<KyEventDetailsPage> {
                                   ),
                                   child: isSelected
                                       ? const Icon(
-                                          Icons.check_rounded,
-                                          size: 14,
-                                          color: Colors.white,
-                                        )
+                                    Icons.check_rounded,
+                                    size: 14,
+                                    color: Colors.white,
+                                  )
                                       : null,
                                 ),
                               ],
@@ -397,8 +397,8 @@ class _KyEventDetailsPageState extends State<KyEventDetailsPage> {
   }
 
   Future<void> _scheduleEventReminder(
-    Duration reminderBefore,
-  ) async {
+      Duration reminderBefore,
+      ) async {
     final DateTime? eventStart = event.startAt ?? _parseEventStart();
 
     if (eventStart == null) {
@@ -409,7 +409,7 @@ class _KyEventDetailsPageState extends State<KyEventDetailsPage> {
     }
 
     final DateTime reminderTime =
-        eventStart.subtract(reminderBefore);
+    eventStart.subtract(reminderBefore);
 
     if (!reminderTime.isAfter(DateTime.now())) {
       _showMessage(
@@ -422,7 +422,7 @@ class _KyEventDetailsPageState extends State<KyEventDetailsPage> {
       await _KyReminderService.initialize();
 
       final bool permissionGranted =
-          await _KyReminderService.requestPermissions();
+      await _KyReminderService.requestPermissions();
 
       if (!permissionGranted) {
         _showMessage(
@@ -460,8 +460,8 @@ class _KyEventDetailsPageState extends State<KyEventDetailsPage> {
   }
 
   Future<void> _showReminderSuccessDialog(
-    Duration reminderBefore,
-  ) async {
+      Duration reminderBefore,
+      ) async {
     if (!mounted) return;
 
     final bool? addCalendar = await showDialog<bool>(
@@ -497,8 +497,8 @@ class _KyEventDetailsPageState extends State<KyEventDetailsPage> {
           ),
           content: Text(
             'Malaysia Go will notify you ${_reminderSentence(reminderBefore)}.\n\n'
-            'Would you also like to add this event to your phone calendar? '
-            'The event details will be filled in automatically.',
+                'Would you also like to add this event to your phone calendar? '
+                'The event details will be filled in automatically.',
             style: const TextStyle(
               color: Color(0xFF334677),
               fontSize: 12,
@@ -540,8 +540,8 @@ class _KyEventDetailsPageState extends State<KyEventDetailsPage> {
   }
 
   Future<void> _addEventToCalendar(
-    Duration reminderBefore,
-  ) async {
+      Duration reminderBefore,
+      ) async {
     final DateTime? start = event.startAt ?? _parseEventStart();
 
     if (start == null) {
@@ -568,7 +568,7 @@ class _KyEventDetailsPageState extends State<KyEventDetailsPage> {
       );
 
       final bool success =
-          await Add2Calendar.addEvent2Cal(calendarEvent);
+      await Add2Calendar.addEvent2Cal(calendarEvent);
 
       if (!mounted) return;
 
@@ -612,13 +612,13 @@ class _KyEventDetailsPageState extends State<KyEventDetailsPage> {
     };
 
     final int? month =
-        months[dateMatch.group(1)!.toUpperCase()];
+    months[dateMatch.group(1)!.toUpperCase()];
 
     final int? day =
-        int.tryParse(dateMatch.group(2)!);
+    int.tryParse(dateMatch.group(2)!);
 
     final int? year =
-        int.tryParse(dateMatch.group(3)!);
+    int.tryParse(dateMatch.group(3)!);
 
     if (month == null ||
         day == null ||
@@ -635,13 +635,13 @@ class _KyEventDetailsPageState extends State<KyEventDetailsPage> {
     }
 
     int? hour =
-        int.tryParse(timeMatch.group(1)!);
+    int.tryParse(timeMatch.group(1)!);
 
     final int? minute =
-        int.tryParse(timeMatch.group(2)!);
+    int.tryParse(timeMatch.group(2)!);
 
     final String period =
-        timeMatch.group(3)!;
+    timeMatch.group(3)!;
 
     if (hour == null ||
         minute == null ||
@@ -703,8 +703,8 @@ class _KyEventDetailsPageState extends State<KyEventDetailsPage> {
   }
 
   String _notificationBody(
-    Duration reminderBefore,
-  ) {
+      Duration reminderBefore,
+      ) {
     if (reminderBefore == Duration.zero) {
       return '${event.title} is starting now • ${event.location}';
     }
@@ -725,8 +725,8 @@ class _KyEventDetailsPageState extends State<KyEventDetailsPage> {
   }
 
   String _reminderSentence(
-    Duration reminderBefore,
-  ) {
+      Duration reminderBefore,
+      ) {
     if (reminderBefore == Duration.zero) {
       return 'at the event start time';
     }
@@ -987,9 +987,9 @@ $mapsLink
 
     final Uri googleMapsWeb = Uri.parse(
       'https://www.google.com/maps/dir/'
-      '?api=1'
-      '&destination=$lat,$lng'
-      '&travelmode=driving',
+          '?api=1'
+          '&destination=$lat,$lng'
+          '&travelmode=driving',
     );
 
     if (await canLaunchUrl(googleMapsApp)) {
@@ -1029,8 +1029,8 @@ $mapsLink
 
     final Uri wazeWeb = Uri.parse(
       'https://waze.com/ul'
-      '?ll=$lat,$lng'
-      '&navigate=yes',
+          '?ll=$lat,$lng'
+          '&navigate=yes',
     );
 
     if (await canLaunchUrl(wazeApp)) {
@@ -1106,73 +1106,73 @@ $mapsLink
 
                       event.image.trim().isEmpty
                           ? Container(
-                              color: const Color(0xFFEFF3FA),
-                              alignment: Alignment.center,
-                              child: const Icon(
-                                Icons.image_not_supported_outlined,
-                                size: 48,
-                                color: Color(0xFF8290AF),
-                              ),
-                            )
+                        color: const Color(0xFFEFF3FA),
+                        alignment: Alignment.center,
+                        child: const Icon(
+                          Icons.image_not_supported_outlined,
+                          size: 48,
+                          color: Color(0xFF8290AF),
+                        ),
+                      )
                           : Image.network(
-                              event.image,
-                              fit: BoxFit.cover,
-                              loadingBuilder: (
-                                context,
-                                child,
-                                loadingProgress,
-                              ) {
-                                if (loadingProgress == null) {
-                                  return child;
-                                }
+                        event.image,
+                        fit: BoxFit.cover,
+                        loadingBuilder: (
+                            context,
+                            child,
+                            loadingProgress,
+                            ) {
+                          if (loadingProgress == null) {
+                            return child;
+                          }
 
-                                double? progressValue;
-                                final int? totalBytes =
-                                    loadingProgress.expectedTotalBytes;
+                          double? progressValue;
+                          final int? totalBytes =
+                              loadingProgress.expectedTotalBytes;
 
-                                if (totalBytes != null && totalBytes > 0) {
-                                  progressValue =
-                                      loadingProgress.cumulativeBytesLoaded /
-                                          totalBytes;
-                                }
+                          if (totalBytes != null && totalBytes > 0) {
+                            progressValue =
+                                loadingProgress.cumulativeBytesLoaded /
+                                    totalBytes;
+                          }
 
-                                return Container(
-                                  color: const Color(0xFFEFF3FA),
-                                  alignment: Alignment.center,
-                                  child: SizedBox(
-                                    width: 28,
-                                    height: 28,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2.2,
-                                      value: progressValue,
-                                      color: blue,
-                                    ),
-                                  ),
-                                );
-                              },
-                              errorBuilder: (
-                                context,
-                                error,
-                                stackTrace,
-                              ) {
-                                debugPrint(
-                                  'EVENT DETAIL IMAGE ERROR: ${event.image}',
-                                );
-                                debugPrint(
-                                  'EVENT DETAIL IMAGE DETAILS: $error',
-                                );
-
-                                return Container(
-                                  color: const Color(0xFFEFF3FA),
-                                  alignment: Alignment.center,
-                                  child: const Icon(
-                                    Icons.image_not_supported_outlined,
-                                    size: 48,
-                                    color: Color(0xFF8290AF),
-                                  ),
-                                );
-                              },
+                          return Container(
+                            color: const Color(0xFFEFF3FA),
+                            alignment: Alignment.center,
+                            child: SizedBox(
+                              width: 28,
+                              height: 28,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2.2,
+                                value: progressValue,
+                                color: blue,
+                              ),
                             ),
+                          );
+                        },
+                        errorBuilder: (
+                            context,
+                            error,
+                            stackTrace,
+                            ) {
+                          debugPrint(
+                            'EVENT DETAIL IMAGE ERROR: ${event.image}',
+                          );
+                          debugPrint(
+                            'EVENT DETAIL IMAGE DETAILS: $error',
+                          );
+
+                          return Container(
+                            color: const Color(0xFFEFF3FA),
+                            alignment: Alignment.center,
+                            child: const Icon(
+                              Icons.image_not_supported_outlined,
+                              size: 48,
+                              color: Color(0xFF8290AF),
+                            ),
+                          );
+                        },
+                      ),
 
                       // ===========================================
                       // SMALL TOP GRADIENT
@@ -1215,7 +1215,7 @@ $mapsLink
 
                             child: Row(
                               mainAxisAlignment:
-                                  MainAxisAlignment.spaceBetween,
+                              MainAxisAlignment.spaceBetween,
 
                               children: [
                                 // BACK
@@ -1235,15 +1235,15 @@ $mapsLink
                                       icon: isLiked
                                           ? Icons.favorite_rounded
                                           : Icons
-                                              .favorite_border_rounded,
+                                          .favorite_border_rounded,
 
                                       iconColor:
-                                          isLiked ? Colors.red : navy,
+                                      isLiked ? Colors.red : navy,
 
                                       onTap:
-                                          _wishlistBusy
-                                              ? () {}
-                                              : _toggleWishlist,
+                                      _wishlistBusy
+                                          ? () {}
+                                          : _toggleWishlist,
                                     ),
 
                                     const SizedBox(width: 8),
@@ -1304,7 +1304,7 @@ $mapsLink
 
                     child: Column(
                       crossAxisAlignment:
-                          CrossAxisAlignment.start,
+                      CrossAxisAlignment.start,
 
                       children: [
                         // =========================================
@@ -1333,7 +1333,7 @@ $mapsLink
                                   maxLines: 3,
 
                                   overflow:
-                                      TextOverflow.ellipsis,
+                                  TextOverflow.ellipsis,
 
                                   style: const TextStyle(
                                     color: navy,
@@ -1343,7 +1343,7 @@ $mapsLink
                                     height: 1.08,
 
                                     fontWeight:
-                                        FontWeight.w800,
+                                    FontWeight.w800,
                                   ),
                                 ),
                               ),
@@ -1358,27 +1358,27 @@ $mapsLink
 
                                 child: Container(
                                   constraints:
-                                      const BoxConstraints(
+                                  const BoxConstraints(
                                     maxWidth: 220,
                                   ),
 
                                   padding:
-                                      const EdgeInsets.symmetric(
+                                  const EdgeInsets.symmetric(
                                     horizontal: 10,
                                     vertical: 5,
                                   ),
 
                                   decoration: BoxDecoration(
                                     color:
-                                        const Color(0xFFE8EEFF),
+                                    const Color(0xFFE8EEFF),
 
                                     borderRadius:
-                                        BorderRadius.circular(18),
+                                    BorderRadius.circular(18),
                                   ),
 
                                   child: Row(
                                     mainAxisSize:
-                                        MainAxisSize.min,
+                                    MainAxisSize.min,
 
                                     children: [
                                       Icon(
@@ -1396,7 +1396,7 @@ $mapsLink
                                           maxLines: 1,
 
                                           overflow:
-                                              TextOverflow.ellipsis,
+                                          TextOverflow.ellipsis,
 
                                           style: const TextStyle(
                                             color: blue,
@@ -1404,7 +1404,7 @@ $mapsLink
                                             fontSize: 10.5,
 
                                             fontWeight:
-                                                FontWeight.w600,
+                                            FontWeight.w600,
                                           ),
                                         ),
                                       ),
@@ -1454,11 +1454,11 @@ $mapsLink
                             color: const Color(0xFFF1F5FF),
 
                             borderRadius:
-                                BorderRadius.circular(17),
+                            BorderRadius.circular(17),
 
                             border: Border.all(
                               color:
-                                  const Color(0xFFD0DDFF),
+                              const Color(0xFFD0DDFF),
                             ),
                           ),
 
@@ -1471,14 +1471,14 @@ $mapsLink
                                 title: 'When',
 
                                 value:
-                                    '${event.date} • ${event.time}',
+                                '${event.date} • ${event.time}',
                               ),
 
                               const SizedBox(height: 16),
 
                               _KyDetailRow(
                                 icon:
-                                    Icons.location_on_outlined,
+                                Icons.location_on_outlined,
 
                                 title: 'Location',
 
@@ -1489,7 +1489,7 @@ $mapsLink
 
                               _KyDetailRow(
                                 icon:
-                                    Icons.access_time_rounded,
+                                Icons.access_time_rounded,
 
                                 title: 'Duration',
 
@@ -1514,7 +1514,7 @@ $mapsLink
                             onPressed: _showReminderPicker,
 
                             style:
-                                OutlinedButton.styleFrom(
+                            OutlinedButton.styleFrom(
                               foregroundColor: blue,
 
                               side: const BorderSide(
@@ -1523,18 +1523,18 @@ $mapsLink
                               ),
 
                               shape:
-                                  RoundedRectangleBorder(
+                              RoundedRectangleBorder(
                                 borderRadius:
-                                    BorderRadius.circular(14),
+                                BorderRadius.circular(14),
                               ),
                             ),
 
                             icon: Icon(
                               reminderAdded
                                   ? Icons
-                                      .notifications_active_rounded
+                                  .notifications_active_rounded
                                   : Icons
-                                      .notifications_none_rounded,
+                                  .notifications_none_rounded,
 
                               size: 20,
                             ),
@@ -1548,7 +1548,7 @@ $mapsLink
                                 fontSize: 12.5,
 
                                 fontWeight:
-                                    FontWeight.w600,
+                                FontWeight.w600,
                               ),
                             ),
                           ),
@@ -1564,20 +1564,20 @@ $mapsLink
                           width: double.infinity,
 
                           constraints:
-                              const BoxConstraints(
+                          const BoxConstraints(
                             minHeight: 108,
                           ),
 
                           decoration: BoxDecoration(
                             color:
-                                const Color(0xFFF4F7FF),
+                            const Color(0xFFF4F7FF),
 
                             borderRadius:
-                                BorderRadius.circular(17),
+                            BorderRadius.circular(17),
 
                             border: Border.all(
                               color:
-                                  const Color(0xFFD4E0FF),
+                              const Color(0xFFD4E0FF),
                             ),
                           ),
 
@@ -1603,7 +1603,7 @@ $mapsLink
                               // TIP CONTENT
                               Padding(
                                 padding:
-                                    const EdgeInsets.fromLTRB(
+                                const EdgeInsets.fromLTRB(
                                   96,
                                   13,
                                   12,
@@ -1612,7 +1612,7 @@ $mapsLink
 
                                 child: Column(
                                   crossAxisAlignment:
-                                      CrossAxisAlignment.start,
+                                  CrossAxisAlignment.start,
 
                                   children: [
                                     const Row(
@@ -1622,7 +1622,7 @@ $mapsLink
                                               .lightbulb_outline_rounded,
 
                                           color:
-                                              Color(0xFFFFA500),
+                                          Color(0xFFFFA500),
 
                                           size: 17,
                                         ),
@@ -1638,7 +1638,7 @@ $mapsLink
                                             fontSize: 12.5,
 
                                             fontWeight:
-                                                FontWeight.w700,
+                                            FontWeight.w700,
                                           ),
                                         ),
                                       ],
@@ -1650,9 +1650,9 @@ $mapsLink
                                       event.tip,
 
                                       style:
-                                          const TextStyle(
+                                      const TextStyle(
                                         color:
-                                            Color(0xFF2D417C),
+                                        Color(0xFF2D417C),
 
                                         fontSize: 10.2,
 
@@ -1681,7 +1681,7 @@ $mapsLink
                             fontSize: 15,
 
                             fontWeight:
-                                FontWeight.w700,
+                            FontWeight.w700,
                           ),
                         ),
 
@@ -1712,21 +1712,21 @@ $mapsLink
 
                           child: ElevatedButton.icon(
                             onPressed:
-                                _showDirectionsOptions,
+                            _showDirectionsOptions,
 
                             style:
-                                ElevatedButton.styleFrom(
+                            ElevatedButton.styleFrom(
                               elevation: 0,
 
                               backgroundColor: blue,
 
                               foregroundColor:
-                                  Colors.white,
+                              Colors.white,
 
                               shape:
-                                  RoundedRectangleBorder(
+                              RoundedRectangleBorder(
                                 borderRadius:
-                                    BorderRadius.circular(15),
+                                BorderRadius.circular(15),
                               ),
                             ),
 
@@ -1743,7 +1743,7 @@ $mapsLink
                                 fontSize: 14,
 
                                 fontWeight:
-                                    FontWeight.w700,
+                                FontWeight.w700,
                               ),
                             ),
                           ),
@@ -1820,7 +1820,7 @@ class _KyReminderOption {
 
 class _KyReminderService {
   static final FlutterLocalNotificationsPlugin _notifications =
-      FlutterLocalNotificationsPlugin();
+  FlutterLocalNotificationsPlugin();
 
   static bool _initialized = false;
 
@@ -1837,7 +1837,7 @@ class _KyReminderService {
 
     try {
       final TimezoneInfo current =
-          await FlutterTimezone.getLocalTimezone();
+      await FlutterTimezone.getLocalTimezone();
 
       tz.setLocalLocation(
         tz.getLocation(current.identifier),
@@ -1850,19 +1850,19 @@ class _KyReminderService {
     }
 
     const AndroidInitializationSettings androidSettings =
-        AndroidInitializationSettings(
+    AndroidInitializationSettings(
       '@mipmap/ic_launcher',
     );
 
     const DarwinInitializationSettings iosSettings =
-        DarwinInitializationSettings(
+    DarwinInitializationSettings(
       requestAlertPermission: false,
       requestBadgePermission: false,
       requestSoundPermission: false,
     );
 
     const InitializationSettings settings =
-        InitializationSettings(
+    InitializationSettings(
       android: androidSettings,
       iOS: iosSettings,
     );
@@ -1884,12 +1884,12 @@ class _KyReminderService {
     bool granted = true;
 
     final AndroidFlutterLocalNotificationsPlugin? android =
-        _notifications.resolvePlatformSpecificImplementation<
-            AndroidFlutterLocalNotificationsPlugin>();
+    _notifications.resolvePlatformSpecificImplementation<
+        AndroidFlutterLocalNotificationsPlugin>();
 
     if (android != null) {
       final bool? notificationPermission =
-          await android.requestNotificationsPermission();
+      await android.requestNotificationsPermission();
 
       if (notificationPermission == false) {
         granted = false;
@@ -1897,12 +1897,12 @@ class _KyReminderService {
     }
 
     final IOSFlutterLocalNotificationsPlugin? ios =
-        _notifications.resolvePlatformSpecificImplementation<
-            IOSFlutterLocalNotificationsPlugin>();
+    _notifications.resolvePlatformSpecificImplementation<
+        IOSFlutterLocalNotificationsPlugin>();
 
     if (ios != null) {
       final bool? iosPermission =
-          await ios.requestPermissions(
+      await ios.requestPermissions(
         alert: true,
         badge: true,
         sound: true,
@@ -1930,7 +1930,7 @@ class _KyReminderService {
     await initialize();
 
     final tz.TZDateTime zonedDate =
-        tz.TZDateTime(
+    tz.TZDateTime(
       tz.local,
       scheduledDate.year,
       scheduledDate.month,
@@ -1941,12 +1941,12 @@ class _KyReminderService {
     );
 
     const NotificationDetails details =
-        NotificationDetails(
+    NotificationDetails(
       android: AndroidNotificationDetails(
         'malaysia_go_event_reminders',
         'Event Reminders',
         channelDescription:
-            'Notifications for saved Malaysia Go event reminders.',
+        'Notifications for saved Malaysia Go event reminders.',
         importance: Importance.high,
         priority: Priority.high,
       ),
@@ -1964,7 +1964,7 @@ class _KyReminderService {
       scheduledDate: zonedDate,
       notificationDetails: details,
       androidScheduleMode:
-          AndroidScheduleMode.inexactAllowWhileIdle,
+      AndroidScheduleMode.inexactAllowWhileIdle,
       payload: payload,
     );
   }
@@ -1991,7 +1991,7 @@ class _KyDetailRow extends StatelessWidget {
   Widget build(BuildContext context) {
     return Row(
       crossAxisAlignment:
-          CrossAxisAlignment.start,
+      CrossAxisAlignment.start,
 
       children: [
         Container(
@@ -2000,22 +2000,22 @@ class _KyDetailRow extends StatelessWidget {
           height: 34,
 
           alignment:
-              Alignment.center,
+          Alignment.center,
 
           decoration:
-              const BoxDecoration(
+          const BoxDecoration(
             color:
-                Color(0xFFE0E9FF),
+            Color(0xFFE0E9FF),
 
             shape:
-                BoxShape.circle,
+            BoxShape.circle,
           ),
 
           child: Icon(
             icon,
 
             color:
-                const Color(
+            const Color(
               0xFF1155F5,
             ),
 
@@ -2028,7 +2028,7 @@ class _KyDetailRow extends StatelessWidget {
         Expanded(
           child: Column(
             crossAxisAlignment:
-                CrossAxisAlignment.start,
+            CrossAxisAlignment.start,
 
             children: [
               Text(
@@ -2036,12 +2036,12 @@ class _KyDetailRow extends StatelessWidget {
 
                 style: const TextStyle(
                   color:
-                      Color(0xFF102160),
+                  Color(0xFF102160),
 
                   fontSize: 10.2,
 
                   fontWeight:
-                      FontWeight.w700,
+                  FontWeight.w700,
                 ),
               ),
 
@@ -2052,7 +2052,7 @@ class _KyDetailRow extends StatelessWidget {
 
                 style: const TextStyle(
                   color:
-                      Color(0xFF253979),
+                  Color(0xFF253979),
 
                   fontSize: 11.5,
 
@@ -2094,18 +2094,18 @@ class _KyTopButton extends StatelessWidget {
       elevation: 2,
 
       shadowColor:
-          Colors.black.withOpacity(
+      Colors.black.withOpacity(
         0.14,
       ),
 
       shape:
-          const CircleBorder(),
+      const CircleBorder(),
 
       child: InkWell(
         onTap: onTap,
 
         customBorder:
-            const CircleBorder(),
+        const CircleBorder(),
 
         child: SizedBox(
           width: 40,

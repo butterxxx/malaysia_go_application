@@ -6,6 +6,7 @@ import 'database/database_link.dart';
 import 'event_card.dart';
 import 'event_details_page.dart';
 import 'event_model.dart';
+import 'nfc_game.dart';
 import 'package:geolocator/geolocator.dart';
 
 class KyExplorePage extends StatefulWidget {
@@ -74,6 +75,7 @@ class _KyExplorePageState extends State<KyExplorePage> {
     5.4141,
     100.3288,
   );
+
 
   // ============================================================
   // INIT
@@ -1463,6 +1465,46 @@ class _KyExplorePageState extends State<KyExplorePage> {
                             child: _KyMapMarker(
                               icon: event.icon,
                               color: event.color,
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+
+
+                    // =============================================
+                    // NFC GAME MARKERS
+                    //
+                    // Special marker style so NFC gameplay is clearly
+                    // different from normal events on the Culture Map.
+                    // =============================================
+
+                    ...nfcGameCheckpoints.map(
+                      (checkpoint) {
+                        return Marker(
+                          point: LatLng(
+                            checkpoint['latitude'] as double,
+                            checkpoint['longitude'] as double,
+                          ),
+
+                          // Larger than normal event markers because
+                          // NFC markers include their own special label.
+                          width: 132,
+                          height: 88,
+
+                          child: GestureDetector(
+                            onTap: () {
+                              _showWelcomeCard = false;
+
+                              showNfcCheckpointDialog(
+                                context,
+                                checkpoint,
+                              );
+                            },
+
+                            child: NfcGameMapMarker(
+                              placeLabel:
+                                  checkpoint['shortName'] as String,
                             ),
                           ),
                         );

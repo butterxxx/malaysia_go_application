@@ -1,12 +1,18 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'database/database_link.dart';
 import 'auth_gate.dart';
+import 'reset_password_page.dart';
+
+final GlobalKey<NavigatorState> navigatorKey =
+GlobalKey<NavigatorState>();
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  // Initialize Supabase first
   await DatabaseLink.initialize();
 
   runApp(
@@ -14,14 +20,54 @@ Future<void> main() async {
   );
 }
 
-class MalaysiaGoApp extends StatelessWidget {
+class MalaysiaGoApp extends StatefulWidget {
   const MalaysiaGoApp({
     super.key,
   });
 
   @override
+  State<MalaysiaGoApp> createState() =>
+      _MalaysiaGoAppState();
+}
+
+class _MalaysiaGoAppState
+    extends State<MalaysiaGoApp> {
+  StreamSubscription<AuthState>? _authSubscription;
+
+  @override
+  void initState() {
+    super.initState();
+
+    _authSubscription =
+        Supabase.instance.client.auth.onAuthStateChange.listen(
+              (data) {
+            final event = data.event;
+
+            if (event == AuthChangeEvent.passwordRecovery) {
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                navigatorKey.currentState?.push(
+                  MaterialPageRoute(
+                    builder: (_) =>
+                    const ResetPasswordPage(),
+                  ),
+                );
+              });
+            }
+          },
+        );
+  }
+
+  @override
+  void dispose() {
+    _authSubscription?.cancel();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     return MaterialApp(
+      navigatorKey: navigatorKey,
+
       debugShowCheckedModeBanner: false,
 
       title: 'Malaysia GO',
@@ -41,8 +87,6 @@ class MalaysiaGoApp extends StatelessWidget {
         ),
       ),
 
-      // IMPORTANT:
-      // AuthGate controls Login / User / Admin
       home: const AuthGate(),
     );
   }
