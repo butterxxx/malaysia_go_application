@@ -8,6 +8,8 @@ environment:
   sdk: ^3.11.3
 
 dependencies:
+  csv: ^6.0.0
+
   flutter:
     sdk: flutter
 
@@ -68,3 +70,4 @@ flutter:
     - assets/images/ky/
     - assets/images/transport/
     - assets/images/xt/
+    - assets/gtfs/

@@ -1,59 +1,47 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:geocoding/geocoding.dart';
 import 'package:geolocator/geolocator.dart';
 
-import '../models/transport_destination_model.dart';
 import '../models/transport_location_model.dart';
-import '../services/geoapify_service.dart';
+import '../services/transport_place_service.dart';
 
-class TransportHomeController
-    extends ChangeNotifier {
+class TransportHomeController extends ChangeNotifier {
+  final TransportPlaceService placeService;
+
   final TextEditingController searchController =
   TextEditingController();
 
-  final TextEditingController
-  manualLocationController =
+  final TextEditingController manualLocationController =
   TextEditingController();
 
-  final FocusNode searchFocusNode =
-  FocusNode();
-
-  final Geocoding geocoding =
-  Geocoding();
-
-  final GeoapifyService
-  _geoapifyService =
-  GeoapifyService();
+  final FocusNode searchFocusNode = FocusNode();
 
   TransportLocationModel? currentLocation;
+  TransportLocationModel? selectedDestination;
 
-  TransportDestinationModel?
-  selectedDestination;
-
-  List<TransportDestinationModel>
+  List<TransportLocationModel>
   destinationSuggestions = [];
 
+  List<TransportLocationModel>
+  manualLocationSuggestions = [];
+
   bool isDetectingLocation = false;
-  bool isSettingManualLocation = false;
   bool isSearchingDestination = false;
+  bool isSearchingManualLocation = false;
+  bool isResolvingDestination = false;
 
-  String? destinationSearchError;
+  Timer? _destinationDebounce;
+  Timer? _manualLocationDebounce;
 
-  Timer? _searchDebounce;
+  int _destinationRequestId = 0;
+  int _manualRequestId = 0;
 
-  int _searchRequestId = 0;
-
-  TransportHomeController() {
-    searchController.addListener(
-      _onSearchChanged,
-    );
-
-    searchFocusNode.addListener(
-      _notifyChanges,
-    );
-  }
+  TransportHomeController({
+    TransportPlaceService? placeService,
+  }) : placeService =
+      placeService ??
+          TransportPlaceService();
 
   String get currentLocationName {
     if (isDetectingLocation) {
@@ -67,222 +55,21 @@ class TransportHomeController
     return currentLocation!.name;
   }
 
+  bool get hasCurrentLocation =>
+      currentLocation != null;
+
   double? get latitude =>
       currentLocation?.latitude;
 
   double? get longitude =>
       currentLocation?.longitude;
 
-  bool get hasCurrentLocation =>
-      currentLocation != null;
-
-  bool get hasSelectedDestination =>
-      selectedDestination != null;
-
-  bool get showDestinationSuggestions {
-    return searchFocusNode.hasFocus &&
-        (isSearchingDestination ||
-            destinationSuggestions
-                .isNotEmpty ||
-            destinationSearchError !=
-                null);
-  }
-
-  void _notifyChanges() {
-    notifyListeners();
-  }
-
-  void _onSearchChanged() {
-    final String query =
-    searchController.text.trim();
-
-    _searchDebounce?.cancel();
-
-    _searchRequestId++;
-
-    if (selectedDestination != null) {
-      if (query ==
-          selectedDestination!.name) {
-        destinationSuggestions = [];
-        destinationSearchError = null;
-        isSearchingDestination = false;
-
-        notifyListeners();
-        return;
-      }
-
-      selectedDestination = null;
-    }
-
-    if (query.length < 2) {
-      destinationSuggestions = [];
-      destinationSearchError = null;
-      isSearchingDestination = false;
-
-      notifyListeners();
-      return;
-    }
-
-    final int requestId =
-        _searchRequestId;
-
-    destinationSearchError = null;
-
-    _searchDebounce = Timer(
-      const Duration(
-        milliseconds: 350,
-      ),
-          () {
-        _loadDestinationSuggestions(
-          query,
-          requestId,
-        );
-      },
-    );
-
-    notifyListeners();
-  }
-
-  Future<void>
-  _loadDestinationSuggestions(
-      String query,
-      int requestId,
-      ) async {
-    if (selectedDestination != null) {
-      return;
-    }
-
-    isSearchingDestination = true;
-    destinationSearchError = null;
-
-    notifyListeners();
-
-    try {
-      final List<TransportDestinationModel>
-      results =
-      await _geoapifyService
-          .autocompleteDestination(
-        query: query,
-        latitude: latitude,
-        longitude: longitude,
-      );
-
-      if (requestId !=
-          _searchRequestId) {
-        return;
-      }
-
-      if (searchController.text.trim() !=
-          query) {
-        return;
-      }
-
-      if (selectedDestination != null) {
-        return;
-      }
-
-      destinationSuggestions =
-          results;
-
-      if (results.isEmpty) {
-        destinationSearchError =
-        'No matching destinations found.';
-      }
-    } on TimeoutException {
-      if (requestId ==
-          _searchRequestId) {
-        destinationSuggestions = [];
-
-        destinationSearchError =
-        'Destination search timed out.';
-      }
-    } catch (_) {
-      if (requestId ==
-          _searchRequestId) {
-        destinationSuggestions = [];
-
-        destinationSearchError =
-        'Unable to load destination suggestions.';
-      }
-    } finally {
-      if (requestId ==
-          _searchRequestId) {
-        isSearchingDestination =
-        false;
-
-        notifyListeners();
-      }
-    }
-  }
-
-  void selectDestination(
-      TransportDestinationModel
-      destination,
-      ) {
-    _searchDebounce?.cancel();
-
-    _searchRequestId++;
-
-    selectedDestination =
-        destination;
-
-    destinationSuggestions = [];
-
-    destinationSearchError = null;
-
-    isSearchingDestination = false;
-
-    searchController.value =
-        TextEditingValue(
-          text: destination.name,
-          selection:
-          TextSelection.collapsed(
-            offset:
-            destination.name.length,
-          ),
-        );
-
-    searchFocusNode.unfocus();
-
-    notifyListeners();
-  }
-
-  void clearDestination() {
-    _searchDebounce?.cancel();
-
-    _searchRequestId++;
-
-    selectedDestination = null;
-
-    destinationSuggestions = [];
-
-    destinationSearchError = null;
-
-    isSearchingDestination = false;
-
-    searchController.clear();
-
-    searchFocusNode.requestFocus();
-
-    notifyListeners();
-  }
-
-  void hideDestinationSuggestions() {
-    destinationSuggestions = [];
-    destinationSearchError = null;
-    isSearchingDestination = false;
-
-    notifyListeners();
-  }
-
-  Future<String?>
-  detectCurrentLocation() async {
+  Future<String?> detectCurrentLocation() async {
     if (isDetectingLocation) {
       return null;
     }
 
     isDetectingLocation = true;
-
     notifyListeners();
 
     try {
@@ -295,8 +82,7 @@ class TransportHomeController
       }
 
       LocationPermission permission =
-      await Geolocator
-          .checkPermission();
+      await Geolocator.checkPermission();
 
       if (permission ==
           LocationPermission.denied) {
@@ -311,9 +97,8 @@ class TransportHomeController
       }
 
       if (permission ==
-          LocationPermission
-              .deniedForever) {
-        return 'Location permission is permanently disabled. Please enable it from Settings.';
+          LocationPermission.deniedForever) {
+        return 'Location permission is disabled. Please enable it from your device settings.';
       }
 
       final Position position =
@@ -321,216 +106,310 @@ class TransportHomeController
           .getCurrentPosition(
         locationSettings:
         const LocationSettings(
-          accuracy:
-          LocationAccuracy.high,
-        ),
-      ).timeout(
-        const Duration(
-          seconds: 15,
+          accuracy: LocationAccuracy.high,
         ),
       );
 
-      final String locationName =
-      await _getLocationNameFromCoordinates(
-        position.latitude,
-        position.longitude,
-      );
+      TransportLocationModel? location;
+
+      try {
+        location =
+        await placeService
+            .reverseGeocode(
+          latitude: position.latitude,
+          longitude: position.longitude,
+        );
+      } catch (_) {}
 
       currentLocation =
-          TransportLocationModel(
-            name: locationName,
-            latitude:
-            position.latitude,
-            longitude:
-            position.longitude,
-          );
+          location ??
+              TransportLocationModel(
+                name:
+                '${position.latitude.toStringAsFixed(5)}, '
+                    '${position.longitude.toStringAsFixed(5)}',
+                latitude: position.latitude,
+                longitude: position.longitude,
+              );
+
+      manualLocationController.text =
+          currentLocation!.name;
+
+      manualLocationSuggestions = [];
+
+      notifyListeners();
 
       return null;
-    } on TimeoutException {
-      return 'Location detection timed out. Please try again.';
     } catch (_) {
       return 'Unable to detect your current location.';
     } finally {
       isDetectingLocation = false;
-
       notifyListeners();
     }
   }
 
-  Future<String?>
-  setManualLocation(
-      String locationName,
-      ) async {
-    final String value =
-    locationName.trim();
+  void onDestinationChanged(
+      String value,
+      ) {
+    selectedDestination = null;
 
-    if (value.isEmpty) {
-      return 'Please enter a location.';
+    _destinationDebounce?.cancel();
+
+    final String query = value.trim();
+
+    if (query.length < 2) {
+      destinationSuggestions = [];
+      isSearchingDestination = false;
+      notifyListeners();
+      return;
     }
 
-    if (isSettingManualLocation) {
-      return null;
-    }
-
-    isSettingManualLocation = true;
-
+    isSearchingDestination = true;
     notifyListeners();
 
-    try {
-      final List<Location> results =
-      await geocoding
-          .locationFromAddress(
-        value,
-      );
-
-      if (results.isEmpty) {
-        return 'Location could not be found.';
-      }
-
-      final Location location =
-          results.first;
-
-      String displayName =
-          value;
-
-      try {
-        displayName =
-        await _getLocationNameFromCoordinates(
-          location.latitude,
-          location.longitude,
+    _destinationDebounce = Timer(
+      const Duration(milliseconds: 350),
+          () {
+        _loadDestinationSuggestions(
+          query,
         );
-      } catch (_) {
-        displayName = value;
-      }
-
-      currentLocation =
-          TransportLocationModel(
-            name: displayName,
-            latitude:
-            location.latitude,
-            longitude:
-            location.longitude,
-          );
-
-      manualLocationController
-          .clear();
-
-      return null;
-    } catch (_) {
-      return 'Invalid location. Please enter another location.';
-    } finally {
-      isSettingManualLocation =
-      false;
-
-      notifyListeners();
-    }
-  }
-
-  Future<String>
-  _getLocationNameFromCoordinates(
-      double latitude,
-      double longitude,
-      ) async {
-    try {
-      final List<Placemark>
-      placemarks =
-      await geocoding
-          .placemarkFromCoordinates(
-        latitude,
-        longitude,
-      );
-
-      if (placemarks.isEmpty) {
-        return _coordinateText(
-          latitude,
-          longitude,
-        );
-      }
-
-      final Placemark place =
-          placemarks.first;
-
-      final List<String?> values = [
-        place.street,
-        place.subLocality,
-        place.locality,
-        place.administrativeArea,
-      ];
-
-      final List<String> parts = [];
-
-      for (final String? value
-      in values) {
-        if (value == null) {
-          continue;
-        }
-
-        final String trimmed =
-        value.trim();
-
-        if (trimmed.isEmpty) {
-          continue;
-        }
-
-        if (!parts.contains(
-          trimmed,
-        )) {
-          parts.add(trimmed);
-        }
-      }
-
-      if (parts.isEmpty) {
-        return _coordinateText(
-          latitude,
-          longitude,
-        );
-      }
-
-      return parts.join(', ');
-    } catch (_) {
-      return _coordinateText(
-        latitude,
-        longitude,
-      );
-    }
-  }
-
-  String _coordinateText(
-      double latitude,
-      double longitude,
-      ) {
-    return '${latitude.toStringAsFixed(5)}, '
-        '${longitude.toStringAsFixed(5)}';
-  }
-
-  Future<void> openAppSettings() async {
-    await Geolocator
-        .openAppSettings();
+      },
+    );
   }
 
   Future<void>
-  openLocationSettings() async {
-    await Geolocator
-        .openLocationSettings();
+  _loadDestinationSuggestions(
+      String query,
+      ) async {
+    final int requestId =
+    ++_destinationRequestId;
+
+    try {
+      final List<TransportLocationModel>
+      results =
+      await placeService.autocomplete(
+        query,
+      );
+
+      if (requestId !=
+          _destinationRequestId) {
+        return;
+      }
+
+      destinationSuggestions = results;
+    } catch (_) {
+      if (requestId !=
+          _destinationRequestId) {
+        return;
+      }
+
+      destinationSuggestions = [];
+    } finally {
+      if (requestId ==
+          _destinationRequestId) {
+        isSearchingDestination = false;
+        notifyListeners();
+      }
+    }
+  }
+
+  void selectDestination(
+      TransportLocationModel location,
+      ) {
+    selectedDestination = location;
+
+    searchController.text =
+        location.name;
+
+    destinationSuggestions = [];
+    isSearchingDestination = false;
+
+    notifyListeners();
+  }
+
+  Future<TransportLocationModel?>
+  resolveDestination() async {
+    final String query =
+    searchController.text.trim();
+
+    if (query.isEmpty) {
+      return null;
+    }
+
+    if (selectedDestination != null) {
+      return selectedDestination;
+    }
+
+    isResolvingDestination = true;
+    destinationSuggestions = [];
+    notifyListeners();
+
+    try {
+      final TransportLocationModel?
+      location =
+      await placeService.searchOne(
+        query,
+      );
+
+      if (location != null) {
+        selectDestination(location);
+      }
+
+      return location;
+    } finally {
+      isResolvingDestination = false;
+      notifyListeners();
+    }
+  }
+
+  void onManualLocationChanged(
+      String value,
+      ) {
+    _manualLocationDebounce?.cancel();
+
+    final String query = value.trim();
+
+    if (query.length < 2) {
+      manualLocationSuggestions = [];
+      isSearchingManualLocation = false;
+      notifyListeners();
+      return;
+    }
+
+    isSearchingManualLocation = true;
+    notifyListeners();
+
+    _manualLocationDebounce = Timer(
+      const Duration(milliseconds: 350),
+          () {
+        _loadManualLocationSuggestions(
+          query,
+        );
+      },
+    );
+  }
+
+  Future<void>
+  _loadManualLocationSuggestions(
+      String query,
+      ) async {
+    final int requestId =
+    ++_manualRequestId;
+
+    try {
+      final List<TransportLocationModel>
+      results =
+      await placeService.autocomplete(
+        query,
+      );
+
+      if (requestId !=
+          _manualRequestId) {
+        return;
+      }
+
+      manualLocationSuggestions =
+          results;
+    } catch (_) {
+      if (requestId !=
+          _manualRequestId) {
+        return;
+      }
+
+      manualLocationSuggestions = [];
+    } finally {
+      if (requestId ==
+          _manualRequestId) {
+        isSearchingManualLocation = false;
+        notifyListeners();
+      }
+    }
+  }
+
+  void setManualLocation(
+      TransportLocationModel location,
+      ) {
+    currentLocation = location;
+
+    manualLocationController.text =
+        location.name;
+
+    manualLocationSuggestions = [];
+
+    notifyListeners();
+  }
+
+  Future<String?>
+  resolveManualLocation() async {
+    final String query =
+    manualLocationController.text.trim();
+
+    if (query.isEmpty) {
+      return 'Please enter a location.';
+    }
+
+    try {
+      final TransportLocationModel?
+      location =
+      await placeService.searchOne(
+        query,
+      );
+
+      if (location == null) {
+        return 'Location could not be found.';
+      }
+
+      setManualLocation(location);
+
+      return null;
+    } catch (_) {
+      return 'Unable to find this location.';
+    }
+  }
+
+  void prepareManualLocationEditor() {
+    manualLocationController.text =
+        currentLocation?.name ?? '';
+
+    manualLocationController.selection =
+        TextSelection.fromPosition(
+          TextPosition(
+            offset:
+            manualLocationController
+                .text.length,
+          ),
+        );
+
+    manualLocationSuggestions = [];
+    isSearchingManualLocation = false;
+
+    notifyListeners();
+  }
+
+  void clearDestination() {
+    _destinationDebounce?.cancel();
+
+    searchController.clear();
+    selectedDestination = null;
+    destinationSuggestions = [];
+    isSearchingDestination = false;
+
+    notifyListeners();
+
+    searchFocusNode.requestFocus();
+  }
+
+  void clearDestinationSuggestions() {
+    destinationSuggestions = [];
+    notifyListeners();
   }
 
   @override
   void dispose() {
-    _searchDebounce?.cancel();
-
-    searchController.removeListener(
-      _onSearchChanged,
-    );
-
-    searchFocusNode.removeListener(
-      _notifyChanges,
-    );
+    _destinationDebounce?.cancel();
+    _manualLocationDebounce?.cancel();
 
     searchController.dispose();
-
-    manualLocationController
-        .dispose();
-
+    manualLocationController.dispose();
     searchFocusNode.dispose();
 
     super.dispose();
