@@ -8,16 +8,23 @@ class TransportRecommendationResultsPage extends StatefulWidget {
   final String originName;
   final String destinationName;
 
+  final double originLatitude;
+  final double originLongitude;
+  final double destinationLatitude;
+  final double destinationLongitude;
+
   final List<TransportRecommendationModel> recommendations;
 
-  final Future<void> Function(
-      TransportRecommendationModel,
-      ) onSave;
+  final Future<void> Function(TransportRecommendationModel) onSave;
 
   const TransportRecommendationResultsPage({
     super.key,
     required this.originName,
     required this.destinationName,
+    required this.originLatitude,
+    required this.originLongitude,
+    required this.destinationLatitude,
+    required this.destinationLongitude,
     required this.recommendations,
     required this.onSave,
   });
@@ -33,49 +40,33 @@ class _TransportRecommendationResultsPageState
 
   List<TransportRecommendationModel> get sortedResults {
     final List<TransportRecommendationModel> result =
-    List<TransportRecommendationModel>.from(
-      widget.recommendations,
-    );
+        List<TransportRecommendationModel>.from(widget.recommendations);
 
     switch (sortBy) {
       case 'Fastest':
         result.sort(
-              (a, b) => a.totalDurationMinutes.compareTo(
-            b.totalDurationMinutes,
-          ),
+          (a, b) => a.totalDurationMinutes.compareTo(b.totalDurationMinutes),
         );
         break;
 
       case 'Lowest Cost':
         result.sort(
-              (a, b) => (a.estimatedCost ?? double.infinity).compareTo(
+          (a, b) => (a.estimatedCost ?? double.infinity).compareTo(
             b.estimatedCost ?? double.infinity,
           ),
         );
         break;
 
       case 'Shortest Distance':
-        result.sort(
-              (a, b) => a.totalDistanceKm.compareTo(
-            b.totalDistanceKm,
-          ),
-        );
+        result.sort((a, b) => a.totalDistanceKm.compareTo(b.totalDistanceKm));
         break;
 
       case 'Least Transfer':
-        result.sort(
-              (a, b) => a.transferCount.compareTo(
-            b.transferCount,
-          ),
-        );
+        result.sort((a, b) => a.transferCount.compareTo(b.transferCount));
         break;
 
       default:
-        result.sort(
-              (a, b) => a.rankingScore.compareTo(
-            b.rankingScore,
-          ),
-        );
+        result.sort((a, b) => a.rankingScore.compareTo(b.rankingScore));
     }
 
     return result;
@@ -83,8 +74,7 @@ class _TransportRecommendationResultsPageState
 
   @override
   Widget build(BuildContext context) {
-    final List<TransportRecommendationModel> results =
-        sortedResults;
+    final List<TransportRecommendationModel> results = sortedResults;
 
     return Scaffold(
       backgroundColor: const Color(0xFFF6F9FD),
@@ -125,12 +115,7 @@ class _TransportRecommendationResultsPageState
       ),
       body: ListView(
         physics: const BouncingScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(
-          14,
-          12,
-          14,
-          28,
-        ),
+        padding: const EdgeInsets.fromLTRB(14, 12, 14, 28),
         children: [
           _DestinationCard(
             originName: widget.originName,
@@ -153,59 +138,50 @@ class _TransportRecommendationResultsPageState
           if (results.isEmpty)
             const _EmptyCard()
           else
-            ...List.generate(
-              results.length,
-                  (index) {
-                final TransportRecommendationModel route =
-                results[index];
+            ...List.generate(results.length, (index) {
+              final TransportRecommendationModel route = results[index];
 
-                return Padding(
-                  padding: const EdgeInsets.only(
-                    bottom: 12,
-                  ),
-                  child: _ResultCard(
-                    route: route,
-                    isBest:
-                    index == 0 && sortBy == 'Recommended',
-                    onDetails: () {
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) =>
-                              TransportationDetailsPage(
-                                route: route,
-                                originName: widget.originName,
-                                destinationName:
-                                widget.destinationName,
-                                onSave: widget.onSave,
-                              ),
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: _ResultCard(
+                  route: route,
+                  isBest: index == 0 && sortBy == 'Recommended',
+                  onDetails: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => TransportationDetailsPage(
+                          route: route,
+                          originName: widget.originName,
+                          destinationName: widget.destinationName,
+                          originLatitude: widget.originLatitude,
+                          originLongitude: widget.originLongitude,
+                          destinationLatitude: widget.destinationLatitude,
+                          destinationLongitude: widget.destinationLongitude,
+                          onSave: widget.onSave,
                         ),
-                      );
-                    },
-                    onSave: () async {
-                      await widget.onSave(route);
+                      ),
+                    );
+                  },
+                  onSave: () async {
+                    await widget.onSave(route);
 
-                      if (!mounted) {
-                        return;
-                      }
+                    if (!mounted) {
+                      return;
+                    }
 
-                      ScaffoldMessenger.of(context)
-                          .hideCurrentSnackBar();
+                    ScaffoldMessenger.of(context).hideCurrentSnackBar();
 
-                      ScaffoldMessenger.of(context)
-                          .showSnackBar(
-                        const SnackBar(
-                          content: Text(
-                            'Route saved successfully.',
-                          ),
-                          behavior: SnackBarBehavior.floating,
-                        ),
-                      );
-                    },
-                  ),
-                );
-              },
-            ),
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text('Route saved successfully.'),
+                        behavior: SnackBarBehavior.floating,
+                      ),
+                    );
+                  },
+                ),
+              );
+            }),
         ],
       ),
     );
@@ -224,28 +200,16 @@ class _DestinationCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.fromLTRB(
-        14,
-        13,
-        11,
-        13,
-      ),
+      padding: const EdgeInsets.fromLTRB(14, 13, 11, 13),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(
-          15,
-        ),
-        border: Border.all(
-          color: const Color(0xFFE4EBF4),
-        ),
+        borderRadius: BorderRadius.circular(15),
+        border: Border.all(color: const Color(0xFFE4EBF4)),
         boxShadow: const [
           BoxShadow(
             color: Color(0x0B000000),
             blurRadius: 12,
-            offset: Offset(
-              0,
-              4,
-            ),
+            offset: Offset(0, 4),
           ),
         ],
       ),
@@ -256,9 +220,7 @@ class _DestinationCard extends StatelessWidget {
             height: 40,
             decoration: BoxDecoration(
               color: const Color(0xFFF0F6FF),
-              borderRadius: BorderRadius.circular(
-                10,
-              ),
+              borderRadius: BorderRadius.circular(10),
             ),
             child: const Icon(
               Icons.location_on_rounded,
@@ -269,8 +231,7 @@ class _DestinationCard extends StatelessWidget {
           const SizedBox(width: 11),
           Expanded(
             child: Column(
-              crossAxisAlignment:
-              CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
                   destinationName,
@@ -300,24 +261,19 @@ class _DestinationCard extends StatelessWidget {
             height: 32,
             decoration: BoxDecoration(
               color: const Color(0xFFF1F6FD),
-              borderRadius: BorderRadius.circular(
-                16,
-              ),
+              borderRadius: BorderRadius.circular(16),
             ),
             child: TextButton(
               onPressed: () {
                 Navigator.pop(context);
               },
               style: TextButton.styleFrom(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                ),
+                padding: const EdgeInsets.symmetric(horizontal: 14),
               ),
               child: const Text(
                 'Change',
                 style: TextStyle(
-                  color:
-                  TransportModuleColors.primaryBlue,
+                  color: TransportModuleColors.primaryBlue,
                   fontSize: 11,
                   fontWeight: FontWeight.w800,
                 ),
@@ -334,26 +290,17 @@ class _SortCard extends StatelessWidget {
   final String value;
   final ValueChanged<String?> onChanged;
 
-  const _SortCard({
-    required this.value,
-    required this.onChanged,
-  });
+  const _SortCard({required this.value, required this.onChanged});
 
   @override
   Widget build(BuildContext context) {
     return Container(
       height: 46,
-      padding: const EdgeInsets.symmetric(
-        horizontal: 13,
-      ),
+      padding: const EdgeInsets.symmetric(horizontal: 13),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(
-          11,
-        ),
-        border: Border.all(
-          color: const Color(0xFFE3EAF4),
-        ),
+        borderRadius: BorderRadius.circular(11),
+        border: Border.all(color: const Color(0xFFE3EAF4)),
       ),
       child: DropdownButtonHideUnderline(
         child: DropdownButton<String>(
@@ -372,33 +319,20 @@ class _SortCard extends StatelessWidget {
           items: const [
             DropdownMenuItem(
               value: 'Recommended',
-              child: Text(
-                'Sort by: Recommended',
-              ),
+              child: Text('Sort by: Recommended'),
             ),
-            DropdownMenuItem(
-              value: 'Fastest',
-              child: Text(
-                'Sort by: Fastest',
-              ),
-            ),
+            DropdownMenuItem(value: 'Fastest', child: Text('Sort by: Fastest')),
             DropdownMenuItem(
               value: 'Lowest Cost',
-              child: Text(
-                'Sort by: Lowest Cost',
-              ),
+              child: Text('Sort by: Lowest Cost'),
             ),
             DropdownMenuItem(
               value: 'Shortest Distance',
-              child: Text(
-                'Sort by: Shortest Distance',
-              ),
+              child: Text('Sort by: Shortest Distance'),
             ),
             DropdownMenuItem(
               value: 'Least Transfer',
-              child: Text(
-                'Sort by: Least Transfer',
-              ),
+              child: Text('Sort by: Least Transfer'),
             ),
           ],
           onChanged: onChanged,
@@ -424,74 +358,51 @@ class _ResultCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.fromLTRB(
-        13,
-        13,
-        10,
-        11,
-      ),
+      padding: const EdgeInsets.fromLTRB(13, 13, 10, 11),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(
-          15,
-        ),
+        borderRadius: BorderRadius.circular(15),
         border: Border.all(
-          color: isBest
-              ? const Color(0xFF9FC8FF)
-              : const Color(0xFFE3EAF3),
+          color: isBest ? const Color(0xFF9FC8FF) : const Color(0xFFE3EAF3),
           width: isBest ? 1.3 : 1,
         ),
         boxShadow: const [
           BoxShadow(
             color: Color(0x0B000000),
             blurRadius: 11,
-            offset: Offset(
-              0,
-              4,
-            ),
+            offset: Offset(0, 4),
           ),
         ],
       ),
       child: Row(
-        crossAxisAlignment:
-        CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Container(
             width: 44,
             height: 44,
             decoration: BoxDecoration(
               color: _modeColor,
-              borderRadius: BorderRadius.circular(
-                11,
-              ),
+              borderRadius: BorderRadius.circular(11),
             ),
-            child: Icon(
-              _modeIcon,
-              color: Colors.white,
-              size: 24,
-            ),
+            child: Icon(_modeIcon, color: Colors.white, size: 24),
           ),
           const SizedBox(width: 11),
           Expanded(
             child: Column(
-              crossAxisAlignment:
-              CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(
-                  crossAxisAlignment:
-                  CrossAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
                     Flexible(
                       child: Text(
                         _routeTitle,
                         maxLines: 1,
-                        overflow:
-                        TextOverflow.ellipsis,
+                        overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
                           color: Color(0xFF172B4D),
                           fontSize: 14,
-                          fontWeight:
-                          FontWeight.w900,
+                          fontWeight: FontWeight.w900,
                         ),
                       ),
                     ),
@@ -502,8 +413,7 @@ class _ResultCard extends StatelessWidget {
                         style: TextStyle(
                           color: Color(0xFF24A55A),
                           fontSize: 10,
-                          fontWeight:
-                          FontWeight.w700,
+                          fontWeight: FontWeight.w700,
                         ),
                       ),
                     ],
@@ -513,21 +423,11 @@ class _ResultCard extends StatelessWidget {
                 Row(
                   children: [
                     Expanded(
-                      child: _MetricValue(
-                        value:
-                        route.formattedDuration,
-                      ),
+                      child: _MetricValue(value: route.formattedDuration),
                     ),
+                    Expanded(child: _MetricValue(value: route.formattedCost)),
                     Expanded(
-                      child: _MetricValue(
-                        value: route.formattedCost,
-                      ),
-                    ),
-                    Expanded(
-                      child: _MetricValue(
-                        value:
-                        route.formattedDistance,
-                      ),
+                      child: _MetricValue(value: route.formattedDistance),
                     ),
                   ],
                 ),
@@ -535,9 +435,7 @@ class _ResultCard extends StatelessWidget {
                 Text(
                   _transferText,
                   style: const TextStyle(
-                    color:
-                    TransportModuleColors
-                        .primaryBlue,
+                    color: TransportModuleColors.primaryBlue,
                     fontSize: 11,
                     fontWeight: FontWeight.w700,
                   ),
@@ -556,38 +454,24 @@ class _ResultCard extends StatelessWidget {
                 ),
                 const SizedBox(height: 10),
                 Align(
-                  alignment:
-                  Alignment.centerRight,
+                  alignment: Alignment.centerRight,
                   child: SizedBox(
                     height: 34,
                     child: OutlinedButton(
                       onPressed: onDetails,
-                      style:
-                      OutlinedButton.styleFrom(
-                        foregroundColor:
-                        TransportModuleColors
-                            .primaryBlue,
-                        side: const BorderSide(
-                          color: Color(0xFF7FB4FF),
-                        ),
-                        padding:
-                        const EdgeInsets.symmetric(
-                          horizontal: 16,
-                        ),
-                        shape:
-                        RoundedRectangleBorder(
-                          borderRadius:
-                          BorderRadius.circular(
-                            11,
-                          ),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: TransportModuleColors.primaryBlue,
+                        side: const BorderSide(color: Color(0xFF7FB4FF)),
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(11),
                         ),
                       ),
                       child: const Text(
                         'View Details',
                         style: TextStyle(
                           fontSize: 11,
-                          fontWeight:
-                          FontWeight.w800,
+                          fontWeight: FontWeight.w800,
                         ),
                       ),
                     ),
@@ -604,12 +488,8 @@ class _ResultCard extends StatelessWidget {
               decoration: const BoxDecoration(
                 color: Color(0xFFFFA400),
                 borderRadius: BorderRadius.only(
-                  bottomLeft: Radius.circular(
-                    8,
-                  ),
-                  bottomRight: Radius.circular(
-                    8,
-                  ),
+                  bottomLeft: Radius.circular(8),
+                  bottomRight: Radius.circular(8),
                 ),
               ),
               child: const Icon(
@@ -622,14 +502,10 @@ class _ResultCard extends StatelessWidget {
             IconButton(
               onPressed: onDetails,
               padding: EdgeInsets.zero,
-              constraints: const BoxConstraints(
-                minWidth: 32,
-                minHeight: 32,
-              ),
+              constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
               icon: const Icon(
                 Icons.chevron_right_rounded,
-                color:
-                TransportModuleColors.primaryBlue,
+                color: TransportModuleColors.primaryBlue,
                 size: 23,
               ),
             ),
@@ -639,30 +515,22 @@ class _ResultCard extends StatelessWidget {
   }
 
   String get _routeTitle {
-    if (route.mode ==
-        TransportRecommendationMode.walking) {
+    if (route.mode == TransportRecommendationMode.walking) {
       return 'Walking';
     }
 
-    if (route.mode ==
-        TransportRecommendationMode.cycling) {
+    if (route.mode == TransportRecommendationMode.cycling) {
       return 'Cycling';
     }
 
     final List<String> buses = route.segments
         .where(
           (segment) =>
-      segment.type ==
-          TransportJourneySegmentType
-              .publicTransport,
-    )
-        .map(
-          (segment) => segment.serviceNumber,
-    )
+              segment.type == TransportJourneySegmentType.publicTransport,
+        )
+        .map((segment) => segment.serviceNumber)
         .whereType<String>()
-        .where(
-          (number) => number.trim().isNotEmpty,
-    )
+        .where((number) => number.trim().isNotEmpty)
         .toList();
 
     if (buses.isEmpty) {
@@ -677,9 +545,7 @@ class _ResultCard extends StatelessWidget {
   }
 
   String get _transferText {
-    if (route.mode !=
-        TransportRecommendationMode
-            .publicTransport) {
+    if (route.mode != TransportRecommendationMode.publicTransport) {
       return 'No Transfer';
     }
 
@@ -696,8 +562,7 @@ class _ResultCard extends StatelessWidget {
 
   Color get _modeColor {
     switch (route.mode) {
-      case TransportRecommendationMode
-          .publicTransport:
+      case TransportRecommendationMode.publicTransport:
         return const Color(0xFF1269E8);
 
       case TransportRecommendationMode.walking:
@@ -710,8 +575,7 @@ class _ResultCard extends StatelessWidget {
 
   IconData get _modeIcon {
     switch (route.mode) {
-      case TransportRecommendationMode
-          .publicTransport:
+      case TransportRecommendationMode.publicTransport:
         return Icons.directions_bus_rounded;
 
       case TransportRecommendationMode.walking:
@@ -726,9 +590,7 @@ class _ResultCard extends StatelessWidget {
 class _MetricValue extends StatelessWidget {
   final String value;
 
-  const _MetricValue({
-    required this.value,
-  });
+  const _MetricValue({required this.value});
 
   @override
   Widget build(BuildContext context) {
@@ -751,30 +613,19 @@ class _EmptyCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.all(
-        26,
-      ),
+      padding: const EdgeInsets.all(26),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(
-          15,
-        ),
+        borderRadius: BorderRadius.circular(15),
       ),
       child: const Column(
         children: [
-          Icon(
-            Icons.route_outlined,
-            color: Color(0xFF8A99AD),
-            size: 38,
-          ),
+          Icon(Icons.route_outlined, color: Color(0xFF8A99AD), size: 38),
           SizedBox(height: 9),
           Text(
             'No recommendation results found.',
             textAlign: TextAlign.center,
-            style: TextStyle(
-              color: Color(0xFF718096),
-              fontSize: 12,
-            ),
+            style: TextStyle(color: Color(0xFF718096), fontSize: 12),
           ),
         ],
       ),

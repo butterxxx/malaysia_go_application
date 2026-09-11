@@ -11,18 +11,12 @@ class TransportGtfsAgency {
     this.agencyTimezone,
   });
 
-  factory TransportGtfsAgency.fromMap(
-      Map<String, String> map,
-      ) {
+  factory TransportGtfsAgency.fromMap(Map<String, String> map) {
     return TransportGtfsAgency(
       agencyId: map['agency_id'] ?? '',
       agencyName: map['agency_name'] ?? '',
-      agencyUrl: _nullable(
-        map['agency_url'],
-      ),
-      agencyTimezone: _nullable(
-        map['agency_timezone'],
-      ),
+      agencyUrl: _nullable(map['agency_url']),
+      agencyTimezone: _nullable(map['agency_timezone']),
     );
   }
 }
@@ -48,29 +42,15 @@ class TransportGtfsStop {
     this.parentStation,
   });
 
-  factory TransportGtfsStop.fromMap(
-      Map<String, String> map,
-      ) {
+  factory TransportGtfsStop.fromMap(Map<String, String> map) {
     return TransportGtfsStop(
       stopId: map['stop_id'] ?? '',
-      stopCode: _nullable(
-        map['stop_code'],
-      ),
+      stopCode: _nullable(map['stop_code']),
       stopName: map['stop_name'] ?? 'Bus Stop',
-      latitude: double.tryParse(
-        map['stop_lat'] ?? '',
-      ) ??
-          0,
-      longitude: double.tryParse(
-        map['stop_lon'] ?? '',
-      ) ??
-          0,
-      locationType: int.tryParse(
-        map['location_type'] ?? '',
-      ),
-      parentStation: _nullable(
-        map['parent_station'],
-      ),
+      latitude: double.tryParse(map['stop_lat'] ?? '') ?? 0,
+      longitude: double.tryParse(map['stop_lon'] ?? '') ?? 0,
+      locationType: int.tryParse(map['location_type'] ?? ''),
+      parentStation: _nullable(map['parent_station']),
     );
   }
 }
@@ -97,28 +77,15 @@ class TransportGtfsRoute {
     this.routeTextColor,
   });
 
-  factory TransportGtfsRoute.fromMap(
-      Map<String, String> map,
-      ) {
+  factory TransportGtfsRoute.fromMap(Map<String, String> map) {
     return TransportGtfsRoute(
       routeId: map['route_id'] ?? '',
-      agencyId: _nullable(
-        map['agency_id'],
-      ),
-      routeShortName:
-      map['route_short_name'] ?? '',
-      routeLongName:
-      map['route_long_name'] ?? '',
-      routeType: int.tryParse(
-        map['route_type'] ?? '',
-      ) ??
-          3,
-      routeColor: _nullable(
-        map['route_color'],
-      ),
-      routeTextColor: _nullable(
-        map['route_text_color'],
-      ),
+      agencyId: _nullable(map['agency_id']),
+      routeShortName: map['route_short_name'] ?? '',
+      routeLongName: map['route_long_name'] ?? '',
+      routeType: int.tryParse(map['route_type'] ?? '') ?? 3,
+      routeColor: _nullable(map['route_color']),
+      routeTextColor: _nullable(map['route_text_color']),
     );
   }
 
@@ -155,25 +122,15 @@ class TransportGtfsTrip {
     this.shapeId,
   });
 
-  factory TransportGtfsTrip.fromMap(
-      Map<String, String> map,
-      ) {
+  factory TransportGtfsTrip.fromMap(Map<String, String> map) {
     return TransportGtfsTrip(
       routeId: map['route_id'] ?? '',
       serviceId: map['service_id'] ?? '',
       tripId: map['trip_id'] ?? '',
-      tripHeadsign: _nullable(
-        map['trip_headsign'],
-      ),
-      directionId: int.tryParse(
-        map['direction_id'] ?? '',
-      ),
-      blockId: _nullable(
-        map['block_id'],
-      ),
-      shapeId: _nullable(
-        map['shape_id'],
-      ),
+      tripHeadsign: _nullable(map['trip_headsign']),
+      directionId: int.tryParse(map['direction_id'] ?? ''),
+      blockId: _nullable(map['block_id']),
+      shapeId: _nullable(map['shape_id']),
     );
   }
 }
@@ -202,39 +159,52 @@ class TransportGtfsStopTime {
     this.timepoint,
   });
 
-  factory TransportGtfsStopTime.fromMap(
-      Map<String, String> map,
-      ) {
+  factory TransportGtfsStopTime.fromMap(Map<String, String> map) {
     return TransportGtfsStopTime(
       tripId: map['trip_id'] ?? '',
       arrivalTime: map['arrival_time'] ?? '',
       departureTime: map['departure_time'] ?? '',
       stopId: map['stop_id'] ?? '',
-      stopSequence: int.tryParse(
-        map['stop_sequence'] ?? '',
-      ) ??
-          0,
-      pickupType: int.tryParse(
-        map['pickup_type'] ?? '',
-      ),
-      dropOffType: int.tryParse(
-        map['drop_off_type'] ?? '',
-      ),
-      timepoint: int.tryParse(
-        map['timepoint'] ?? '',
-      ),
+      stopSequence: int.tryParse(map['stop_sequence'] ?? '') ?? 0,
+      pickupType: int.tryParse(map['pickup_type'] ?? ''),
+      dropOffType: int.tryParse(map['drop_off_type'] ?? ''),
+      timepoint: int.tryParse(map['timepoint'] ?? ''),
     );
   }
 
   int? get arrivalSeconds {
-    return gtfsTimeToSeconds(
-      arrivalTime,
-    );
+    return gtfsTimeToSeconds(arrivalTime);
   }
 
   int? get departureSeconds {
-    return gtfsTimeToSeconds(
-      departureTime,
+    return gtfsTimeToSeconds(departureTime);
+  }
+}
+
+class TransportGtfsShapePoint {
+  final String shapeId;
+
+  final double latitude;
+  final double longitude;
+
+  final int sequence;
+  final double? distanceTraveled;
+
+  const TransportGtfsShapePoint({
+    required this.shapeId,
+    required this.latitude,
+    required this.longitude,
+    required this.sequence,
+    this.distanceTraveled,
+  });
+
+  factory TransportGtfsShapePoint.fromMap(Map<String, String> map) {
+    return TransportGtfsShapePoint(
+      shapeId: map['shape_id'] ?? '',
+      latitude: double.tryParse(map['shape_pt_lat'] ?? '') ?? 0,
+      longitude: double.tryParse(map['shape_pt_lon'] ?? '') ?? 0,
+      sequence: int.tryParse(map['shape_pt_sequence'] ?? '') ?? 0,
+      distanceTraveled: double.tryParse(map['shape_dist_traveled'] ?? ''),
     );
   }
 }
@@ -266,9 +236,7 @@ class TransportGtfsCalendar {
     required this.endDate,
   });
 
-  factory TransportGtfsCalendar.fromMap(
-      Map<String, String> map,
-      ) {
+  factory TransportGtfsCalendar.fromMap(Map<String, String> map) {
     return TransportGtfsCalendar(
       serviceId: map['service_id'] ?? '',
       monday: map['monday'] == '1',
@@ -278,28 +246,12 @@ class TransportGtfsCalendar {
       friday: map['friday'] == '1',
       saturday: map['saturday'] == '1',
       sunday: map['sunday'] == '1',
-      startDate: parseGtfsDate(
-        map['start_date'],
-      ) ??
-          DateTime(
-            2000,
-            1,
-            1,
-          ),
-      endDate: parseGtfsDate(
-        map['end_date'],
-      ) ??
-          DateTime(
-            2100,
-            1,
-            1,
-          ),
+      startDate: parseGtfsDate(map['start_date']) ?? DateTime(2000, 1, 1),
+      endDate: parseGtfsDate(map['end_date']) ?? DateTime(2100, 1, 1),
     );
   }
 
-  bool runsOnWeekday(
-      int weekday,
-      ) {
+  bool runsOnWeekday(int weekday) {
     switch (weekday) {
       case DateTime.monday:
         return monday;
@@ -340,149 +292,80 @@ class TransportGtfsCalendarDate {
     required this.exceptionType,
   });
 
-  factory TransportGtfsCalendarDate.fromMap(
-      Map<String, String> map,
-      ) {
+  factory TransportGtfsCalendarDate.fromMap(Map<String, String> map) {
     return TransportGtfsCalendarDate(
       serviceId: map['service_id'] ?? '',
-      date: parseGtfsDate(
-        map['date'],
-      ) ??
-          DateTime(
-            2000,
-            1,
-            1,
-          ),
-      exceptionType: int.tryParse(
-        map['exception_type'] ?? '',
-      ) ??
-          0,
+      date: parseGtfsDate(map['date']) ?? DateTime(2000, 1, 1),
+      exceptionType: int.tryParse(map['exception_type'] ?? '') ?? 0,
     );
   }
 
-  bool get serviceAdded =>
-      exceptionType == 1;
+  bool get serviceAdded => exceptionType == 1;
 
-  bool get serviceRemoved =>
-      exceptionType == 2;
+  bool get serviceRemoved => exceptionType == 2;
 }
 
 class TransportGtfsNearbyStop {
   final TransportGtfsStop stop;
   final double distanceKm;
 
-  const TransportGtfsNearbyStop({
-    required this.stop,
-    required this.distanceKm,
-  });
+  const TransportGtfsNearbyStop({required this.stop, required this.distanceKm});
 }
 
-DateTime? parseGtfsDate(
-    String? value,
-    ) {
+DateTime? parseGtfsDate(String? value) {
   if (value == null) {
     return null;
   }
 
-  final String text =
-  value.trim();
+  final String text = value.trim();
 
   if (text.length != 8) {
     return null;
   }
 
-  final int? year =
-  int.tryParse(
-    text.substring(
-      0,
-      4,
-    ),
-  );
+  final int? year = int.tryParse(text.substring(0, 4));
 
-  final int? month =
-  int.tryParse(
-    text.substring(
-      4,
-      6,
-    ),
-  );
+  final int? month = int.tryParse(text.substring(4, 6));
 
-  final int? day =
-  int.tryParse(
-    text.substring(
-      6,
-      8,
-    ),
-  );
+  final int? day = int.tryParse(text.substring(6, 8));
 
-  if (year == null ||
-      month == null ||
-      day == null) {
+  if (year == null || month == null || day == null) {
     return null;
   }
 
-  return DateTime(
-    year,
-    month,
-    day,
-  );
+  return DateTime(year, month, day);
 }
 
-int? gtfsTimeToSeconds(
-    String? value,
-    ) {
+int? gtfsTimeToSeconds(String? value) {
   if (value == null) {
     return null;
   }
 
-  final List<String> parts =
-  value.trim().split(
-    ':',
-  );
+  final List<String> parts = value.trim().split(':');
 
   if (parts.length < 2) {
     return null;
   }
 
-  final int? hour =
-  int.tryParse(
-    parts[0],
-  );
+  final int? hour = int.tryParse(parts[0]);
 
-  final int? minute =
-  int.tryParse(
-    parts[1],
-  );
+  final int? minute = int.tryParse(parts[1]);
 
-  final int second =
-  parts.length >= 3
-      ? int.tryParse(
-    parts[2],
-  ) ??
-      0
-      : 0;
+  final int second = parts.length >= 3 ? int.tryParse(parts[2]) ?? 0 : 0;
 
-  if (hour == null ||
-      minute == null) {
+  if (hour == null || minute == null) {
     return null;
   }
 
-  return hour * 3600 +
-      minute * 60 +
-      second;
+  return hour * 3600 + minute * 60 + second;
 }
 
-String? _nullable(
-    String? value,
-    ) {
+String? _nullable(String? value) {
   if (value == null) {
     return null;
   }
 
-  final String text =
-  value.trim();
+  final String text = value.trim();
 
-  return text.isEmpty
-      ? null
-      : text;
+  return text.isEmpty ? null : text;
 }

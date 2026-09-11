@@ -7,8 +7,7 @@ import '../widgets/transport_recommendation_widget.dart';
 import 'transport_recommendation_results_page.dart';
 import 'transportation_details_page.dart';
 
-class TransportRecommendationPage
-    extends StatefulWidget {
+class TransportRecommendationPage extends StatefulWidget {
   final String originName;
   final double originLatitude;
   final double originLongitude;
@@ -28,16 +27,13 @@ class TransportRecommendationPage
   });
 
   @override
-  State<TransportRecommendationPage>
-  createState() =>
+  State<TransportRecommendationPage> createState() =>
       _TransportRecommendationPageState();
 }
 
 class _TransportRecommendationPageState
-    extends State<
-        TransportRecommendationPage> {
-  late final TransportRecommendationController
-  controller;
+    extends State<TransportRecommendationPage> {
+  late final TransportRecommendationController controller;
 
   late String originName;
   late double originLatitude;
@@ -51,37 +47,21 @@ class _TransportRecommendationPageState
   void initState() {
     super.initState();
 
-    originName =
-        widget.originName;
+    originName = widget.originName;
+    originLatitude = widget.originLatitude;
+    originLongitude = widget.originLongitude;
 
-    originLatitude =
-        widget.originLatitude;
+    destinationName = widget.destinationName;
+    destinationLatitude = widget.destinationLatitude;
+    destinationLongitude = widget.destinationLongitude;
 
-    originLongitude =
-        widget.originLongitude;
+    controller = TransportRecommendationController();
 
-    destinationName =
-        widget.destinationName;
+    controller.addListener(_refresh);
 
-    destinationLatitude =
-        widget.destinationLatitude;
-
-    destinationLongitude =
-        widget.destinationLongitude;
-
-    controller =
-        TransportRecommendationController();
-
-    controller.addListener(
-      _refresh,
-    );
-
-    WidgetsBinding.instance
-        .addPostFrameCallback(
-          (_) {
-        _load();
-      },
-    );
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _load();
+    });
   }
 
   void _refresh() {
@@ -93,12 +73,12 @@ class _TransportRecommendationPageState
   Future<void> _load() {
     debugPrint(
       'ORIGIN: $originName | '
-          '$originLatitude, $originLongitude',
+      '$originLatitude, $originLongitude',
     );
 
     debugPrint(
       'DESTINATION: $destinationName | '
-          '$destinationLatitude, $destinationLongitude',
+      '$destinationLatitude, $destinationLongitude',
     );
 
     return controller.loadRecommendations(
@@ -114,56 +94,37 @@ class _TransportRecommendationPageState
       return;
     }
 
-    final String oldName =
-        originName;
-
-    final double oldLat =
-        originLatitude;
-
-    final double oldLon =
-        originLongitude;
+    final String oldName = originName;
+    final double oldLat = originLatitude;
+    final double oldLon = originLongitude;
 
     setState(() {
-      originName =
-          destinationName;
+      originName = destinationName;
+      originLatitude = destinationLatitude;
+      originLongitude = destinationLongitude;
 
-      originLatitude =
-          destinationLatitude;
-
-      originLongitude =
-          destinationLongitude;
-
-      destinationName =
-          oldName;
-
-      destinationLatitude =
-          oldLat;
-
-      destinationLongitude =
-          oldLon;
+      destinationName = oldName;
+      destinationLatitude = oldLat;
+      destinationLongitude = oldLon;
     });
 
     await _load();
   }
 
-  void _openDetails(
-      TransportRecommendationModel route,
-      ) {
+  void _openDetails(TransportRecommendationModel route) {
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder:
-            (_) =>
-            TransportationDetailsPage(
-              route:
-              route,
-              originName:
-              originName,
-              destinationName:
-              destinationName,
-              onSave:
-              _save,
-            ),
+        builder: (_) => TransportationDetailsPage(
+          route: route,
+          originName: originName,
+          destinationName: destinationName,
+          originLatitude: originLatitude,
+          originLongitude: originLongitude,
+          destinationLatitude: destinationLatitude,
+          destinationLongitude: destinationLongitude,
+          onSave: _save,
+        ),
       ),
     );
   }
@@ -172,62 +133,42 @@ class _TransportRecommendationPageState
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder:
-            (_) =>
-            TransportRecommendationResultsPage(
-              originName:
-              originName,
-              destinationName:
-              destinationName,
-              recommendations:
-              controller
-                  .filteredResults,
-              onSave:
-              _save,
-            ),
+        builder: (_) => TransportRecommendationResultsPage(
+          originName: originName,
+          destinationName: destinationName,
+          originLatitude: originLatitude,
+          originLongitude: originLongitude,
+          destinationLatitude: destinationLatitude,
+          destinationLongitude: destinationLongitude,
+          recommendations: controller.filteredResults,
+          onSave: _save,
+        ),
       ),
     );
   }
 
-  Future<void> _save(
-      TransportRecommendationModel route,
-      ) async {
+  Future<void> _save(TransportRecommendationModel route) async {
     try {
-      await controller
-          .saveRecommendation(
-        recommendation:
-        route,
-        originName:
-        originName,
-        originLatitude:
-        originLatitude,
-        originLongitude:
-        originLongitude,
-        destinationName:
-        destinationName,
-        destinationLatitude:
-        destinationLatitude,
-        destinationLongitude:
-        destinationLongitude,
+      await controller.saveRecommendation(
+        recommendation: route,
+        originName: originName,
+        originLatitude: originLatitude,
+        originLongitude: originLongitude,
+        destinationName: destinationName,
+        destinationLatitude: destinationLatitude,
+        destinationLongitude: destinationLongitude,
       );
 
       if (!mounted) {
         return;
       }
 
-      ScaffoldMessenger.of(context)
-          .hideCurrentSnackBar();
+      ScaffoldMessenger.of(context).hideCurrentSnackBar();
 
-      ScaffoldMessenger.of(context)
-          .showSnackBar(
+      ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content:
-          Text(
-            'Route saved successfully.',
-          ),
-          behavior:
-          SnackBarBehavior
-              .floating,
+          content: Text('Route saved successfully.'),
+          behavior: SnackBarBehavior.floating,
         ),
       );
     } catch (error) {
@@ -235,21 +176,10 @@ class _TransportRecommendationPageState
         return;
       }
 
-      ScaffoldMessenger.of(context)
-          .showSnackBar(
+      ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content:
-          Text(
-            error
-                .toString()
-                .replaceFirst(
-              'Exception: ',
-              '',
-            ),
-          ),
-          behavior:
-          SnackBarBehavior
-              .floating,
+          content: Text(error.toString().replaceFirst('Exception: ', '')),
+          behavior: SnackBarBehavior.floating,
         ),
       );
     }
@@ -257,9 +187,7 @@ class _TransportRecommendationPageState
 
   @override
   void dispose() {
-    controller.removeListener(
-      _refresh,
-    );
+    controller.removeListener(_refresh);
 
     controller.dispose();
 
@@ -269,76 +197,42 @@ class _TransportRecommendationPageState
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor:
-      TransportModuleColors
-          .pageBackground,
-      appBar:
-      AppBar(
-        backgroundColor:
-        Colors.white,
-        surfaceTintColor:
-        Colors.white,
-        elevation:
-        0,
-        leading:
-        IconButton(
-          onPressed:
-              () {
-            Navigator.pop(
-              context,
-            );
+      backgroundColor: TransportModuleColors.pageBackground,
+      appBar: AppBar(
+        backgroundColor: Colors.white,
+        surfaceTintColor: Colors.white,
+        elevation: 0,
+        leading: IconButton(
+          onPressed: () {
+            Navigator.pop(context);
           },
-          icon:
-          const Icon(
-            Icons
-                .arrow_back_ios_new_rounded,
-            color:
-            TransportModuleColors
-                .primaryBlue,
-            size:
-            18,
+          icon: const Icon(
+            Icons.arrow_back_ios_new_rounded,
+            color: TransportModuleColors.primaryBlue,
+            size: 18,
           ),
         ),
-        title:
-        const Text(
+        title: const Text(
           'Transportation Recommendation',
-          style:
-          TextStyle(
-            color:
-            TransportModuleColors
-                .primaryBlue,
-            fontSize:
-            16,
-            fontWeight:
-            FontWeight
-                .w900,
+          style: TextStyle(
+            color: TransportModuleColors.primaryBlue,
+            fontSize: 16,
+            fontWeight: FontWeight.w900,
           ),
         ),
-        centerTitle:
-        true,
+        centerTitle: true,
       ),
-      body:
-      SafeArea(
-        top:
-        false,
-        child:
-        TransportRecommendationWidget(
-          controller:
-          controller,
-          originName:
-          originName,
-          destinationName:
-          destinationName,
-          onRetry:
-          controller.retry,
-          onSwap:
-          _swap,
-          onViewAll:
-          _openResults,
-          onOpenDetails:
-          _openDetails,
-          onSave:
-          _save,
+      body: SafeArea(
+        top: false,
+        child: TransportRecommendationWidget(
+          controller: controller,
+          originName: originName,
+          destinationName: destinationName,
+          onRetry: controller.retry,
+          onSwap: _swap,
+          onViewAll: _openResults,
+          onOpenDetails: _openDetails,
+          onSave: _save,
         ),
       ),
     );

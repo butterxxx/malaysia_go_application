@@ -5,7 +5,8 @@ import 'package:http/http.dart' as http;
 import '../models/transport_location_model.dart';
 
 class TransportPlaceService {
-  static const String _apiKey = '54916a3a6f7a4e2da43e53ec9ff67a59';
+  static const String _apiKey =
+      '54916a3a6f7a4e2da43e53ec9ff67a59';
 
   static const String _autocompleteUrl =
       'https://api.geoapify.com/v1/geocode/autocomplete';
@@ -16,11 +17,11 @@ class TransportPlaceService {
   static const String _reverseUrl =
       'https://api.geoapify.com/v1/geocode/reverse';
 
-  static const String _penangIslandFilter =
-      'rect:100.1700,5.1800,100.3700,5.5200';
+  static const String _penangFilter =
+      'rect:100.1700,5.1000,100.5600,5.6500';
 
   static const String _penangBias =
-      'proximity:100.3327,5.4141';
+      'proximity:100.3900,5.4000';
 
   Future<List<TransportLocationModel>> autocomplete(
       String query,
@@ -37,7 +38,7 @@ class TransportPlaceService {
       queryParameters: {
         'text': value,
         'format': 'json',
-        'filter': _penangIslandFilter,
+        'filter': _penangFilter,
         'bias': _penangBias,
         'limit': '6',
         'lang': 'en',
@@ -45,7 +46,8 @@ class TransportPlaceService {
       },
     );
 
-    final http.Response response = await http.get(
+    final http.Response response =
+    await http.get(
       uri,
     );
 
@@ -56,14 +58,19 @@ class TransportPlaceService {
     }
 
     final Map<String, dynamic> data =
-    jsonDecode(response.body);
+    jsonDecode(
+      response.body,
+    );
 
     final List<dynamic> results =
         data['results'] as List<dynamic>? ?? [];
 
     return results
-        .map(_locationFromGeoapify)
-        .whereType<TransportLocationModel>()
+        .map(
+      _locationFromGeoapify,
+    )
+        .whereType<
+        TransportLocationModel>()
         .toList();
   }
 
@@ -82,7 +89,7 @@ class TransportPlaceService {
       queryParameters: {
         'text': value,
         'format': 'json',
-        'filter': _penangIslandFilter,
+        'filter': _penangFilter,
         'bias': _penangBias,
         'limit': '1',
         'lang': 'en',
@@ -90,7 +97,8 @@ class TransportPlaceService {
       },
     );
 
-    final http.Response response = await http.get(
+    final http.Response response =
+    await http.get(
       uri,
     );
 
@@ -101,7 +109,9 @@ class TransportPlaceService {
     }
 
     final Map<String, dynamic> data =
-    jsonDecode(response.body);
+    jsonDecode(
+      response.body,
+    );
 
     final List<dynamic> results =
         data['results'] as List<dynamic>? ?? [];
@@ -131,7 +141,8 @@ class TransportPlaceService {
       },
     );
 
-    final http.Response response = await http.get(
+    final http.Response response =
+    await http.get(
       uri,
     );
 
@@ -140,7 +151,9 @@ class TransportPlaceService {
     }
 
     final Map<String, dynamic> data =
-    jsonDecode(response.body);
+    jsonDecode(
+      response.body,
+    );
 
     final List<dynamic> results =
         data['results'] as List<dynamic>? ?? [];
@@ -154,7 +167,30 @@ class TransportPlaceService {
       results.first as Map,
     );
 
-    final String name = _buildShortName(
+    final double? resultLatitude =
+    double.tryParse(
+      result['lat']?.toString() ?? '',
+    );
+
+    final double? resultLongitude =
+    double.tryParse(
+      result['lon']?.toString() ?? '',
+    );
+
+    if (resultLatitude == null ||
+        resultLongitude == null) {
+      return null;
+    }
+
+    if (!_isInsidePenangBounds(
+      latitude: resultLatitude,
+      longitude: resultLongitude,
+    )) {
+      return null;
+    }
+
+    final String name =
+    _buildShortName(
       result,
     );
 
@@ -173,26 +209,45 @@ class TransportPlaceService {
     }
 
     final Map<String, dynamic> item =
-    Map<String, dynamic>.from(raw);
+    Map<String, dynamic>.from(
+      raw,
+    );
 
-    final dynamic latValue = item['lat'];
-    final dynamic lonValue = item['lon'];
+    final dynamic latValue =
+    item['lat'];
 
-    if (latValue == null || lonValue == null) {
+    final dynamic lonValue =
+    item['lon'];
+
+    if (latValue == null ||
+        lonValue == null) {
       return null;
     }
 
     final double? latitude =
-    double.tryParse(latValue.toString());
+    double.tryParse(
+      latValue.toString(),
+    );
 
     final double? longitude =
-    double.tryParse(lonValue.toString());
+    double.tryParse(
+      lonValue.toString(),
+    );
 
-    if (latitude == null || longitude == null) {
+    if (latitude == null ||
+        longitude == null) {
       return null;
     }
 
-    final String name = _buildDisplayName(
+    if (!_isInsidePenangBounds(
+      latitude: latitude,
+      longitude: longitude,
+    )) {
+      return null;
+    }
+
+    final String name =
+    _buildDisplayName(
       item,
     );
 
@@ -203,18 +258,32 @@ class TransportPlaceService {
     );
   }
 
+  bool _isInsidePenangBounds({
+    required double latitude,
+    required double longitude,
+  }) {
+    return latitude >= 5.1000 &&
+        latitude <= 5.6500 &&
+        longitude >= 100.1700 &&
+        longitude <= 100.5600;
+  }
+
   String _buildDisplayName(
       Map<String, dynamic> item,
       ) {
     final String? formatted =
-    item['formatted']?.toString().trim();
+    item['formatted']
+        ?.toString()
+        .trim();
 
     if (formatted != null &&
         formatted.isNotEmpty) {
       return formatted;
     }
 
-    return _buildShortName(item);
+    return _buildShortName(
+      item,
+    );
   }
 
   String _buildShortName(
@@ -222,33 +291,61 @@ class TransportPlaceService {
       ) {
     final List<String> parts = [];
 
-    void addPart(dynamic value) {
+    void addPart(
+        dynamic value,
+        ) {
       if (value == null) {
         return;
       }
 
       final String text =
-      value.toString().trim();
+      value
+          .toString()
+          .trim();
 
       if (text.isEmpty) {
         return;
       }
 
-      if (!parts.contains(text)) {
-        parts.add(text);
+      if (!parts.contains(
+        text,
+      )) {
+        parts.add(
+          text,
+        );
       }
     }
 
-    addPart(item['name']);
-    addPart(item['suburb']);
-    addPart(item['city']);
-    addPart(item['county']);
-    addPart(item['state']);
+    addPart(
+      item['name'],
+    );
+
+    addPart(
+      item['suburb'],
+    );
+
+    addPart(
+      item['city'],
+    );
+
+    addPart(
+      item['county'],
+    );
+
+    addPart(
+      item['state'],
+    );
 
     if (parts.isEmpty) {
       return 'Selected Location';
     }
 
-    return parts.take(3).join(', ');
+    return parts
+        .take(
+      3,
+    )
+        .join(
+      ', ',
+    );
   }
 }
