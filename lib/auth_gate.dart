@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'database/database_link.dart';
+import 'login_page.dart';
 import 'views/main_homepage.dart';
 import 'admin_homepage.dart';
 import 'welcome_page.dart';
@@ -27,79 +28,24 @@ class _AuthGateState extends State<AuthGate> {
 
   bool _isLoading = true;
 
-  // =========================================================
-  // PASSWORD RECOVERY FLAG
-  // =========================================================
-  //
-  // 当用户从 reset password email 回到 App 时，
-  // Supabase 会建立 recovery session。
-  //
-  // 这个时候不要让 AuthGate 把用户送去 HomePage，
-  // 因为 main.dart 会负责打开 ResetPasswordPage。
-  //
-
-  bool _isPasswordRecovery = false;
-
   @override
   void initState() {
     super.initState();
 
-    // =======================================================
-    // CHECK SAVED SESSION
-    // =======================================================
-
+    // Check current saved session when app starts.
     _refreshAuthState(
       DatabaseLink.client.auth.currentSession,
     );
 
-    // =======================================================
-    // LISTEN AUTH CHANGES
-    // =======================================================
-
+    // Listen for login / logout changes.
     _authSubscription =
         DatabaseLink.client.auth.onAuthStateChange.listen(
               (AuthState data) {
-            debugPrint(
-              'AUTH GATE EVENT: ${data.event}',
-            );
-
-            // ===================================================
-            // PASSWORD RECOVERY
-            // ===================================================
-
-            if (data.event ==
-                AuthChangeEvent.passwordRecovery) {
-              if (!mounted) {
-                return;
-              }
-
-              setState(() {
-                _isPasswordRecovery = true;
-                _session = data.session;
-                _role = null;
-                _isLoading = false;
-              });
-
-              // IMPORTANT:
-              // 不继续 _refreshAuthState()
-              // main.dart 会负责进入 ResetPasswordPage。
-              return;
-            }
-
-            // ===================================================
-            // NORMAL AUTH EVENTS
-            // ===================================================
-
-            _isPasswordRecovery = false;
-
             _refreshAuthState(
               data.session,
             );
           },
-          onError: (
-              Object error,
-              StackTrace stackTrace,
-              ) {
+          onError: (Object error) {
             debugPrint(
               'Auth state error: $error',
             );
@@ -119,15 +65,7 @@ class _AuthGateState extends State<AuthGate> {
     }
 
     // =======================================================
-    // IF PASSWORD RECOVERY
-    // =======================================================
-
-    if (_isPasswordRecovery) {
-      return;
-    }
-
-    // =======================================================
-    // NO SESSION
+    // NO SESSION -> LOGIN PAGE
     // =======================================================
 
     if (session == null) {
@@ -156,10 +94,12 @@ class _AuthGateState extends State<AuthGate> {
           .from('profiles')
           .select(
         'id, role',
-      ).eq(
+      )
+          .eq(
         'id',
         user.id,
-      ).maybeSingle();
+      )
+          .maybeSingle();
 
       // =====================================================
       // PROFILE DOES NOT EXIST
@@ -248,13 +188,7 @@ class _AuthGateState extends State<AuthGate> {
         _role = role;
         _isLoading = false;
       });
-    }
-
-    // =======================================================
-    // DATABASE ERROR
-    // =======================================================
-
-    on PostgrestException catch (e) {
+    } on PostgrestException catch (e) {
       debugPrint(
         'Profile database error: ${e.message}',
       );
@@ -268,13 +202,7 @@ class _AuthGateState extends State<AuthGate> {
         _role = null;
         _isLoading = false;
       });
-    }
-
-    // =======================================================
-    // OTHER ERROR
-    // =======================================================
-
-    catch (e) {
+    } catch (e) {
       debugPrint(
         'Unable to load user role: $e',
       );
@@ -311,27 +239,6 @@ class _AuthGateState extends State<AuthGate> {
       BuildContext context,
       ) {
     // =======================================================
-    // PASSWORD RECOVERY
-    // =======================================================
-    //
-    // main.dart 会马上把用户导航去 ResetPasswordPage。
-    // 这里先显示 loading，避免一瞬间进入 HomePage。
-    //
-
-    if (_isPasswordRecovery) {
-      return const Scaffold(
-        backgroundColor: Colors.white,
-        body: Center(
-          child: CircularProgressIndicator(
-            color: Color(
-              0xFF064A86,
-            ),
-          ),
-        ),
-      );
-    }
-
-    // =======================================================
     // LOADING
     // =======================================================
 
@@ -349,7 +256,7 @@ class _AuthGateState extends State<AuthGate> {
     }
 
     // =======================================================
-    // NO SESSION
+    // NO SESSION -> LOGIN
     // =======================================================
 
     if (_session == null) {
@@ -436,9 +343,6 @@ class _AuthGateState extends State<AuthGate> {
 
                 ElevatedButton(
                   onPressed: () {
-                    _isPasswordRecovery =
-                    false;
-
                     _refreshAuthState(
                       DatabaseLink
                           .client
@@ -447,8 +351,7 @@ class _AuthGateState extends State<AuthGate> {
                     );
                   },
                   style:
-                  ElevatedButton
-                      .styleFrom(
+                  ElevatedButton.styleFrom(
                     backgroundColor:
                     const Color(
                       0xFF064A86,
@@ -456,24 +359,19 @@ class _AuthGateState extends State<AuthGate> {
                     foregroundColor:
                     Colors.white,
                   ),
-                  child:
-                  const Text(
+                  child: const Text(
                     'Try Again',
                   ),
                 ),
 
                 TextButton(
                   onPressed: () async {
-                    _isPasswordRecovery =
-                    false;
-
                     await DatabaseLink
                         .client
                         .auth
                         .signOut();
                   },
-                  child:
-                  const Text(
+                  child: const Text(
                     'Logout',
                   ),
                 ),

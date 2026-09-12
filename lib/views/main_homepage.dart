@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import 'package:malaysia_go_application/explore_page.dart';
 import 'package:malaysia_go_application/game_hub_page.dart';
+import 'package:malaysia_go_application/redemption_reward.dart';
 
 import '../../controllers/main_home_controller.dart';
 import '../../models/main_home_model.dart';
@@ -10,7 +11,7 @@ import '../../utils/app_navigation.dart';
 import '../../widgets/bottom_navbar.dart';
 import '../../widgets/main_homepage_widget.dart';
 import 'transport_home_page.dart';
-
+import '../../widgets/redemption_reward.dart'; // Adjust path to match your folder structure
 
 class MalaysiaGoHomePage extends StatefulWidget {
   const MalaysiaGoHomePage({
@@ -140,8 +141,11 @@ class _MalaysiaGoHomePageState
         return;
 
       case HomeFeatureType.rewardsAchievements:
-        _showComingSoon(
-          'Rewards & Achievements',
+        await Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => const RewardRedemptionPage(), // Fixed: Changed from _RewardRedemptionPageState()
+          ),
         );
         return;
     }

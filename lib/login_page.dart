@@ -2,10 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'signup_page.dart';
-import 'forgot_password_page.dart';
 import 'database/database_link.dart';
-import 'views/main_homepage.dart';
-import 'admin_homepage.dart';
 
 class LoginPage extends StatefulWidget {
   const LoginPage({
@@ -162,10 +159,12 @@ class _LoginPageState extends State<LoginPage> {
           .from('profiles')
           .select(
         'id, full_name, email, role, avatar_url, xp',
-      ).eq(
+      )
+          .eq(
         'id',
         user.id,
-      ).maybeSingle();
+      )
+          .maybeSingle();
 
       if (profile == null) {
         await DatabaseLink
@@ -217,40 +216,15 @@ class _LoginPageState extends State<LoginPage> {
         return;
       }
 
+
       if (!mounted) {
         return;
       }
 
-      // =====================================================
-      // LOGIN SUCCESS -> GO DIRECTLY TO HOME PAGE
-      // =====================================================
-
-      if (role == 'admin') {
-        Navigator.of(context)
-            .pushAndRemoveUntil(
-          MaterialPageRoute(
-            builder: (_) =>
-            const AdminHomePage(),
-          ),
-              (route) => false,
-        );
-      } else {
-        Navigator.of(context)
-            .pushAndRemoveUntil(
-          MaterialPageRoute(
-            builder: (_) =>
-            const MalaysiaGoHomePage(),
-          ),
-              (route) => false,
-        );
-      }
-    }
-
-    // =======================================================
-    // SUPABASE AUTH ERROR
-    // =======================================================
-
-    on AuthException catch (e) {
+      Navigator.of(context).popUntil(
+            (route) => route.isFirst,
+      );
+    } on AuthException catch (e) {
       if (!mounted) {
         return;
       }
@@ -280,13 +254,7 @@ class _LoginPageState extends State<LoginPage> {
       _showErrorMessage(
         message,
       );
-    }
-
-    // =======================================================
-    // DATABASE ERROR
-    // =======================================================
-
-    on PostgrestException catch (e) {
+    } on PostgrestException catch (e) {
       if (!mounted) {
         return;
       }
@@ -294,13 +262,7 @@ class _LoginPageState extends State<LoginPage> {
       _showErrorMessage(
         'Unable to load user profile: ${e.message}',
       );
-    }
-
-    // =======================================================
-    // OTHER ERROR
-    // =======================================================
-
-    catch (e) {
+    } catch (e) {
       debugPrint(
         'LOGIN ERROR: $e',
       );
@@ -319,30 +281,6 @@ class _LoginPageState extends State<LoginPage> {
         });
       }
     }
-  }
-
-  // =========================================================
-  // OPEN FORGOT PASSWORD
-  // =========================================================
-
-  Future<void>
-  _openForgotPassword() async {
-    FocusScope.of(context)
-        .unfocus();
-
-    final String currentEmail =
-    emailController.text.trim();
-
-    await Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (_) =>
-            ForgotPasswordPage(
-              initialEmail:
-              currentEmail,
-            ),
-      ),
-    );
   }
 
   // =========================================================
@@ -369,8 +307,7 @@ class _LoginPageState extends State<LoginPage> {
           shape:
           RoundedRectangleBorder(
             borderRadius:
-            BorderRadius
-                .circular(
+            BorderRadius.circular(
               16,
             ),
           ),
@@ -417,51 +354,40 @@ class _LoginPageState extends State<LoginPage> {
   }) {
     return InputDecoration(
       hintText: hint,
-
       hintStyle:
       const TextStyle(
         color: Color(
           0xFFADB5C4,
         ),
       ),
-
       prefixIcon: Icon(
         icon,
         color: navy,
       ),
-
       suffixIcon:
       suffixIcon,
-
       filled: true,
-
       fillColor:
       lightBlue,
-
       contentPadding:
       const EdgeInsets
           .symmetric(
         vertical: 17,
       ),
-
       errorMaxLines: 2,
-
       border:
       OutlineInputBorder(
         borderRadius:
-        BorderRadius
-            .circular(
+        BorderRadius.circular(
           18,
         ),
         borderSide:
         BorderSide.none,
       ),
-
       enabledBorder:
       OutlineInputBorder(
         borderRadius:
-        BorderRadius
-            .circular(
+        BorderRadius.circular(
           18,
         ),
         borderSide:
@@ -471,12 +397,10 @@ class _LoginPageState extends State<LoginPage> {
           ),
         ),
       ),
-
       focusedBorder:
       OutlineInputBorder(
         borderRadius:
-        BorderRadius
-            .circular(
+        BorderRadius.circular(
           18,
         ),
         borderSide:
@@ -485,12 +409,10 @@ class _LoginPageState extends State<LoginPage> {
           width: 1.4,
         ),
       ),
-
       errorBorder:
       OutlineInputBorder(
         borderRadius:
-        BorderRadius
-            .circular(
+        BorderRadius.circular(
           18,
         ),
         borderSide:
@@ -499,12 +421,10 @@ class _LoginPageState extends State<LoginPage> {
           Colors.redAccent,
         ),
       ),
-
       focusedErrorBorder:
       OutlineInputBorder(
         borderRadius:
-        BorderRadius
-            .circular(
+        BorderRadius.circular(
           18,
         ),
         borderSide:
@@ -589,6 +509,10 @@ class _LoginPageState extends State<LoginPage> {
                       isLoading
                           ? null
                           : () {
+                        // LoginPage 是 WelcomePage
+                        // push 出来的。
+                        // 所以直接 pop 回 WelcomePage。
+
                         Navigator.pop(
                           context,
                         );
@@ -597,7 +521,8 @@ class _LoginPageState extends State<LoginPage> {
                       const Icon(
                         Icons
                             .arrow_back,
-                        color: navy,
+                        color:
+                        navy,
                       ),
                     ),
                   ),
@@ -744,12 +669,10 @@ class _LoginPageState extends State<LoginPage> {
                     IconButton(
                       onPressed:
                           () {
-                        setState(
-                              () {
-                            obscurePassword =
-                            !obscurePassword;
-                          },
-                        );
+                        setState(() {
+                          obscurePassword =
+                          !obscurePassword;
+                        });
                       },
                       icon: Icon(
                         obscurePassword
@@ -778,16 +701,16 @@ class _LoginPageState extends State<LoginPage> {
                       .centerRight,
                   child:
                   TextButton(
-                    onPressed:
-                    isLoading
-                        ? null
-                        : _openForgotPassword,
+                    onPressed: () {
+                      // Password reset later.
+                    },
                     child:
                     const Text(
                       'Forgot Password?',
                       style:
                       TextStyle(
-                        color: navy,
+                        color:
+                        navy,
                         fontWeight:
                         FontWeight
                             .w700,
@@ -853,7 +776,8 @@ class _LoginPageState extends State<LoginPage> {
                         strokeWidth:
                         2.5,
                         color:
-                        Colors.white,
+                        Colors
+                            .white,
                       ),
                     )
                         : const Text(
@@ -863,7 +787,8 @@ class _LoginPageState extends State<LoginPage> {
                         fontSize:
                         17,
                         fontWeight:
-                        FontWeight.w800,
+                        FontWeight
+                            .w800,
                       ),
                     ),
                   ),
@@ -872,10 +797,6 @@ class _LoginPageState extends State<LoginPage> {
                 const SizedBox(
                   height: 22,
                 ),
-
-                // ===========================================
-                // OR
-                // ===========================================
 
                 const Row(
                   children: [
@@ -888,7 +809,6 @@ class _LoginPageState extends State<LoginPage> {
                         ),
                       ),
                     ),
-
                     Padding(
                       padding:
                       EdgeInsets
@@ -906,7 +826,6 @@ class _LoginPageState extends State<LoginPage> {
                         ),
                       ),
                     ),
-
                     Expanded(
                       child:
                       Divider(
@@ -1007,10 +926,6 @@ class _LoginPageState extends State<LoginPage> {
                   height: 24,
                 ),
 
-                // ===========================================
-                // FOOTER
-                // ===========================================
-
                 const Row(
                   mainAxisAlignment:
                   MainAxisAlignment
@@ -1023,11 +938,9 @@ class _LoginPageState extends State<LoginPage> {
                       orange,
                       size: 18,
                     ),
-
                     SizedBox(
                       width: 6,
                     ),
-
                     Text(
                       'Your next Malaysian adventure awaits!',
                       style:
@@ -1052,10 +965,6 @@ class _LoginPageState extends State<LoginPage> {
     );
   }
 }
-
-// ===========================================================
-// INPUT LABEL
-// ===========================================================
 
 class _InputLabel
     extends StatelessWidget {
@@ -1095,8 +1004,7 @@ class _InputLabel
             ),
             fontSize: 15,
             fontWeight:
-            FontWeight
-                .w700,
+            FontWeight.w700,
           ),
         ),
       ],

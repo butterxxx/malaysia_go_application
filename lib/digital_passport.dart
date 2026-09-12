@@ -1,487 +1,1411 @@
 import 'package:flutter/material.dart';
-import 'app_state.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
-class DigitalTravelPassportPage extends StatelessWidget {
+
+class DigitalTravelPassportPage extends StatefulWidget {
   const DigitalTravelPassportPage({super.key});
 
-  final Color primaryPurple = const Color(0xFF6D28D9);
-  final Color darkPurple = const Color(0xFF4C1D95);
-  final Color darkText = const Color(0xFF0F172A);
-  final Color greyText = const Color(0xFF64748B);
+  @override
+  State<DigitalTravelPassportPage> createState() =>
+      _DigitalTravelPassportPageState();
+}
 
-  final List<Map<String, String>> recentlyVisited = const [
+class _DigitalTravelPassportPageState
+    extends State<DigitalTravelPassportPage> {
+  static const Color purple = Color(0xFF6D28D9);
+  static const Color darkPurple = Color(0xFF4C1D95);
+  static const Color lightPurple = Color(0xFFF5F3FF);
+  static const Color gold = Color(0xFFF59E0B);
+  static const Color darkText = Color(0xFF172033);
+  static const Color greyText = Color(0xFF64748B);
+  static const Color background = Color(0xFFF8FAFC);
+  static const Color paper = Color(0xFFFFFCF5);
+
+  final SupabaseClient _supabase =
+      Supabase.instance.client;
+
+  bool _loading = true;
+
+  String _userName = 'Traveller';
+  String _email = '';
+  String _role = 'user';
+  String? _avatarUrl;
+  int _xp = 0;
+  int _visitedAttractions = 0;
+  int _completedTrails = 0;
+  int _visitedStates = 0;
+  int _unlockedBadges = 0;
+  int get _level => (_xp ~/ 200) + 1;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadPassportData();
+  }
+
+  Future<void> _loadPassportData() async {
+    try {
+      final user = _supabase.auth.currentUser;
+
+      if (user == null) {
+        if (!mounted) return;
+
+        setState(() {
+          _loading = false;
+        });
+
+        return;
+      }
+
+      // ============================================================
+      // PROFILE
+      // ============================================================
+
+      final profile = await _supabase
+          .from('profiles')
+          .select('full_name, email, role, avatar_url, xp')
+          .eq('id', user.id)
+          .maybeSingle();
+
+      // ============================================================
+      // VERIFIED CHECK-INS
+      // ============================================================
+
+      final checkinResponse = await _supabase
+          .from('trip_checkins')
+          .select('''
+          id,
+          checked_in_at,
+          is_verified,
+          itinerary_items (
+            place_id,
+            places (
+              id,
+              name,
+              city,
+              state
+            )
+          )
+        ''')
+          .eq('user_id', user.id)
+          .eq('is_verified', true);
+
+      final checkins =
+      List<Map<String, dynamic>>.from(checkinResponse as List);
+
+      // Get unique places visited.
+      final uniquePlaces = <String, Map<String, dynamic>>{};
+
+      for (final checkin in checkins) {
+        final itineraryItem = checkin['itinerary_items'];
+
+        if (itineraryItem == null) continue;
+
+        final place = itineraryItem['places'];
+
+        if (place == null) continue;
+
+        final placeId = place['id'];
+
+        if (placeId != null) {
+          uniquePlaces[placeId.toString()] =
+          Map<String, dynamic>.from(place);
+        }
+      }
+
+      // Get unique states visited.
+      final visitedStates = uniquePlaces.values
+          .map((place) => place['state'])
+          .where(
+            (state) =>
+        state != null &&
+            state.toString().trim().isNotEmpty,
+      )
+          .map((state) => state.toString())
+          .toSet()
+          .length;
+
+      // ============================================================
+      // COMPLETED TRAILS
+      // ============================================================
+
+      final trailResponse = await _supabase
+          .from('user_trails')
+          .select('id')
+          .eq('user_id', user.id)
+          .eq('is_completed', true);
+
+      // ============================================================
+      // UNLOCKED BADGES
+      // ============================================================
+
+      final badgeResponse = await _supabase
+          .from('user_badges')
+          .select('id')
+          .eq('user_id', user.id);
+
+      // ============================================================
+      // POSTCARDS
+      // ============================================================
+
+      final postcardResponse = await _supabase
+          .from('passport_postcards')
+          .select('''
+          id,
+          state,
+          title,
+          description,
+          image_url,
+          unlocked_at,
+          place_id,
+          places (
+            id,
+            name,
+            city,
+            state
+          )
+        ''')
+          .eq('user_id', user.id)
+          .order('unlocked_at', ascending: false);
+
+      final loadedPostcards =
+      List<Map<String, dynamic>>.from(
+        postcardResponse as List,
+      );
+
+      // ============================================================
+      // UPDATE SCREEN
+      // ============================================================
+
+      if (!mounted) return;
+
+      setState(() {
+        if (profile != null) {
+          _userName =
+              profile['full_name'] ?? 'Traveller';
+
+          _email =
+              profile['email'] ?? user.email ?? '';
+
+          _role =
+              profile['role'] ?? 'user';
+
+          _avatarUrl =
+          profile['avatar_url'];
+
+          _xp =
+              profile['xp'] ?? 0;
+        } else {
+          _email = user.email ?? '';
+        }
+
+        _visitedAttractions =
+            uniquePlaces.length;
+
+        _visitedStates =
+            visitedStates;
+
+        _completedTrails =
+            (trailResponse as List).length;
+
+        _unlockedBadges =
+            (badgeResponse as List).length;
+
+        postcards.clear();
+        postcards.addAll(
+          loadedPostcards.map((postcard) {
+            final place =
+            postcard['places'];
+
+            return {
+              'state':
+              postcard['state'] ??
+                  place?['state'] ??
+                  'MALAYSIA',
+
+              'place':
+              place?['name'] ??
+                  postcard['title'] ??
+                  'Unknown Place',
+
+              'image':
+              postcard['image_url'],
+
+              'collected': true,
+            };
+          }),
+        );
+
+        _loading = false;
+      });
+    } catch (e) {
+      debugPrint(
+        'Passport loading error: $e',
+      );
+
+      if (!mounted) return;
+
+      setState(() {
+        _loading = false;
+      });
+    }
+  }
+  // Sample postcard collection.
+  // You can later replace this with your Supabase passport_postcards data.
+  final List<Map<String, dynamic>> postcards = const [
     {
-      'title': 'Batu Caves',
-      'state': 'Selangor',
-      'image': 'https://images.unsplash.com/photo-1596422846543-75c6fc197f07?w=400&q=80',
+      'state': 'MELAKA',
+      'place': 'Jonker Street',
+      'image':
+      'https://images.unsplash.com/photo-1590059301828-56eb0c242050?w=800&q=85',
+      'collected': true,
     },
     {
-      'title': 'Jonker Street',
-      'state': 'Melaka',
-      'image': 'https://images.unsplash.com/photo-1590059301828-56eb0c242050?w=400&q=80',
+      'state': 'PENANG',
+      'place': 'George Town',
+      'image':
+      'https://images.unsplash.com/photo-1562678685-586316403223?w=800&q=85',
+      'collected': true,
     },
     {
-      'title': 'Penang Street Art',
-      'state': 'Penang',
-      'image': 'https://images.unsplash.com/photo-1562678685-586316403223?w=400&q=80',
+      'state': 'SELANGOR',
+      'place': 'Batu Caves',
+      'image':
+      'https://images.unsplash.com/photo-1596422846543-75c6fc197f07?w=800&q=85',
+      'collected': true,
+    },
+    {
+      'state': 'SABAH',
+      'place': 'Mount Kinabalu',
+      'image':
+      'https://images.unsplash.com/photo-1528181304800-259b08848526?w=800&q=85',
+      'collected': false,
+    },
+  ];
+
+  final List<Map<String, dynamic>> stamps = const [
+    {
+      'state': 'MELAKA',
+      'place': 'Jonker Street',
+      'icon': Icons.account_balance,
+      'unlocked': true,
+    },
+    {
+      'state': 'PENANG',
+      'place': 'George Town',
+      'icon': Icons.palette,
+      'unlocked': true,
+    },
+    {
+      'state': 'SELANGOR',
+      'place': 'Batu Caves',
+      'icon': Icons.temple_hindu,
+      'unlocked': true,
+    },
+    {
+      'state': 'SABAH',
+      'place': 'Mount Kinabalu',
+      'icon': Icons.landscape,
+      'unlocked': false,
+    },
+    {
+      'state': 'SARAWAK',
+      'place': 'Kuching',
+      'icon': Icons.forest,
+      'unlocked': false,
+    },
+    {
+      'state': 'PERAK',
+      'place': 'Ipoh',
+      'icon': Icons.location_city,
+      'unlocked': false,
     },
   ];
 
   @override
   Widget build(BuildContext context) {
-    final state = AppState.instance;
 
-    return AnimatedBuilder(
-      animation: state,
-      builder: (context, _) {
-        return Scaffold(
-          backgroundColor: const Color(0xFFF8FAFC),
-          appBar: AppBar(
-            title: const Text('Digital Travel Passport', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
-            backgroundColor: Colors.white,
-            foregroundColor: darkPurple,
-            elevation: 0,
-            centerTitle: true,
+    return Scaffold(
+      backgroundColor: background,
+      appBar: AppBar(
+        elevation: 0,
+        backgroundColor: background,
+        foregroundColor: darkText,
+        centerTitle: false,
+        title: const Text(
+          'Digital Travel Passport',
+          style: TextStyle(
+            fontWeight: FontWeight.w800,
           ),
-          body: ListView(
-            padding: const EdgeInsets.all(16),
-            children: [
-              // 1. MY PASSPORT HEADER CARD
-              Padding(
-                padding: const EdgeInsets.only(left: 4, bottom: 8),
-                child: Text('My Passport', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: darkText)),
-              ),
-              Container(
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFF5F3FF),
-                  borderRadius: BorderRadius.circular(24),
-                  border: Border.all(color: const Color(0xFFDDD6FE)),
-                ),
-                child: Row(
-                  children: [
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(30),
-                      child: Image.network(
-                        'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=200&q=80',
-                        width: 58,
-                        height: 58,
-                        fit: BoxFit.cover,
-                        errorBuilder: (_, __, ___) => CircleAvatar(
-                          radius: 29,
-                          backgroundColor: primaryPurple,
-                          child: const Icon(Icons.person, color: Colors.white),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 14),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(state.userName, style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: darkText)),
-                          const SizedBox(height: 2),
-                          Text(state.userRole, style: TextStyle(color: greyText, fontSize: 12)),
-                          const SizedBox(height: 10),
-                          ElevatedButton(
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: primaryPurple,
-                              foregroundColor: Colors.white,
-                              elevation: 2,
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-                              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
-                              minimumSize: Size.zero,
-                            ),
-                            onPressed: () => _showPassportBookletModal(context, state),
-                            child: const Text('View Passport', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
-                          ),
-                        ],
-                      ),
-                    ),
-                    Container(
-                      width: 58,
-                      height: 76,
-                      decoration: BoxDecoration(
-                        color: darkPurple,
-                        borderRadius: BorderRadius.circular(10),
-                        border: Border.all(color: const Color(0xFFFFB800), width: 1.5),
-                        boxShadow: [
-                          BoxShadow(
-                            color: darkPurple.withOpacity(0.35),
-                            blurRadius: 10,
-                            offset: const Offset(3, 4),
-                          ),
-                        ],
-                      ),
-                      child: Stack(
-                        alignment: Alignment.center,
-                        children: [
-                          Positioned(
-                            top: 14,
-                            child: Container(
-                              width: 26,
-                              height: 26,
-                              decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                border: Border.all(color: const Color(0xFFFFB800), width: 1.5),
-                              ),
-                              child: const Icon(Icons.language_rounded, color: Color(0xFFFFB800), size: 16),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 16),
-
-              // 2. STATS ROW
-              Row(
-                children: [
-                  Expanded(child: _buildPassportStat("Attractions", "${state.visitedAttractionsCount}", "Visited")),
-                  const SizedBox(width: 8),
-                  Expanded(child: _buildPassportStat("Trails", "${state.completedTrailsCount}", "Completed")),
-                  const SizedBox(width: 8),
-                  Expanded(child: _buildPassportStat("States", "${state.visitedStatesCount}", "Visited")),
-                  const SizedBox(width: 8),
-                  Expanded(child: _buildPassportStat("Badges", "${state.unlockedBadgesCount}", "Unlocked")),
-                ],
-              ),
-              const SizedBox(height: 22),
-
-              // 3. RECENTLY VISITED
-              Padding(
-                padding: const EdgeInsets.only(left: 4, bottom: 10),
-                child: Text("Recently Visited", style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15, color: darkText)),
-              ),
-              Row(
-                children: recentlyVisited.map((item) {
-                  return Expanded(
-                    child: Container(
-                      margin: const EdgeInsets.symmetric(horizontal: 4),
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(color: const Color(0xFFE2E8F0)),
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withOpacity(0.02),
-                            blurRadius: 6,
-                            offset: const Offset(0, 2),
-                          ),
-                        ],
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          ClipRRect(
-                            borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
-                            child: Image.network(
-                              item['image']!,
-                              height: 82,
-                              width: double.infinity,
-                              fit: BoxFit.cover,
-                            ),
-                          ),
-                          Padding(
-                            padding: const EdgeInsets.all(8.0),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  item['title']!,
-                                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 11, color: darkText),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                                const SizedBox(height: 1),
-                                Text(
-                                  item['state']!,
-                                  style: TextStyle(color: greyText, fontSize: 10),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  );
-                }).toList(),
-              ),
-              const SizedBox(height: 22),
-
-              // 4. TRAVEL MAP CARD WITH VECTOR MALAYSIA MAP
-              Padding(
-                padding: const EdgeInsets.only(left: 4, bottom: 10),
-                child: Text("Travel Map", style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15, color: darkText)),
-              ),
-              Container(
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(color: const Color(0xFFE2E8F0)),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withOpacity(0.02),
-                      blurRadius: 8,
-                      offset: const Offset(0, 2),
-                    ),
-                  ],
-                ),
-                child: Row(
-                  children: [
-                    // Peninsular & East Malaysia Custom Painted Vector Map
-                    Expanded(
-                      flex: 7,
-                      child: SizedBox(
-                        height: 120,
-                        child: CustomPaint(
-                          painter: FullMalaysiaMapPainter(pinColor: primaryPurple),
-                        ),
-                      ),
-                    ),
-                    Expanded(
-                      flex: 3,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Text("States Visited", style: TextStyle(color: greyText, fontSize: 11, fontWeight: FontWeight.w500)),
-                          const SizedBox(height: 4),
-                          Text(
-                            "${state.visitedStatesCount} / 16",
-                            style: TextStyle(fontWeight: FontWeight.w800, color: darkText, fontSize: 20),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        );
-      },
-    );
-  }
-
-  Widget _buildPassportStat(String topLabel, String value, String bottomLabel) {
-    return Container(
-      padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 2),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
-      ),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Text(topLabel, style: TextStyle(fontSize: 10, color: greyText)),
-          const SizedBox(height: 4),
-          Text(value, style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18, color: darkText)),
-          const SizedBox(height: 2),
-          Text(bottomLabel, style: TextStyle(fontSize: 10, color: greyText)),
-        ],
-      ),
-    );
-  }
-
-  void _showPassportBookletModal(BuildContext context, AppState state) {
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (_) => Container(
-        height: MediaQuery.of(context).size.height * 0.70,
-        decoration: BoxDecoration(
-          color: darkPurple,
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
         ),
-        padding: const EdgeInsets.all(24),
-        child: Column(
+      ),
+      body: _loading
+          ? const Center(
+        child: CircularProgressIndicator(),
+      )
+          : RefreshIndicator(
+        color: purple,
+        onRefresh: _loadPassportData,
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
           children: [
-            Container(
-              width: 36,
-              height: 4,
-              decoration: BoxDecoration(color: Colors.white24, borderRadius: BorderRadius.circular(2)),
+            _buildPassportCover(),
+
+            const SizedBox(height: 24),
+
+            _buildSectionTitle(
+              'Traveller Information',
+              'Your digital passport identity',
             ),
-            const SizedBox(height: 16),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                const Row(
-                  children: [
-                    Icon(Icons.shield_rounded, color: Color(0xFFFFB800), size: 24),
-                    SizedBox(width: 8),
-                    Text(
-                      "PASPORT MALAYSIA GO",
-                      style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 14, letterSpacing: 1.2),
-                    ),
-                  ],
-                ),
-                IconButton(
-                  icon: const Icon(Icons.close, color: Colors.white70),
-                  onPressed: () => Navigator.pop(context),
-                ),
-              ],
+
+            const SizedBox(height: 12),
+
+            _buildTravellerInformation(),
+
+            const SizedBox(height: 28),
+
+            _buildSectionTitle(
+              'Journey Summary',
+              'Your travel achievements so far',
             ),
-            const Divider(color: Colors.white24, height: 24),
-            Expanded(
-              child: Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(18),
-                decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(20)),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        CircleAvatar(
-                          radius: 26,
-                          backgroundColor: primaryPurple,
-                          child: const Icon(Icons.person, color: Colors.white, size: 28),
-                        ),
-                        const SizedBox(width: 12),
-                        Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(state.userName, style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: darkText)),
-                            const Text("Passport No: MY-GO-2026-88", style: TextStyle(color: Color(0xFF64748B), fontSize: 11)),
-                            Text("Rank: Level ${state.userLevel} ${state.userRole}", style: TextStyle(color: primaryPurple, fontWeight: FontWeight.bold, fontSize: 11)),
-                          ],
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 18),
-                    Text("Official Stamps Unlocked:", style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: darkText)),
-                    const SizedBox(height: 12),
-                    Expanded(
-                      child: GridView.count(
-                        crossAxisCount: 3,
-                        crossAxisSpacing: 8,
-                        mainAxisSpacing: 8,
-                        children: [
-                          _buildStamp('Melaka', 'VERIFIED'),
-                          _buildStamp('Penang', 'VERIFIED'),
-                          _buildStamp('Batu Caves', 'VERIFIED'),
-                          _buildStamp('Kinabalu', 'VERIFIED'),
-                          _buildStamp('Sarawak', 'VERIFIED'),
-                          _buildStamp('Ipoh', 'LOCKED', isLocked: true),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+
+            const SizedBox(height: 12),
+
+            _buildJourneySummary(),
+
+            const SizedBox(height: 28),
+
+            _buildSectionTitle(
+              'Passport Stamps',
+              'Collect stamps as you explore Malaysia',
             ),
+
+            const SizedBox(height: 12),
+
+            _buildPassportStamps(),
+
+            const SizedBox(height: 28),
+
+            _buildSectionTitle(
+              'Postcard Book',
+              'Keep your favourite travel memories',
+            ),
+
+            const SizedBox(height: 12),
+
+            _buildPostcardBook(),
+
+            const SizedBox(height: 28),
+
+            _buildMilestoneCard(),
+
+            const SizedBox(height: 28),
+
+            _buildPassportFooter(),
           ],
         ),
       ),
     );
   }
 
-  Widget _buildStamp(String title, String status, {bool isLocked = false}) {
+  // ============================================================
+  // PASSPORT COVER
+  // ============================================================
+
+  Widget _buildPassportCover() {
     return Container(
-      padding: const EdgeInsets.all(6),
+      height: 290,
       decoration: BoxDecoration(
-        color: isLocked ? const Color(0xFFF1F5F9) : const Color(0xFFF3E8FF),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: isLocked ? const Color(0xFFCBD5E1) : primaryPurple, width: 1.2),
-      ),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(
-            isLocked ? Icons.lock_outline_rounded : Icons.verified_rounded,
-            color: isLocked ? const Color(0xFF94A3B8) : primaryPurple,
-            size: 18,
+        borderRadius: BorderRadius.circular(24),
+        gradient: const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            darkPurple,
+            purple,
+            Color(0xFF7C3AED),
+          ],
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: purple.withOpacity(0.25),
+            blurRadius: 20,
+            offset: const Offset(0, 10),
           ),
-          const SizedBox(height: 2),
-          Text(title, style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: isLocked ? const Color(0xFF94A3B8) : darkText), maxLines: 1),
-          Text(status, style: TextStyle(fontSize: 8, fontWeight: FontWeight.bold, color: isLocked ? const Color(0xFF94A3B8) : primaryPurple)),
+        ],
+      ),
+      child: Stack(
+        children: [
+          // Decorative circles
+          Positioned(
+            right: -35,
+            top: -35,
+            child: Container(
+              width: 130,
+              height: 130,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                border: Border.all(
+                  color: Colors.white.withOpacity(0.08),
+                  width: 20,
+                ),
+              ),
+            ),
+          ),
+
+          Positioned(
+            left: -50,
+            bottom: -60,
+            child: Container(
+              width: 150,
+              height: 150,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                border: Border.all(
+                  color: Colors.white.withOpacity(0.07),
+                  width: 18,
+                ),
+              ),
+            ),
+          ),
+
+          Padding(
+            padding: const EdgeInsets.all(22),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      width: 48,
+                      height: 48,
+                      decoration: BoxDecoration(
+                        color: Colors.white.withOpacity(0.14),
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(
+                          color: Colors.white.withOpacity(0.2),
+                        ),
+                      ),
+                      child: const Icon(
+                        Icons.flight_takeoff_rounded,
+                        color: Colors.white,
+                        size: 25,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    const Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'MALAYSIA GO',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 19,
+                              fontWeight: FontWeight.w900,
+                              letterSpacing: 1.4,
+                            ),
+                          ),
+                          SizedBox(height: 2),
+                          Text(
+                            'DIGITAL TRAVEL PASSPORT',
+                            style: TextStyle(
+                              color: Colors.white70,
+                              fontSize: 9,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: 1.1,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+
+                const Spacer(),
+
+                const Text(
+                  'TRAVELLER',
+                  style: TextStyle(
+                    color: Colors.white60,
+                    fontSize: 10,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 1.5,
+                  ),
+                ),
+
+                const SizedBox(height: 4),
+
+                Text(
+                  _userName.toUpperCase(),
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 23,
+                    fontWeight: FontWeight.w900,
+                    letterSpacing: 0.5,
+                  ),
+                ),
+
+                const SizedBox(height: 14),
+
+                Row(
+                  children: [
+                    _buildCoverInfo(
+                      'LEVEL',
+                      '$_level',
+                    ),
+                    const SizedBox(width: 28),
+                    _buildCoverInfo(
+                      'ROLE',
+                      _role.toUpperCase(),
+                    ),
+                    const SizedBox(width: 28),
+                    _buildCoverInfo(
+                      'XP',
+                      '${_xp}',
+                    ),
+                  ],
+                ),
+
+                const Spacer(),
+
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const Text(
+                      'MALAYSIA',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w900,
+                        letterSpacing: 3,
+                      ),
+                    ),
+                    Container(
+                      width: 48,
+                      height: 48,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: gold,
+                          width: 2,
+                        ),
+                      ),
+                      child: const Center(
+                        child: Text(
+                          'MY\nGO',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            color: gold,
+                            fontSize: 10,
+                            fontWeight: FontWeight.w900,
+                            height: 1.0,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
         ],
       ),
     );
   }
-}
 
-// CUSTOM VECTOR PAINTER: MALAYSIA MAP (PENINSULAR & EAST MALAYSIA)
-class FullMalaysiaMapPainter extends CustomPainter {
-  final Color pinColor;
-
-  FullMalaysiaMapPainter({required this.pinColor});
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final landPaint = Paint()
-      ..color = const Color(0xFFD1FAE5)
-      ..style = PaintingStyle.fill;
-
-    final borderPaint = Paint()
-      ..color = const Color(0xFFA7F3D0)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.0;
-
-    // West Malaysia (Peninsular)
-    final Path westMalaysia = Path()
-      ..moveTo(size.width * 0.12, size.height * 0.22)
-      ..quadraticBezierTo(size.width * 0.22, size.height * 0.12, size.width * 0.32, size.height * 0.28)
-      ..quadraticBezierTo(size.width * 0.38, size.height * 0.45, size.width * 0.35, size.height * 0.65)
-      ..quadraticBezierTo(size.width * 0.28, size.height * 0.88, size.width * 0.20, size.height * 0.72)
-      ..quadraticBezierTo(size.width * 0.08, size.height * 0.45, size.width * 0.12, size.height * 0.22)
-      ..close();
-
-    canvas.drawPath(westMalaysia, landPaint);
-    canvas.drawPath(westMalaysia, borderPaint);
-
-    // East Malaysia (Sabah & Sarawak)
-    final Path eastMalaysia = Path()
-      ..moveTo(size.width * 0.48, size.height * 0.70)
-      ..quadraticBezierTo(size.width * 0.58, size.height * 0.50, size.width * 0.72, size.height * 0.32)
-      ..quadraticBezierTo(size.width * 0.82, size.height * 0.22, size.width * 0.86, size.height * 0.45)
-      ..quadraticBezierTo(size.width * 0.88, size.height * 0.75, size.width * 0.68, size.height * 0.88)
-      ..quadraticBezierTo(size.width * 0.52, size.height * 0.82, size.width * 0.48, size.height * 0.70)
-      ..close();
-
-    canvas.drawPath(eastMalaysia, landPaint);
-    canvas.drawPath(eastMalaysia, borderPaint);
-
-    // Purple Map Pins
-    final List<Offset> pins = [
-      Offset(size.width * 0.15, size.height * 0.28), // Penang
-      Offset(size.width * 0.22, size.height * 0.52), // KL / Selangor
-      Offset(size.width * 0.26, size.height * 0.68), // Melaka
-      Offset(size.width * 0.30, size.height * 0.42), // Pahang
-      Offset(size.width * 0.58, size.height * 0.70), // Sarawak
-      Offset(size.width * 0.78, size.height * 0.35), // Sabah
-    ];
-
-    for (var pin in pins) {
-      _drawMapPin(canvas, pin, pinColor);
-    }
+  Widget _buildCoverInfo(String label, String value) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: const TextStyle(
+            color: Colors.white54,
+            fontSize: 8,
+            fontWeight: FontWeight.w700,
+            letterSpacing: 1,
+          ),
+        ),
+        const SizedBox(height: 3),
+        Text(
+          value,
+          style: const TextStyle(
+            color: Colors.white,
+            fontSize: 13,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+      ],
+    );
   }
 
-  void _drawMapPin(Canvas canvas, Offset center, Color color) {
-    final pinPaint = Paint()
-      ..color = color
-      ..style = PaintingStyle.fill;
+  // ============================================================
+  // TRAVELLER INFORMATION
+  // ============================================================
+  Widget _buildTravellerInformation() {
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(
+          color: const Color(0xFFE5E7EB),
+        ),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 58,
+            height: 58,
+            decoration: BoxDecoration(
+              color: lightPurple,
+              shape: BoxShape.circle,
+              border: Border.all(
+                color: purple.withOpacity(0.15),
+                width: 2,
+              ),
+            ),
+            child: const Icon(
+              Icons.person_rounded,
+              color: purple,
+              size: 30,
+            ),
+          ),
 
-    final innerCirclePaint = Paint()
-      ..color = Colors.white
-      ..style = PaintingStyle.fill;
+          const SizedBox(width: 14),
 
-    final Path pinPath = Path()
-      ..moveTo(center.dx, center.dy)
-      ..cubicTo(center.dx - 5, center.dy - 6, center.dx - 5, center.dy - 12, center.dx, center.dy - 12)
-      ..cubicTo(center.dx + 5, center.dy - 12, center.dx + 5, center.dy - 6, center.dx, center.dy)
-      ..close();
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  _userName,
+                  style: const TextStyle(
+                    color: darkText,
+                    fontSize: 17,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  _role.toUpperCase(),
+                  style: const TextStyle(
+                    color: greyText,
+                    fontSize: 13,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    const Icon(
+                      Icons.verified_rounded,
+                      size: 15,
+                      color: gold,
+                    ),
+                    const SizedBox(width: 5),
+                    Text(
+                      'Malaysia Explorer',
+                      style: TextStyle(
+                        color: purple,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
 
-    canvas.drawPath(pinPath, pinPaint);
-    canvas.drawCircle(Offset(center.dx, center.dy - 7.5), 1.8, innerCirclePaint);
+          Container(
+            padding: const EdgeInsets.symmetric(
+              horizontal: 10,
+              vertical: 7,
+            ),
+            decoration: BoxDecoration(
+              color: lightPurple,
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Text(
+              'LV.$_level',
+              style: const TextStyle(
+                color: purple,
+                fontSize: 12,
+                fontWeight: FontWeight.w900,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+  // ============================================================
+  // JOURNEY SUMMARY
+  // ============================================================
+  Widget _buildJourneySummary() {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(
+          color: const Color(0xFFE5E7EB),
+        ),
+      ),
+      child: GridView.count(
+        crossAxisCount: 2,
+        shrinkWrap: true,
+        physics: const NeverScrollableScrollPhysics(),
+        childAspectRatio: 1.65,
+        crossAxisSpacing: 10,
+        mainAxisSpacing: 10,
+        children: [
+          _buildJourneyStat(
+            Icons.location_on_rounded,
+            '$_visitedAttractions',
+            'Attractions',
+          ),
+          _buildJourneyStat(
+            Icons.route_rounded,
+            '$_completedTrails',
+            'Trails',
+          ),
+          _buildJourneyStat(
+            Icons.map_rounded,
+            '$_visitedStates',
+            'States',
+          ),
+          _buildJourneyStat(
+            Icons.emoji_events_rounded,
+            '$_unlockedBadges',
+            'Badges',
+          ),
+        ],
+      ),
+    );
+  }
+  Widget _buildJourneyStat(
+      IconData icon,
+      String value,
+      String label,
+      ) {
+    return Container(
+      padding: const EdgeInsets.all(13),
+      decoration: BoxDecoration(
+        color: lightPurple,
+        borderRadius: BorderRadius.circular(15),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 38,
+            height: 38,
+            decoration: BoxDecoration(
+              color: purple.withOpacity(0.1),
+              borderRadius: BorderRadius.circular(11),
+            ),
+            child: Icon(
+              icon,
+              color: purple,
+              size: 20,
+            ),
+          ),
+
+          const SizedBox(width: 10),
+
+          Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                value,
+                style: const TextStyle(
+                  color: darkText,
+                  fontSize: 17,
+                  fontWeight: FontWeight.w900,
+                ),
+              ),
+              Text(
+                label,
+                style: const TextStyle(
+                  color: greyText,
+                  fontSize: 10,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ============================================================
+  // PASSPORT STAMPS
+  // ============================================================
+
+  Widget _buildPassportStamps() {
+    final unlockedCount =
+        stamps.where((stamp) => stamp['unlocked'] == true).length;
+
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: paper,
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(
+          color: const Color(0xFFE7E1D5),
+        ),
+      ),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              const Icon(
+                Icons.local_activity_rounded,
+                color: purple,
+                size: 21,
+              ),
+              const SizedBox(width: 8),
+              const Expanded(
+                child: Text(
+                  'COLLECTED STAMPS',
+                  style: TextStyle(
+                    color: darkText,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w900,
+                    letterSpacing: 1,
+                  ),
+                ),
+              ),
+              Text(
+                '$unlockedCount / ${stamps.length}',
+                style: const TextStyle(
+                  color: purple,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ],
+          ),
+
+          const SizedBox(height: 18),
+
+          GridView.builder(
+            itemCount: stamps.length,
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            gridDelegate:
+            const SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: 3,
+              crossAxisSpacing: 12,
+              mainAxisSpacing: 16,
+              childAspectRatio: 0.86,
+            ),
+            itemBuilder: (context, index) {
+              final stamp = stamps[index];
+
+              return _buildStamp(
+                stateValue: stamp['state'],
+                place: stamp['place'],
+                icon: stamp['icon'],
+                unlocked: stamp['unlocked'],
+              );
+            },
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildStamp({
+        required String stateValue,
+        required String place,
+        required IconData icon,
+        required bool unlocked,
+      }) {
+    return Column(
+      children: [
+        Expanded(
+          child: AspectRatio(
+            aspectRatio: 1,
+            child: Container(
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: unlocked
+                    ? purple.withOpacity(0.08)
+                    : Colors.grey.withOpacity(0.06),
+                border: Border.all(
+                  color: unlocked
+                      ? purple.withOpacity(0.55)
+                      : Colors.grey.withOpacity(0.25),
+                  width: 2,
+                ),
+              ),
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  Container(
+                    margin: const EdgeInsets.all(7),
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: unlocked
+                            ? purple.withOpacity(0.3)
+                            : Colors.grey.withOpacity(0.2),
+                      ),
+                    ),
+                  ),
+
+                  Icon(
+                    unlocked ? icon : Icons.lock_rounded,
+                    color: unlocked
+                        ? purple
+                        : Colors.grey.shade400,
+                    size: 27,
+                  ),
+
+                  if (unlocked)
+                    Positioned(
+                      bottom: 13,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: paper,
+                          borderRadius: BorderRadius.circular(4),
+                        ),
+                        child: Text(
+                          stateValue,
+                          style: const TextStyle(
+                            color: purple,
+                            fontSize: 7,
+                            fontWeight: FontWeight.w900,
+                            letterSpacing: 0.7,
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+
+        const SizedBox(height: 6),
+
+        Text(
+          place,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            color: unlocked ? darkText : greyText,
+            fontSize: 10,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+      ],
+    );
+  }
+
+  // ============================================================
+  // POSTCARD BOOK
+  // ============================================================
+
+  Widget _buildPostcardBook() {
+    final collected =
+        postcards.where((postcard) => postcard['collected'] == true).length;
+
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: paper,
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(
+          color: const Color(0xFFE7E1D5),
+        ),
+      ),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 42,
+                height: 42,
+                decoration: BoxDecoration(
+                  color: gold.withOpacity(0.12),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: const Icon(
+                  Icons.photo_library_rounded,
+                  color: gold,
+                  size: 22,
+                ),
+              ),
+
+              const SizedBox(width: 11),
+
+              const Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'MY POSTCARD COLLECTION',
+                      style: TextStyle(
+                        color: darkText,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w900,
+                        letterSpacing: 0.7,
+                      ),
+                    ),
+                    SizedBox(height: 3),
+                    Text(
+                      'Memories from places you have visited',
+                      style: TextStyle(
+                        color: greyText,
+                        fontSize: 10,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+
+              Text(
+                '$collected',
+                style: const TextStyle(
+                  color: purple,
+                  fontSize: 18,
+                  fontWeight: FontWeight.w900,
+                ),
+              ),
+            ],
+          ),
+
+          const SizedBox(height: 18),
+
+          GridView.builder(
+            itemCount: postcards.length,
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            gridDelegate:
+            const SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: 2,
+              crossAxisSpacing: 12,
+              mainAxisSpacing: 14,
+              childAspectRatio: 0.92,
+            ),
+            itemBuilder: (context, index) {
+              return _buildPostcard(postcards[index]);
+            },
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildPostcard(Map<String, dynamic> postcard) {
+    final bool collected = postcard['collected'] == true;
+
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: const Color(0xFFE5E7EB),
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.04),
+            blurRadius: 8,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: ClipRRect(
+              borderRadius: const BorderRadius.vertical(
+                top: Radius.circular(13),
+              ),
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  if (collected)
+                    Image.network(
+                      postcard['image'],
+                      fit: BoxFit.cover,
+                      errorBuilder: (context, error, stackTrace) {
+                        return Container(
+                          color: lightPurple,
+                          child: const Icon(
+                            Icons.image_not_supported_rounded,
+                            color: purple,
+                          ),
+                        );
+                      },
+                    )
+                  else
+                    Container(
+                      color: const Color(0xFFE5E7EB),
+                      child: const Center(
+                        child: Icon(
+                          Icons.lock_outline_rounded,
+                          color: Colors.grey,
+                          size: 30,
+                        ),
+                      ),
+                    ),
+
+                  if (collected)
+                    Positioned(
+                      top: 8,
+                      right: 8,
+                      child: Container(
+                        padding: const EdgeInsets.all(5),
+                        decoration: const BoxDecoration(
+                          color: Colors.white,
+                          shape: BoxShape.circle,
+                        ),
+                        child: const Icon(
+                          Icons.check_rounded,
+                          color: purple,
+                          size: 15,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+
+          Padding(
+            padding: const EdgeInsets.fromLTRB(10, 9, 10, 10),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  postcard['state'],
+                  style: const TextStyle(
+                    color: purple,
+                    fontSize: 9,
+                    fontWeight: FontWeight.w900,
+                    letterSpacing: 1,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  postcard['place'],
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: darkText,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ============================================================
+  // MILESTONE
+  // ============================================================
+
+  Widget _buildMilestoneCard() {
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          colors: [
+            lightPurple,
+            Colors.white,
+          ],
+        ),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(
+          color: purple.withOpacity(0.12),
+        ),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 54,
+            height: 54,
+            decoration: BoxDecoration(
+              color: gold.withOpacity(0.12),
+              shape: BoxShape.circle,
+            ),
+            child: const Icon(
+              Icons.emoji_events_rounded,
+              color: gold,
+              size: 29,
+            ),
+          ),
+
+          const SizedBox(width: 14),
+
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'TRAVEL MILESTONE',
+                  style: TextStyle(
+                    color: purple,
+                    fontSize: 10,
+                    fontWeight: FontWeight.w900,
+                    letterSpacing: 1.2,
+                  ),
+                ),
+
+                const SizedBox(height: 5),
+
+                Text(
+                  _visitedStates >= 9
+                      ? 'Malaysia Explorer'
+                      : 'Keep Exploring!',
+                  style: const TextStyle(
+                    color: darkText,
+                    fontSize: 16,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+
+                const SizedBox(height: 3),
+
+                Text(
+                  '$_visitedStates states discovered so far',
+                  style: const TextStyle(
+                    color: greyText,
+                    fontSize: 11,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ============================================================
+  // SECTION TITLE
+  // ============================================================
+
+  Widget _buildSectionTitle(
+      String title,
+      String subtitle,
+      ) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          title,
+          style: const TextStyle(
+            color: darkText,
+            fontSize: 19,
+            fontWeight: FontWeight.w900,
+          ),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          subtitle,
+          style: const TextStyle(
+            color: greyText,
+            fontSize: 12,
+          ),
+        ),
+      ],
+    );
+  }
+
+  // ============================================================
+  // FOOTER
+  // ============================================================
+
+  Widget _buildPassportFooter() {
+    return Column(
+      children: [
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.symmetric(
+            vertical: 20,
+            horizontal: 16,
+          ),
+          decoration: BoxDecoration(
+            color: darkPurple,
+            borderRadius: BorderRadius.circular(20),
+          ),
+          child: Column(
+            children: [
+              Container(
+                width: 52,
+                height: 52,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                    color: gold,
+                    width: 2,
+                  ),
+                ),
+                child: const Icon(
+                  Icons.flight_takeoff_rounded,
+                  color: gold,
+                  size: 25,
+                ),
+              ),
+
+              const SizedBox(height: 10),
+
+              const Text(
+                'KEEP EXPLORING MALAYSIA',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w900,
+                  letterSpacing: 1.2,
+                ),
+              ),
+
+              const SizedBox(height: 5),
+
+              const Text(
+                'Every destination becomes part of your story.',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: Colors.white70,
+                  fontSize: 11,
+                ),
+              ),
+            ],
+          ),
+        ),
+
+        const SizedBox(height: 16),
+
+        const Text(
+          'MALAYSIA GO • DIGITAL TRAVEL PASSPORT',
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            color: greyText,
+            fontSize: 9,
+            fontWeight: FontWeight.w700,
+            letterSpacing: 0.8,
+          ),
+        ),
+      ],
+    );
+  }
 }

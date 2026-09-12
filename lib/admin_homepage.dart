@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
 import 'database/database_link.dart';
-import 'admin_mini_challenge_review_page.dart';
 
 class AdminHomePage extends StatefulWidget {
   const AdminHomePage({
@@ -408,40 +407,6 @@ class _AdminHomePageState
               // =============================================
               // ADMIN FUNCTIONS
               // =============================================
-
-              // =============================================
-              // MINI CHALLENGE REVIEW
-              // =============================================
-
-              _buildManagementTile(
-                icon:
-                Icons.fact_check_rounded,
-                title:
-                'Mini Challenge Review',
-                subtitle:
-                'Review user photo submissions',
-                iconBackground:
-                const Color(
-                  0xFFFFF4E3,
-                ),
-                iconColor:
-                const Color(
-                  0xFFF09B24,
-                ),
-                onTap: () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) =>
-                      const AdminMiniChallengeReviewPage(),
-                    ),
-                  );
-                },
-              ),
-
-              const SizedBox(
-                height: 12,
-              ),
 
               _buildManagementTile(
                 icon:

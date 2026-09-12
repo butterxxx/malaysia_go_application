@@ -2,12 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'database/database_link.dart';
-import 'login_page.dart';
+import 'app_theme.dart';
 
 class ResetPasswordPage extends StatefulWidget {
-  const ResetPasswordPage({
-    super.key,
-  });
+  const ResetPasswordPage({super.key});
 
   @override
   State<ResetPasswordPage> createState() =>
@@ -16,1123 +14,440 @@ class ResetPasswordPage extends StatefulWidget {
 
 class _ResetPasswordPageState
     extends State<ResetPasswordPage> {
-  final _formKey =
+  final GlobalKey<FormState> _formKey =
   GlobalKey<FormState>();
 
-  final TextEditingController
-  passwordController =
+  final TextEditingController _passwordController =
   TextEditingController();
 
   final TextEditingController
-  confirmPasswordController =
+  _confirmPasswordController =
   TextEditingController();
 
-  bool obscurePassword = true;
-  bool obscureConfirmPassword = true;
-  bool isLoading = false;
+  bool _obscurePassword = true;
+  bool _obscureConfirmPassword = true;
+  bool _isLoading = false;
 
-  static const Color navy =
-  Color(0xFF064A86);
-
-  static const Color lightBlue =
-  Color(0xFFF3F8FF);
-
-  static const Color orange =
-  Color(0xFFFFB51B);
-
-  static const Color greyText =
-  Color(0xFF7A8499);
+  static const Color navy = Color(0xFF064A86);
+  static const Color lightBlue = Color(0xFFF3F8FF);
+  static const Color orange = Color(0xFFFFB51B);
+  static const Color greyText = Color(0xFF7A8499);
 
   @override
   void dispose() {
-    passwordController.dispose();
-    confirmPasswordController.dispose();
-
+    _passwordController.dispose();
+    _confirmPasswordController.dispose();
     super.dispose();
   }
 
-  // =========================================================
-  // PASSWORD VALIDATION
-  // =========================================================
-
-  String? _validatePassword(
-      String? value,
-      ) {
-    final String password =
-        value ?? '';
-
-    if (password.isEmpty) {
-      return 'Please enter a new password.';
-    }
-
-    if (password.length < 8) {
-      return 'Password must be at least 8 characters.';
-    }
-
-    if (!RegExp(r'[A-Z]')
-        .hasMatch(password)) {
-      return 'Include at least one uppercase letter.';
-    }
-
-    if (!RegExp(r'[a-z]')
-        .hasMatch(password)) {
-      return 'Include at least one lowercase letter.';
-    }
-
-    if (!RegExp(r'[0-9]')
-        .hasMatch(password)) {
-      return 'Include at least one number.';
-    }
-
-    if (!RegExp(
-      r'''[!@#$%^&*(),.?":{}|<>_\-+=/\\]''',
-    ).hasMatch(password)) {
-      return 'Include at least one special character.';
-    }
-
-    return null;
-  }
-
-  // =========================================================
-  // CONFIRM PASSWORD VALIDATION
-  // =========================================================
-
-  String? _validateConfirmPassword(
-      String? value,
-      ) {
-    final String confirmPassword =
-        value ?? '';
-
-    if (confirmPassword.isEmpty) {
-      return 'Please confirm your new password.';
-    }
-
-    if (confirmPassword !=
-        passwordController.text) {
-      return 'Passwords do not match.';
-    }
-
-    return null;
-  }
-
-  // =========================================================
-  // UPDATE PASSWORD
-  // =========================================================
-
   Future<void> _updatePassword() async {
-    FocusScope.of(context).unfocus();
-
-    final bool valid =
-        _formKey.currentState
-            ?.validate() ??
-            false;
-
-    if (!valid) {
+    if (!_formKey.currentState!.validate()) {
       return;
     }
 
+    FocusScope.of(context).unfocus();
+
     setState(() {
-      isLoading = true;
+      _isLoading = true;
     });
 
     try {
-      final String newPassword =
-          passwordController.text;
-
-      // =====================================================
-      // CHECK RECOVERY SESSION
-      // =====================================================
-
-      final Session? session =
-          DatabaseLink
-              .client
-              .auth
-              .currentSession;
-
-      if (session == null) {
-        throw const AuthException(
-          'Your password reset link has expired or is invalid. Please request a new reset link.',
-        );
-      }
-
-      // =====================================================
-      // UPDATE PASSWORD
-      // =====================================================
-      //
-      // Supabase automatically prevents:
-      //
-      // New Password == Current Password
-      //
-      // If same:
-      // Auth error = same_password
-      //
-
-      await DatabaseLink.client.auth
-          .updateUser(
+      await DatabaseLink.client.auth.updateUser(
         UserAttributes(
-          password: newPassword,
+          password: _passwordController.text,
         ),
       );
 
-      if (!mounted) {
-        return;
-      }
+      if (!mounted) return;
+
+      setState(() {
+        _isLoading = false;
+      });
 
       await _showSuccessDialog();
-    }
+    } on AuthException catch (e) {
+      if (!mounted) return;
 
-    // =======================================================
-    // SUPABASE AUTH ERROR
-    // =======================================================
+      setState(() {
+        _isLoading = false;
+      });
 
-    on AuthException catch (e) {
-      if (!mounted) {
-        return;
-      }
-
-      String message =
-          e.message;
-
-      final String lowerMessage =
-      e.message
-          .toLowerCase();
-
-      // =====================================================
-      // SAME PASSWORD
-      // =====================================================
-
-      if (
-      lowerMessage.contains(
-        'same_password',
-      ) ||
-          lowerMessage.contains(
-            'same password',
-          ) ||
-          lowerMessage.contains(
-            'different password',
-          ) ||
-          lowerMessage.contains(
-            'new password should be different',
-          )) {
-        message =
-        'New password cannot be the same as your current password. Please choose a different password.';
-      }
-
-      // =====================================================
-      // WEAK PASSWORD
-      // =====================================================
-
-      else if (
-      lowerMessage.contains(
-        'weak password',
-      ) ||
-          lowerMessage.contains(
-            'password is too weak',
-          )) {
-        message =
-        'Your new password is too weak. Please choose a stronger password.';
-      }
-
-      // =====================================================
-      // EXPIRED / INVALID SESSION
-      // =====================================================
-
-      else if (
-      lowerMessage.contains(
-        'expired',
-      ) ||
-          lowerMessage.contains(
-            'invalid session',
-          ) ||
-          lowerMessage.contains(
-            'session not found',
-          )) {
-        message =
-        'Your password reset link has expired or is invalid. Please request a new reset link.';
-      }
-
-      _showErrorMessage(
-        message,
+      _showError(
+        e.message.isNotEmpty
+            ? e.message
+            : 'Unable to update your password.',
       );
-    }
+    } catch (e) {
+      if (!mounted) return;
 
-    // =======================================================
-    // OTHER ERROR
-    // =======================================================
+      setState(() {
+        _isLoading = false;
+      });
 
-    catch (e) {
-      debugPrint(
-        'RESET PASSWORD ERROR: $e',
-      );
-
-      if (!mounted) {
-        return;
-      }
-
-      _showErrorMessage(
+      _showError(
         'Unable to update your password. Please try again.',
       );
-    } finally {
-      if (mounted) {
-        setState(() {
-          isLoading = false;
-        });
-      }
     }
   }
 
-  // =========================================================
-  // SUCCESS DIALOG
-  // =========================================================
-
-  Future<void>
-  _showSuccessDialog() async {
+  Future<void> _showSuccessDialog() async {
     await showDialog<void>(
       context: context,
       barrierDismissible: false,
-      builder: (
-          BuildContext dialogContext,
-          ) {
-        return Dialog(
-          backgroundColor:
-          Colors.transparent,
-          insetPadding:
-          const EdgeInsets
-              .symmetric(
-            horizontal: 28,
+      builder: (dialogContext) {
+        return AlertDialog(
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
           ),
-          child: Container(
-            padding:
-            const EdgeInsets
-                .fromLTRB(
-              24,
-              28,
-              24,
-              22,
-            ),
-            decoration:
-            BoxDecoration(
-              color:
-              Colors.white,
-              borderRadius:
-              BorderRadius
-                  .circular(
-                30,
-              ),
-              boxShadow:
-              const [
-                BoxShadow(
-                  color:
-                  Color(
-                    0x25000000,
-                  ),
-                  blurRadius:
-                  30,
-                  offset:
-                  Offset(
-                    0,
-                    12,
-                  ),
-                ),
-              ],
-            ),
-            child: Column(
-              mainAxisSize:
-              MainAxisSize.min,
-              children: [
-                // ===========================================
-                // SUCCESS ICON
-                // ===========================================
-
-                Container(
-                  width: 92,
-                  height: 92,
-                  decoration:
-                  const BoxDecoration(
-                    shape:
-                    BoxShape.circle,
-                    color:
-                    Color(
-                      0xFFEAF6FF,
-                    ),
-                  ),
-                  child:
-                  const Icon(
-                    Icons
-                        .check_circle_rounded,
-                    color:
-                    Color(
-                      0xFF2E7CF6,
-                    ),
-                    size:
-                    68,
-                  ),
-                ),
-
-                const SizedBox(
-                  height: 20,
-                ),
-
-                // ===========================================
-                // TITLE
-                // ===========================================
-
-                const Text(
-                  'Password Updated!',
-                  textAlign:
-                  TextAlign.center,
-                  style:
-                  TextStyle(
-                    color:
-                    navy,
-                    fontSize:
-                    24,
-                    fontWeight:
-                    FontWeight
-                        .w800,
-                  ),
-                ),
-
-                const SizedBox(
-                  height: 9,
-                ),
-
-                const Text(
-                  'Your password has been changed successfully. You can now log in using your new password.',
-                  textAlign:
-                  TextAlign.center,
-                  style:
-                  TextStyle(
-                    color:
-                    greyText,
-                    fontSize:
-                    13,
-                    height:
-                    1.5,
-                  ),
-                ),
-
-                const SizedBox(
-                  height: 24,
-                ),
-
-                // ===========================================
-                // BACK TO LOGIN
-                // ===========================================
-
-                SizedBox(
-                  width:
-                  double.infinity,
-                  height:
-                  51,
-                  child:
-                  ElevatedButton(
-                    onPressed:
-                        () async {
-                      // Recovery session 已经完成。
-                      // 清除 session，
-                      // 要求用户用新 password 登录。
-
-                      await DatabaseLink
-                          .client
-                          .auth
-                          .signOut();
-
-                      if (!mounted) {
-                        return;
-                      }
-
-                      // Close dialog
-                      Navigator.of(
-                        dialogContext,
-                      ).pop();
-
-                      if (!mounted) {
-                        return;
-                      }
-
-                      // Back to Login Page
-                      Navigator.of(
-                        context,
-                      ).pushAndRemoveUntil(
-                        MaterialPageRoute(
-                          builder:
-                              (_) =>
-                          const LoginPage(),
-                        ),
-                            (route) =>
-                        false,
-                      );
-                    },
-                    style:
-                    ElevatedButton
-                        .styleFrom(
-                      backgroundColor:
-                      navy,
-                      foregroundColor:
-                      Colors.white,
-                      elevation:
-                      4,
-                      shadowColor:
-                      const Color(
-                        0x55064A86,
-                      ),
-                      shape:
-                      RoundedRectangleBorder(
-                        borderRadius:
-                        BorderRadius
-                            .circular(
-                          26,
-                        ),
-                      ),
-                    ),
-                    child:
-                    const Text(
-                      'Back to Login',
-                      style:
-                      TextStyle(
-                        fontSize:
-                        15,
-                        fontWeight:
-                        FontWeight
-                            .w800,
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        );
-      },
-    );
-  }
-
-  // =========================================================
-  // ERROR MESSAGE
-  // =========================================================
-
-  void _showErrorMessage(
-      String message,
-      ) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          behavior:
-          SnackBarBehavior
-              .floating,
-          margin:
-          const EdgeInsets
-              .all(
-            18,
-          ),
-          backgroundColor:
-          const Color(
-            0xFFD64545,
-          ),
-          shape:
-          RoundedRectangleBorder(
-            borderRadius:
-            BorderRadius
-                .circular(
-              16,
-            ),
-          ),
-          content:
-          Row(
+          title: const Row(
             children: [
-              const Icon(
-                Icons
-                    .error_outline_rounded,
-                color:
-                Colors.white,
+              Icon(
+                Icons.check_circle_rounded,
+                color: Colors.green,
+                size: 30,
               ),
-
-              const SizedBox(
-                width:
-                10,
-              ),
-
+              SizedBox(width: 10),
               Expanded(
-                child:
-                Text(
-                  message,
-                  style:
-                  const TextStyle(
-                    color:
-                    Colors.white,
-                    fontWeight:
-                    FontWeight
-                        .w600,
+                child: Text(
+                  'Password Updated',
+                  style: TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.w800,
                   ),
                 ),
               ),
             ],
           ),
-        ),
-      );
+          content: const Text(
+            'Your password has been successfully changed. '
+                'You can now log in using your new password.',
+            style: TextStyle(
+              fontSize: 14,
+              height: 1.5,
+              color: greyText,
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () {
+                Navigator.of(dialogContext).pop();
+              },
+              child: const Text(
+                'Continue',
+                style: TextStyle(
+                  color: navy,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+
+    if (!mounted) return;
+
+    await DatabaseLink.client.auth.signOut();
+
+    if (!mounted) return;
+
+    Navigator.of(context).popUntil(
+          (route) => route.isFirst,
+    );
   }
 
-  // =========================================================
-  // INPUT DECORATION
-  // =========================================================
-
-  InputDecoration _inputDecoration({
-    required String hint,
-    required IconData icon,
-    Widget? suffixIcon,
-  }) {
-    return InputDecoration(
-      hintText:
-      hint,
-
-      hintStyle:
-      const TextStyle(
-        color:
-        Color(
-          0xFFADB5C4,
-        ),
-      ),
-
-      prefixIcon:
-      Icon(
-        icon,
-        color:
-        navy,
-      ),
-
-      suffixIcon:
-      suffixIcon,
-
-      filled:
-      true,
-
-      fillColor:
-      lightBlue,
-
-      contentPadding:
-      const EdgeInsets
-          .symmetric(
-        vertical:
-        17,
-      ),
-
-      errorMaxLines:
-      2,
-
-      border:
-      OutlineInputBorder(
-        borderRadius:
-        BorderRadius
-            .circular(
-          18,
-        ),
-        borderSide:
-        BorderSide.none,
-      ),
-
-      enabledBorder:
-      OutlineInputBorder(
-        borderRadius:
-        BorderRadius
-            .circular(
-          18,
-        ),
-        borderSide:
-        const BorderSide(
-          color:
-          Color(
-            0xFFE5EEFA,
-          ),
-        ),
-      ),
-
-      focusedBorder:
-      OutlineInputBorder(
-        borderRadius:
-        BorderRadius
-            .circular(
-          18,
-        ),
-        borderSide:
-        const BorderSide(
-          color:
-          navy,
-          width:
-          1.4,
-        ),
-      ),
-
-      errorBorder:
-      OutlineInputBorder(
-        borderRadius:
-        BorderRadius
-            .circular(
-          18,
-        ),
-        borderSide:
-        const BorderSide(
-          color:
-          Colors
-              .redAccent,
-          width:
-          1.2,
-        ),
-      ),
-
-      focusedErrorBorder:
-      OutlineInputBorder(
-        borderRadius:
-        BorderRadius
-            .circular(
-          18,
-        ),
-        borderSide:
-        const BorderSide(
-          color:
-          Colors
-              .redAccent,
-          width:
-          1.4,
-        ),
+  void _showError(String message) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(message),
+        backgroundColor: Colors.red.shade700,
+        behavior: SnackBarBehavior.floating,
       ),
     );
   }
 
-  // =========================================================
-  // BUILD
-  // =========================================================
+  InputDecoration _passwordDecoration({
+    required String hint,
+    required bool obscure,
+    required VoidCallback onToggle,
+  }) {
+    return InputDecoration(
+      hintText: hint,
+      hintStyle: const TextStyle(
+        color: greyText,
+      ),
+      prefixIcon: const Icon(
+        Icons.lock_outline_rounded,
+        color: navy,
+      ),
+      suffixIcon: IconButton(
+        onPressed: onToggle,
+        icon: Icon(
+          obscure
+              ? Icons.visibility_off_outlined
+              : Icons.visibility_outlined,
+          color: greyText,
+        ),
+      ),
+      filled: true,
+      fillColor: lightBlue,
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: BorderSide.none,
+      ),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: BorderSide.none,
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: const BorderSide(
+          color: navy,
+          width: 1.5,
+        ),
+      ),
+      errorBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: const BorderSide(
+          color: Colors.red,
+        ),
+      ),
+      focusedErrorBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: const BorderSide(
+          color: Colors.red,
+          width: 1.5,
+        ),
+      ),
+      contentPadding: const EdgeInsets.symmetric(
+        horizontal: 16,
+        vertical: 17,
+      ),
+    );
+  }
 
   @override
-  Widget build(
-      BuildContext context,
-      ) {
+  Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor:
-      Colors.white,
-      body:
-      SafeArea(
-        child:
-        SingleChildScrollView(
-          padding:
-          const EdgeInsets
-              .symmetric(
-            horizontal:
-            26,
+      backgroundColor: const Color(0xFFF7F8FA),
+      appBar: AppBar(
+        automaticallyImplyLeading: false,
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        title: const Text(
+          'Create New Password',
+          style: TextStyle(
+            color: AppColors.textDark,
+            fontWeight: FontWeight.bold,
           ),
-          child:
-          Form(
-            key:
-            _formKey,
-            autovalidateMode:
-            AutovalidateMode
-                .onUserInteraction,
-            child:
-            Column(
+        ),
+        centerTitle: true,
+      ),
+      body: SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.symmetric(
+            horizontal: 24,
+          ),
+          child: Form(
+            key: _formKey,
+            child: Column(
+              crossAxisAlignment:
+              CrossAxisAlignment.stretch,
               children: [
-                const SizedBox(
-                  height:
-                  42,
-                ),
+                const SizedBox(height: 30),
 
-                // ===========================================
-                // ICON
-                // ===========================================
-
-                Container(
-                  width:
-                  92,
-                  height:
-                  92,
-                  decoration:
-                  const BoxDecoration(
-                    shape:
-                    BoxShape
-                        .circle,
-                    color:
-                    Color(
-                      0xFFEAF4FF,
+                Center(
+                  child: Container(
+                    width: 90,
+                    height: 90,
+                    decoration: BoxDecoration(
+                      color: lightBlue,
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(
+                      Icons.lock_reset_rounded,
+                      size: 46,
+                      color: navy,
                     ),
                   ),
-                  child:
-                  const Icon(
-                    Icons
-                        .password_rounded,
-                    color:
-                    navy,
-                    size:
-                    46,
-                  ),
                 ),
 
-                const SizedBox(
-                  height:
-                  22,
-                ),
-
-                // ===========================================
-                // TITLE
-                // ===========================================
+                const SizedBox(height: 28),
 
                 const Text(
                   'Create New Password',
-                  textAlign:
-                  TextAlign
-                      .center,
-                  style:
-                  TextStyle(
-                    color:
-                    navy,
-                    fontSize:
-                    27,
-                    fontWeight:
-                    FontWeight
-                        .w800,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 27,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.textDark,
                   ),
                 ),
 
-                const SizedBox(
-                  height:
-                  8,
-                ),
+                const SizedBox(height: 12),
 
                 const Text(
-                  'Choose a strong password that is different from your current password.',
-                  textAlign:
-                  TextAlign
-                      .center,
-                  style:
-                  TextStyle(
-                    color:
-                    greyText,
-                    fontSize:
-                    14,
-                    height:
-                    1.5,
+                  'Enter a new password for your Malaysia GO '
+                      'account.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 15,
+                    height: 1.5,
+                    color: greyText,
                   ),
                 ),
 
-                const SizedBox(
-                  height:
-                  30,
-                ),
+                const SizedBox(height: 35),
 
-                // ===========================================
-                // NEW PASSWORD
-                // ===========================================
-
-                const Align(
-                  alignment:
-                  Alignment
-                      .centerLeft,
-                  child:
-                  Text(
-                    'New Password',
-                    style:
-                    TextStyle(
-                      color:
-                      Color(
-                        0xFF102A56,
-                      ),
-                      fontSize:
-                      15,
-                      fontWeight:
-                      FontWeight
-                          .w700,
-                    ),
+                const Text(
+                  'New Password',
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.textDark,
                   ),
                 ),
 
-                const SizedBox(
-                  height:
-                  8,
-                ),
+                const SizedBox(height: 9),
 
                 TextFormField(
-                  controller:
-                  passwordController,
-                  obscureText:
-                  obscurePassword,
-                  validator:
-                  _validatePassword,
+                  controller: _passwordController,
+                  obscureText: _obscurePassword,
                   textInputAction:
-                  TextInputAction
-                      .next,
-                  onChanged:
-                      (_) {
-                    if (confirmPasswordController
-                        .text
-                        .isNotEmpty) {
-                      _formKey
-                          .currentState
-                          ?.validate();
+                  TextInputAction.next,
+                  decoration: _passwordDecoration(
+                    hint: 'Enter new password',
+                    obscure: _obscurePassword,
+                    onToggle: () {
+                      setState(() {
+                        _obscurePassword =
+                        !_obscurePassword;
+                      });
+                    },
+                  ),
+                  validator: (value) {
+                    final password = value ?? '';
+
+                    if (password.isEmpty) {
+                      return 'Please enter a new password';
                     }
+
+                    if (password.length < 6) {
+                      return 'Password must be at least 6 characters';
+                    }
+
+                    return null;
                   },
-                  decoration:
-                  _inputDecoration(
-                    hint:
-                    'Enter new password',
-                    icon:
-                    Icons
-                        .lock_outline,
-                    suffixIcon:
-                    IconButton(
-                      onPressed:
-                          () {
-                        setState(
-                              () {
-                            obscurePassword =
-                            !obscurePassword;
-                          },
-                        );
-                      },
-                      icon:
-                      Icon(
-                        obscurePassword
-                            ? Icons
-                            .visibility_off_outlined
-                            : Icons
-                            .visibility_outlined,
-                        color:
-                        greyText,
-                      ),
-                    ),
+                ),
+
+                const SizedBox(height: 22),
+
+                const Text(
+                  'Confirm New Password',
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.textDark,
                   ),
                 ),
 
-                const SizedBox(
-                  height:
-                  8,
-                ),
-
-                const Align(
-                  alignment:
-                  Alignment
-                      .centerLeft,
-                  child:
-                  Text(
-                    'Use 8+ characters with uppercase, lowercase, number and special character. Do not reuse your current password.',
-                    style:
-                    TextStyle(
-                      color:
-                      Color(
-                        0xFF8E99AE,
-                      ),
-                      fontSize:
-                      11,
-                      height:
-                      1.3,
-                    ),
-                  ),
-                ),
-
-                const SizedBox(
-                  height:
-                  20,
-                ),
-
-                // ===========================================
-                // CONFIRM PASSWORD
-                // ===========================================
-
-                const Align(
-                  alignment:
-                  Alignment
-                      .centerLeft,
-                  child:
-                  Text(
-                    'Confirm New Password',
-                    style:
-                    TextStyle(
-                      color:
-                      Color(
-                        0xFF102A56,
-                      ),
-                      fontSize:
-                      15,
-                      fontWeight:
-                      FontWeight
-                          .w700,
-                    ),
-                  ),
-                ),
-
-                const SizedBox(
-                  height:
-                  8,
-                ),
+                const SizedBox(height: 9),
 
                 TextFormField(
                   controller:
-                  confirmPasswordController,
+                  _confirmPasswordController,
                   obscureText:
-                  obscureConfirmPassword,
-                  validator:
-                  _validateConfirmPassword,
+                  _obscureConfirmPassword,
                   textInputAction:
-                  TextInputAction
-                      .done,
-                  onFieldSubmitted:
-                      (_) {
-                    if (!isLoading) {
+                  TextInputAction.done,
+                  decoration: _passwordDecoration(
+                    hint: 'Confirm new password',
+                    obscure:
+                    _obscureConfirmPassword,
+                    onToggle: () {
+                      setState(() {
+                        _obscureConfirmPassword =
+                        !_obscureConfirmPassword;
+                      });
+                    },
+                  ),
+                  validator: (value) {
+                    final confirmPassword =
+                        value ?? '';
+
+                    if (confirmPassword.isEmpty) {
+                      return 'Please confirm your password';
+                    }
+
+                    if (confirmPassword !=
+                        _passwordController.text) {
+                      return 'Passwords do not match';
+                    }
+
+                    return null;
+                  },
+                  onFieldSubmitted: (_) {
+                    if (!_isLoading) {
                       _updatePassword();
                     }
                   },
-                  decoration:
-                  _inputDecoration(
-                    hint:
-                    'Re-enter new password',
-                    icon:
-                    Icons
-                        .lock_reset_outlined,
-                    suffixIcon:
-                    IconButton(
-                      onPressed:
-                          () {
-                        setState(
-                              () {
-                            obscureConfirmPassword =
-                            !obscureConfirmPassword;
-                          },
-                        );
-                      },
-                      icon:
-                      Icon(
-                        obscureConfirmPassword
-                            ? Icons
-                            .visibility_off_outlined
-                            : Icons
-                            .visibility_outlined,
-                        color:
-                        greyText,
-                      ),
-                    ),
+                ),
+
+                const SizedBox(height: 14),
+
+                const Text(
+                  'Password must contain at least 6 characters.',
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    color: greyText,
                   ),
                 ),
 
-                const SizedBox(
-                  height:
-                  28,
-                ),
-
-                // ===========================================
-                // UPDATE PASSWORD
-                // ===========================================
+                const SizedBox(height: 28),
 
                 SizedBox(
-                  width:
-                  double.infinity,
-                  height:
-                  54,
-                  child:
-                  ElevatedButton(
+                  height: 54,
+                  child: ElevatedButton(
                     onPressed:
-                    isLoading
+                    _isLoading
                         ? null
                         : _updatePassword,
-                    style:
-                    ElevatedButton
-                        .styleFrom(
-                      backgroundColor:
-                      navy,
-                      foregroundColor:
-                      Colors.white,
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: orange,
+                      foregroundColor: Colors.white,
                       disabledBackgroundColor:
-                      navy
-                          .withValues(
-                        alpha:
-                        0.55,
-                      ),
-                      elevation:
-                      5,
-                      shadowColor:
-                      const Color(
-                        0x55064A86,
-                      ),
-                      shape:
-                      RoundedRectangleBorder(
+                      orange.withOpacity(0.5),
+                      elevation: 0,
+                      shape: RoundedRectangleBorder(
                         borderRadius:
-                        BorderRadius
-                            .circular(
-                          28,
-                        ),
+                        BorderRadius.circular(14),
                       ),
                     ),
-                    child:
-                    isLoading
+                    child: _isLoading
                         ? const SizedBox(
-                      width:
-                      23,
-                      height:
-                      23,
+                      width: 23,
+                      height: 23,
                       child:
                       CircularProgressIndicator(
-                        strokeWidth:
-                        2.5,
-                        color:
-                        Colors.white,
+                        strokeWidth: 2.5,
+                        valueColor:
+                        AlwaysStoppedAnimation<
+                            Color>(
+                          Colors.white,
+                        ),
                       ),
                     )
                         : const Text(
                       'Update Password',
-                      style:
-                      TextStyle(
-                        fontSize:
-                        16,
-                        fontWeight:
-                        FontWeight
-                            .w800,
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w800,
                       ),
                     ),
                   ),
                 ),
 
-                const SizedBox(
-                  height:
-                  24,
-                ),
-
-                // ===========================================
-                // FOOTER
-                // ===========================================
-
-                const Row(
-                  mainAxisAlignment:
-                  MainAxisAlignment
-                      .center,
-                  children: [
-                    Icon(
-                      Icons
-                          .security_rounded,
-                      color:
-                      orange,
-                      size:
-                      17,
-                    ),
-
-                    SizedBox(
-                      width:
-                      6,
-                    ),
-
-                    Text(
-                      'Secure password recovery',
-                      style:
-                      TextStyle(
-                        color:
-                        greyText,
-                        fontSize:
-                        11,
-                      ),
-                    ),
-                  ],
-                ),
-
-                const SizedBox(
-                  height:
-                  24,
-                ),
+                const SizedBox(height: 25),
               ],
             ),
           ),

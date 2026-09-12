@@ -2,6 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'XP_Progression.dart';
 import 'database/database_link.dart';
+import 'leaderboard.dart';
+import 'passport_gallery_page.dart';
+import 'personal_information_page.dart';
+import 'password_security_page.dart';
+import 'help_support_page.dart';
 
 class UserProfilePage extends StatefulWidget {
   const UserProfilePage({
@@ -42,6 +47,71 @@ class _UserProfilePageState
   String? _avatarUrl;
   int _xp = 0;
 
+  Widget _buildQuickActionTile({
+    required IconData icon,
+    required Color iconBg,
+    required Color iconColor,
+    required String title,
+    required String subtitle,
+    required VoidCallback onTap,
+  }) {
+    return Material(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(18),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(18),
+        child: Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: const Color(0xFFE5EAF1)),
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 46,
+                height: 46,
+                decoration: BoxDecoration(
+                  color: iconBg,
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Icon(icon, color: iconColor, size: 24),
+              ),
+              const SizedBox(width: 13),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: const TextStyle(
+                        color: navy,
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      subtitle,
+                      style: const TextStyle(
+                        color: greyText,
+                        fontSize: 11.5,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const Icon(
+                Icons.chevron_right_rounded,
+                color: Color(0xFFA2ACBA),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
   @override
   void initState() {
     super.initState();
@@ -707,14 +777,7 @@ class _UserProfilePageState
                         Column(
                           crossAxisAlignment: CrossAxisAlignment.end,
                           children: [
-                            Text(
-                              '$_xp XP',
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 20,
-                                fontWeight: FontWeight.w800,
-                              ),
-                            ),
+
                             const SizedBox(height: 4),
                             const Icon(
                               Icons.arrow_forward_ios_rounded,
@@ -727,9 +790,177 @@ class _UserProfilePageState
                     ),
                   ),
                 ),
+
+                // leaderboard &
+                const SizedBox(height: 12),
+
+
+// LEADERBOARD CARD (Royal Purple Gradient)
+                InkWell(
+                  onTap: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (context) => const LeaderboardPage()),
+                    );
+                  },
+                  borderRadius: BorderRadius.circular(22),
+                  child: Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(18),
+                    decoration: BoxDecoration(
+                      gradient: const LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: [
+                          Color(0xFF4C1D95), // Deep Violet
+                          Color(0xFF7C3AED), // Vibrant Purple
+                        ],
+                      ),
+                      borderRadius: BorderRadius.circular(22),
+                      boxShadow: [
+                        BoxShadow(
+                          color: const Color(0xFF6D28D9).withOpacity(0.25),
+                          blurRadius: 15,
+                          offset: const Offset(0, 7),
+                        ),
+                      ],
+                    ),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 52,
+                          height: 52,
+                          decoration: BoxDecoration(
+                            color: Colors.white.withOpacity(0.18),
+                            borderRadius: BorderRadius.circular(16),
+                          ),
+                          child: const Icon(
+                            Icons.leaderboard_rounded,
+                            color: Color(0xFFFFB800), // Gold Icon
+                            size: 28,
+                          ),
+                        ),
+                        const SizedBox(width: 14),
+                        const Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Leaderboard',
+                                style: TextStyle(
+                                  color: Color(0xFFDDD6FE),
+                                  fontSize: 12,
+                                ),
+                              ),
+                              SizedBox(height: 3),
+                              Text(
+                                'Top Explorers & Rank',
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const Icon(
+                          Icons.chevron_right_rounded,
+                          color: Colors.white70,
+                          size: 22,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+
+                const SizedBox(height: 12),
+
+// DIGITAL TRAVEL PASSPORT CARD (Emerald Green Gradient)
+                InkWell(
+                  onTap: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (context) => const PassportGalleryPage()),
+                    );
+                  },
+                  borderRadius: BorderRadius.circular(22),
+                  child: Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(18),
+                    decoration: BoxDecoration(
+                      gradient: const LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: [
+                          Color(0xFF047857), // Forest Green
+                          Color(0xFF10B981), // Vibrant Emerald
+                        ],
+                      ),
+                      borderRadius: BorderRadius.circular(22),
+                      boxShadow: [
+                        BoxShadow(
+                          color: const Color(0xFF059669).withOpacity(0.25),
+                          blurRadius: 15,
+                          offset: const Offset(0, 7),
+                        ),
+                      ],
+                    ),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 52,
+                          height: 52,
+                          decoration: BoxDecoration(
+                            color: Colors.white.withOpacity(0.18),
+                            borderRadius: BorderRadius.circular(16),
+                          ),
+                          child: const Icon(
+                            Icons.badge_rounded,
+                            color: Colors.white,
+                            size: 28,
+                          ),
+                        ),
+                        const SizedBox(width: 14),
+                        const Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Travel Passport',
+                                style: TextStyle(
+                                  color: Color(0xFFA7F3D0),
+                                  fontSize: 12,
+                                ),
+                              ),
+                              SizedBox(height: 3),
+                              Text(
+                                'Stamps & Travel Map',
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const Icon(
+                          Icons.chevron_right_rounded,
+                          color: Colors.white70,
+                          size: 22,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
                 // =====================================
                 // ACCOUNT SECTION
                 // =====================================
+
+                const SizedBox(
+                  height: 20, // <-- Reduce or increase this number to change top vertical height
+                ),
 
                 const Align(
                   alignment:
@@ -746,12 +977,13 @@ class _UserProfilePageState
                       fontWeight:
                       FontWeight
                           .w800,
+                      letterSpacing: 1.0
                     ),
                   ),
                 ),
 
                 const SizedBox(
-                  height: 12,
+                  height: 16,
                 ),
 
                 _buildAccountTile(
@@ -762,10 +994,18 @@ class _UserProfilePageState
                   'Personal Information',
                   subtitle:
                   'View your account details',
-                  onTap: () {
-                    _showMessage(
-                      'Personal information page coming soon.',
+                  onTap: () async {
+                    await Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) =>
+                        const PersonalInformationPage(),
+                      ),
                     );
+
+                    if (mounted) {
+                      _loadProfile();
+                    }
                   },
                 ),
 
@@ -782,8 +1022,12 @@ class _UserProfilePageState
                   subtitle:
                   'Manage account security',
                   onTap: () {
-                    _showMessage(
-                      'Password & Security coming soon.',
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) =>
+                        const PasswordSecurityPage(),
+                      ),
                     );
                   },
                 ),
@@ -801,8 +1045,12 @@ class _UserProfilePageState
                   subtitle:
                   'Get help with Malaysia GO',
                   onTap: () {
-                    _showMessage(
-                      'Help & Support coming soon.',
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) =>
+                        const HelpSupportPage(),
+                      ),
                     );
                   },
                 ),
