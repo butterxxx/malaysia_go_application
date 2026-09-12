@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'game_quiz_startpage.dart';
+import 'mini_challenge_page.dart';
 
 class GameHubPage extends StatelessWidget {
   const GameHubPage({
@@ -20,10 +21,10 @@ class GameHubPage extends StatelessWidget {
   static const Color _lightBlueBorder = Color(0xFFBFD9FF);
 
   void _handleTap(
-    BuildContext context,
-    VoidCallback? onTap,
-    String name,
-  ) {
+      BuildContext context,
+      VoidCallback? onTap,
+      String name,
+      ) {
     if (onTap != null) {
       onTap();
       return;
@@ -172,7 +173,7 @@ class GameHubPage extends StatelessWidget {
                                     context,
                                     MaterialPageRoute(
                                       builder: (_) =>
-                                          const GameQuizStartPage(),
+                                      const GameQuizStartPage(),
                                     ),
                                   );
                                 },
@@ -182,13 +183,22 @@ class GameHubPage extends StatelessWidget {
                             Expanded(
                               child: _GameImageCard(
                                 imagePath:
-                                    'assets/images/ky/mini challenge_in.png',
+                                'assets/images/ky/mini challenge_in.png',
                                 aspectRatio: 1,
-                                onTap: () => _handleTap(
-                                  context,
-                                  onMiniChallengeTap,
-                                  'Mini Challenge',
-                                ),
+                                onTap: () {
+                                  if (onMiniChallengeTap != null) {
+                                    onMiniChallengeTap!();
+                                    return;
+                                  }
+
+                                  Navigator.push(
+                                    context,
+                                    MaterialPageRoute(
+                                      builder: (_) =>
+                                      const MiniChallengePage(),
+                                    ),
+                                  );
+                                },
                               ),
                             ),
                           ],
@@ -263,10 +273,10 @@ class _GameImageCard extends StatelessWidget {
               height: double.infinity,
               fit: BoxFit.cover,
               errorBuilder: (
-                context,
-                error,
-                stackTrace,
-              ) {
+                  context,
+                  error,
+                  stackTrace,
+                  ) {
                 return Container(
                   color: const Color(0xFFF6F8FC),
                   alignment: Alignment.center,
