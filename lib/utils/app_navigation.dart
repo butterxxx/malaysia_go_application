@@ -8,7 +8,7 @@ class AppNavigation {
       int index,
       int currentIndex,
       ) async {
-    if (index == currentIndex) {
+    if (index == currentIndex && index != 2) {
       return;
     }
 
