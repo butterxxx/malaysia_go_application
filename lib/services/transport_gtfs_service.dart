@@ -6,9 +6,26 @@ import 'package:flutter/services.dart';
 
 import '../models/transport_gtfs_model.dart';
 
+class TransportGtfsScheduledTrip {
+  final TransportGtfsTrip trip;
+  final TransportGtfsRoute route;
+  final TransportGtfsStopTime boardingStopTime;
+
+  final DateTime serviceDate;
+  final DateTime departureTime;
+
+  const TransportGtfsScheduledTrip({
+    required this.trip,
+    required this.route,
+    required this.boardingStopTime,
+    required this.serviceDate,
+    required this.departureTime,
+  });
+}
+
 class TransportGtfsService {
   static final TransportGtfsService _instance =
-      TransportGtfsService._internal();
+  TransportGtfsService._internal();
 
   factory TransportGtfsService() {
     return _instance;
@@ -36,7 +53,7 @@ class TransportGtfsService {
   final Map<String, TransportGtfsCalendar> _calendars = {};
 
   final Map<String, List<TransportGtfsCalendarDate>> _calendarDatesByService =
-      {};
+  {};
 
   final Map<String, List<TransportGtfsStopTime>> _stopTimesByTrip = {};
 
@@ -98,22 +115,22 @@ class TransportGtfsService {
       ]);
 
       final List<Map<String, String>> agencyRows =
-          smallFiles[0] as List<Map<String, String>>;
+      smallFiles[0] as List<Map<String, String>>;
 
       final List<Map<String, String>> stopRows =
-          smallFiles[1] as List<Map<String, String>>;
+      smallFiles[1] as List<Map<String, String>>;
 
       final List<Map<String, String>> routeRows =
-          smallFiles[2] as List<Map<String, String>>;
+      smallFiles[2] as List<Map<String, String>>;
 
       final List<Map<String, String>> tripRows =
-          smallFiles[3] as List<Map<String, String>>;
+      smallFiles[3] as List<Map<String, String>>;
 
       final List<Map<String, String>> calendarRows =
-          smallFiles[4] as List<Map<String, String>>;
+      smallFiles[4] as List<Map<String, String>>;
 
       final List<Map<String, String>> calendarDateRows =
-          smallFiles[5] as List<Map<String, String>>;
+      smallFiles[5] as List<Map<String, String>>;
 
       _parseAgencies(agencyRows);
 
@@ -145,10 +162,7 @@ class TransportGtfsService {
 
       debugPrint('Trips: ${_trips.length}');
 
-      debugPrint(
-        'Trips with stop times: '
-        '${_stopTimesByTrip.length}',
-      );
+      debugPrint('Trips with stop times: ${_stopTimesByTrip.length}');
     } catch (_) {
       _loadingFuture = null;
 
@@ -179,7 +193,7 @@ class TransportGtfsService {
       }
 
       for (final List<TransportGtfsShapePoint> points
-          in _shapePointsByShapeId.values) {
+      in _shapePointsByShapeId.values) {
         points.sort((TransportGtfsShapePoint a, TransportGtfsShapePoint b) {
           return a.sequence.compareTo(b.sequence);
         });
@@ -200,7 +214,7 @@ class TransportGtfsService {
   void _parseAgencies(List<Map<String, String>> rows) {
     _agencies.clear();
 
-    for (final row in rows) {
+    for (final Map<String, String> row in rows) {
       final TransportGtfsAgency agency = TransportGtfsAgency.fromMap(row);
 
       if (agency.agencyName.isEmpty) {
@@ -218,7 +232,7 @@ class TransportGtfsService {
   void _parseStops(List<Map<String, String>> rows) {
     _stops.clear();
 
-    for (final row in rows) {
+    for (final Map<String, String> row in rows) {
       final TransportGtfsStop stop = TransportGtfsStop.fromMap(row);
 
       if (stop.stopId.isEmpty || stop.latitude == 0 || stop.longitude == 0) {
@@ -232,7 +246,7 @@ class TransportGtfsService {
   void _parseRoutes(List<Map<String, String>> rows) {
     _routes.clear();
 
-    for (final row in rows) {
+    for (final Map<String, String> row in rows) {
       final TransportGtfsRoute route = TransportGtfsRoute.fromMap(row);
 
       if (route.routeId.isEmpty) {
@@ -246,7 +260,7 @@ class TransportGtfsService {
   void _parseTrips(List<Map<String, String>> rows) {
     _trips.clear();
 
-    for (final row in rows) {
+    for (final Map<String, String> row in rows) {
       final TransportGtfsTrip trip = TransportGtfsTrip.fromMap(row);
 
       if (trip.tripId.isEmpty || trip.routeId.isEmpty) {
@@ -260,7 +274,7 @@ class TransportGtfsService {
   void _parseCalendar(List<Map<String, String>> rows) {
     _calendars.clear();
 
-    for (final row in rows) {
+    for (final Map<String, String> row in rows) {
       final TransportGtfsCalendar calendar = TransportGtfsCalendar.fromMap(row);
 
       if (calendar.serviceId.isEmpty) {
@@ -274,24 +288,24 @@ class TransportGtfsService {
   void _parseCalendarDates(List<Map<String, String>> rows) {
     _calendarDatesByService.clear();
 
-    for (final row in rows) {
+    for (final Map<String, String> row in rows) {
       final TransportGtfsCalendarDate calendarDate =
-          TransportGtfsCalendarDate.fromMap(row);
+      TransportGtfsCalendarDate.fromMap(row);
 
       if (calendarDate.serviceId.isEmpty) {
         continue;
       }
 
-      _calendarDatesByService.putIfAbsent(calendarDate.serviceId, () => []);
-
-      _calendarDatesByService[calendarDate.serviceId]!.add(calendarDate);
+      _calendarDatesByService
+          .putIfAbsent(calendarDate.serviceId, () => [])
+          .add(calendarDate);
     }
   }
 
   void _parseStopTimes(List<Map<String, String>> rows) {
     _stopTimesByTrip.clear();
 
-    for (final row in rows) {
+    for (final Map<String, String> row in rows) {
       final TransportGtfsStopTime stopTime = TransportGtfsStopTime.fromMap(row);
 
       if (stopTime.tripId.isEmpty || stopTime.stopId.isEmpty) {
@@ -306,13 +320,13 @@ class TransportGtfsService {
         continue;
       }
 
-      _stopTimesByTrip.putIfAbsent(stopTime.tripId, () => []);
-
-      _stopTimesByTrip[stopTime.tripId]!.add(stopTime);
+      _stopTimesByTrip.putIfAbsent(stopTime.tripId, () => []).add(stopTime);
     }
 
     for (final List<TransportGtfsStopTime> times in _stopTimesByTrip.values) {
-      times.sort((a, b) => a.stopSequence.compareTo(b.stopSequence));
+      times.sort((TransportGtfsStopTime a, TransportGtfsStopTime b) {
+        return a.stopSequence.compareTo(b.stopSequence);
+      });
     }
   }
 
@@ -326,12 +340,11 @@ class TransportGtfsService {
     _routeIdsByStop.clear();
 
     for (final TransportGtfsTrip trip in _trips.values) {
-      _tripsByRoute.putIfAbsent(trip.routeId, () => []);
-
-      _tripsByRoute[trip.routeId]!.add(trip);
+      _tripsByRoute.putIfAbsent(trip.routeId, () => []).add(trip);
     }
 
-    for (final entry in _stopTimesByTrip.entries) {
+    for (final MapEntry<String, List<TransportGtfsStopTime>> entry
+    in _stopTimesByTrip.entries) {
       final String tripId = entry.key;
 
       final TransportGtfsTrip? trip = _trips[tripId];
@@ -341,9 +354,7 @@ class TransportGtfsService {
       }
 
       for (final TransportGtfsStopTime stopTime in entry.value) {
-        _stopTimesByStop.putIfAbsent(stopTime.stopId, () => []);
-
-        _stopTimesByStop[stopTime.stopId]!.add(stopTime);
+        _stopTimesByStop.putIfAbsent(stopTime.stopId, () => []).add(stopTime);
 
         _tripIdsByStop.putIfAbsent(stopTime.stopId, () => <String>{});
 
@@ -356,7 +367,7 @@ class TransportGtfsService {
     }
 
     for (final List<TransportGtfsStopTime> stopTimes
-        in _stopTimesByStop.values) {
+    in _stopTimesByStop.values) {
       stopTimes.sort((TransportGtfsStopTime a, TransportGtfsStopTime b) {
         final int aTime = a.departureSeconds ?? a.arrivalSeconds ?? 999999;
 
@@ -456,7 +467,9 @@ class TransportGtfsService {
 
     final List<TransportGtfsTrip> trips = getTripsForStop(stopId, date: date);
 
-    final Set<String> routeIds = trips.map((trip) => trip.routeId).toSet();
+    final Set<String> routeIds = trips
+        .map((TransportGtfsTrip trip) => trip.routeId)
+        .toSet();
 
     final List<TransportGtfsRoute> result = [];
 
@@ -478,47 +491,173 @@ class TransportGtfsService {
 
     final List<TransportGtfsCalendarDate> exceptions =
         _calendarDatesByService[serviceId] ??
-        const <TransportGtfsCalendarDate>[];
+            const <TransportGtfsCalendarDate>[];
 
     for (final TransportGtfsCalendarDate exception in exceptions) {
-      if (_sameDate(exception.date, target)) {
-        if (exception.serviceAdded) {
-          return true;
-        }
+      if (!_sameDate(exception.date, target)) {
+        continue;
+      }
 
-        if (exception.serviceRemoved) {
-          return false;
-        }
+      if (exception.serviceAdded) {
+        return true;
+      }
+
+      if (exception.serviceRemoved) {
+        return false;
       }
     }
 
     final TransportGtfsCalendar? calendar = _calendars[serviceId];
 
     if (calendar == null) {
-      if (_calendars.isEmpty && _calendarDatesByService.isEmpty) {
-        return true;
-      }
-
-      return false;
-    }
-
-    final DateTime start = DateTime(
-      calendar.startDate.year,
-      calendar.startDate.month,
-      calendar.startDate.day,
-    );
-
-    final DateTime end = DateTime(
-      calendar.endDate.year,
-      calendar.endDate.month,
-      calendar.endDate.day,
-    );
-
-    if (target.isBefore(start) || target.isAfter(end)) {
-      return false;
+      return true;
     }
 
     return calendar.runsOnWeekday(target.weekday);
+  }
+
+  List<TransportGtfsScheduledTrip> findNextTripsAtStop({
+    required String stopId,
+    required DateTime earliestTime,
+    Set<String> excludeRouteIds = const <String>{},
+    String? routeId,
+    int limit = 8,
+    double maxWaitMinutes = 90,
+    int boardingBufferSeconds = 60,
+  }) {
+    final List<TransportGtfsStopTime> stopTimes =
+        _stopTimesByStop[stopId] ?? const <TransportGtfsStopTime>[];
+
+    if (stopTimes.isEmpty) {
+      return [];
+    }
+
+    final DateTime boardingThreshold = earliestTime.add(
+      Duration(seconds: boardingBufferSeconds),
+    );
+
+    final DateTime targetDate = DateTime(
+      earliestTime.year,
+      earliestTime.month,
+      earliestTime.day,
+    );
+
+    final List<DateTime> serviceDates = [
+      targetDate.subtract(const Duration(days: 1)),
+      targetDate,
+      targetDate.add(const Duration(days: 1)),
+    ];
+
+    final Map<String, TransportGtfsScheduledTrip> bestByPattern = {};
+
+    for (final DateTime serviceDate in serviceDates) {
+      for (final TransportGtfsStopTime stopTime in stopTimes) {
+        final TransportGtfsTrip? trip = _trips[stopTime.tripId];
+
+        if (trip == null) {
+          continue;
+        }
+
+        if (routeId != null && trip.routeId != routeId) {
+          continue;
+        }
+
+        if (excludeRouteIds.contains(trip.routeId)) {
+          continue;
+        }
+
+        if (!isServiceRunningOnDate(trip.serviceId, serviceDate)) {
+          continue;
+        }
+
+        final TransportGtfsRoute? route = _routes[trip.routeId];
+
+        if (route == null) {
+          continue;
+        }
+
+        final DateTime? departure = dateTimeForStopTime(
+          stopTime: stopTime,
+          serviceDate: serviceDate,
+          preferDeparture: true,
+        );
+
+        if (departure == null) {
+          continue;
+        }
+
+        if (departure.isBefore(boardingThreshold)) {
+          continue;
+        }
+
+        final double waitMinutes =
+            departure.difference(earliestTime).inSeconds / 60.0;
+
+        if (waitMinutes < 0 || waitMinutes > maxWaitMinutes) {
+          continue;
+        }
+
+        final String patternKey =
+            '${trip.routeId}|'
+            '${trip.directionId}|'
+            '${trip.tripHeadsign ?? ''}';
+
+        final TransportGtfsScheduledTrip candidate = TransportGtfsScheduledTrip(
+          trip: trip,
+          route: route,
+          boardingStopTime: stopTime,
+          serviceDate: serviceDate,
+          departureTime: departure,
+        );
+
+        final TransportGtfsScheduledTrip? current = bestByPattern[patternKey];
+
+        if (current == null ||
+            candidate.departureTime.isBefore(current.departureTime)) {
+          bestByPattern[patternKey] = candidate;
+        }
+      }
+    }
+
+    final List<TransportGtfsScheduledTrip> result =
+    bestByPattern.values.toList()..sort((
+        TransportGtfsScheduledTrip first,
+        TransportGtfsScheduledTrip second,
+        ) {
+      return first.departureTime.compareTo(second.departureTime);
+    });
+
+    if (result.length > limit) {
+      return result.take(limit).toList();
+    }
+
+    return result;
+  }
+
+  DateTime? dateTimeForStopTime({
+    required TransportGtfsStopTime stopTime,
+    required DateTime serviceDate,
+    bool preferDeparture = false,
+  }) {
+    final int? seconds;
+
+    if (preferDeparture) {
+      seconds = stopTime.departureSeconds ?? stopTime.arrivalSeconds;
+    } else {
+      seconds = stopTime.arrivalSeconds ?? stopTime.departureSeconds;
+    }
+
+    if (seconds == null) {
+      return null;
+    }
+
+    final DateTime midnight = DateTime(
+      serviceDate.year,
+      serviceDate.month,
+      serviceDate.day,
+    );
+
+    return midnight.add(Duration(seconds: seconds));
   }
 
   List<TransportGtfsNearbyStop> findNearbyStops({
@@ -544,7 +683,9 @@ class TransportGtfsService {
       result.add(TransportGtfsNearbyStop(stop: stop, distanceKm: distanceKm));
     }
 
-    result.sort((a, b) => a.distanceKm.compareTo(b.distanceKm));
+    result.sort((TransportGtfsNearbyStop a, TransportGtfsNearbyStop b) {
+      return a.distanceKm.compareTo(b.distanceKm);
+    });
 
     if (result.length > limit) {
       return result.take(limit).toList();
@@ -645,9 +786,9 @@ class TransportGtfsService {
   }
 
   Future<List<Map<String, String>>> _loadCsv(
-    String path, {
-    bool optional = false,
-  }) async {
+      String path, {
+        bool optional = false,
+      }) async {
     try {
       final String content = await rootBundle.loadString(path);
 
@@ -692,11 +833,11 @@ class TransportGtfsService {
   }
 
   static double _distanceKm(
-    double latitude1,
-    double longitude1,
-    double latitude2,
-    double longitude2,
-  ) {
+      double latitude1,
+      double longitude1,
+      double latitude2,
+      double longitude2,
+      ) {
     const double earthRadiusKm = 6371.0;
 
     final double latDifference = _radians(latitude2 - latitude1);
@@ -709,10 +850,10 @@ class TransportGtfsService {
 
     final double a =
         math.sin(latDifference / 2) * math.sin(latDifference / 2) +
-        math.cos(firstLatitude) *
-            math.cos(secondLatitude) *
-            math.sin(lonDifference / 2) *
-            math.sin(lonDifference / 2);
+            math.cos(firstLatitude) *
+                math.cos(secondLatitude) *
+                math.sin(lonDifference / 2) *
+                math.sin(lonDifference / 2);
 
     final double c = 2 * math.atan2(math.sqrt(a), math.sqrt(1 - a));
 
@@ -736,7 +877,7 @@ List<Map<String, String>> _parseCsv(String content) {
   }
 
   final List<String> headers = rows.first
-      .map((value) => value.toString().trim())
+      .map((dynamic value) => value.toString().trim())
       .toList();
 
   final List<Map<String, String>> result = [];

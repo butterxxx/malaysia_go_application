@@ -58,29 +58,19 @@ class TransportRouteMapWidget extends StatelessWidget {
     for (int index = 0; index < data.sections.length; index++) {
       final TransportRouteMapSection section = data.sections[index];
 
-      final bool selected = selectedSectionIndex == index;
-
-      final Color color;
-
-      switch (section.type) {
-        case TransportRouteMapSectionType.walking:
-          color = Colors.orange;
-          break;
-
-        case TransportRouteMapSectionType.bus:
-          color = Colors.blue;
-          break;
-
-        case TransportRouteMapSectionType.ferry:
-          color = Colors.deepPurple;
-          break;
+      if (section.points.length < 2) {
+        continue;
       }
+
+      final bool selected = selectedSectionIndex == index;
 
       result.add(
         Polyline(
           points: section.points.map(_toLatLng).toList(),
           strokeWidth: selected ? 8 : 5,
-          color: color,
+          color: _sectionColor(section.type),
+          borderStrokeWidth: selected ? 2 : 1,
+          borderColor: Colors.white,
         ),
       );
     }
@@ -88,24 +78,47 @@ class TransportRouteMapWidget extends StatelessWidget {
     return result;
   }
 
+  Color _sectionColor(TransportRouteMapSectionType type) {
+    switch (type) {
+      case TransportRouteMapSectionType.walking:
+        return Colors.orange;
+
+      case TransportRouteMapSectionType.cycling:
+        return const Color(0xFF22A85A);
+
+      case TransportRouteMapSectionType.bus:
+        return const Color(0xFF1677FF);
+
+      case TransportRouteMapSectionType.ferry:
+        return const Color(0xFF00A8C6);
+    }
+  }
+
   List<Marker> _buildMarkers() {
     return data.markers
         .map(
-          (marker) => Marker(
+          (TransportRouteMapMarker marker) => Marker(
             point: _toLatLng(marker.point),
             width: 44,
             height: 44,
             child: Tooltip(
               message: marker.title,
               child: Container(
-                decoration: const BoxDecoration(
+                decoration: BoxDecoration(
                   color: Colors.white,
                   shape: BoxShape.circle,
-                  boxShadow: [BoxShadow(color: Colors.black26, blurRadius: 5)],
+                  border: Border.all(
+                    color: _markerColor(marker.type),
+                    width: 2.5,
+                  ),
+                  boxShadow: const [
+                    BoxShadow(color: Colors.black26, blurRadius: 5),
+                  ],
                 ),
                 child: Icon(
                   _markerIcon(marker.type),
                   color: _markerColor(marker.type),
+                  size: 22,
                 ),
               ),
             ),
@@ -125,6 +138,9 @@ class TransportRouteMapWidget extends StatelessWidget {
       case TransportRouteMapMarkerType.busStop:
         return Icons.directions_bus;
 
+      case TransportRouteMapMarkerType.linkBikeStation:
+        return Icons.directions_bike;
+
       case TransportRouteMapMarkerType.ferryTerminal:
         return Icons.directions_boat;
     }
@@ -139,10 +155,13 @@ class TransportRouteMapWidget extends StatelessWidget {
         return Colors.red;
 
       case TransportRouteMapMarkerType.busStop:
-        return Colors.blue;
+        return const Color(0xFF1677FF);
+
+      case TransportRouteMapMarkerType.linkBikeStation:
+        return const Color(0xFF22A85A);
 
       case TransportRouteMapMarkerType.ferryTerminal:
-        return Colors.deepPurple;
+        return const Color(0xFF00A8C6);
     }
   }
 

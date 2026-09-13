@@ -89,7 +89,10 @@ class _TransportRouteMapPageState extends State<TransportRouteMapPage> {
     }
 
     final List<LatLng> points = data.allPoints
-        .map((point) => LatLng(point.latitude, point.longitude))
+        .map(
+          (TransportRouteMapPoint point) =>
+              LatLng(point.latitude, point.longitude),
+        )
         .toList();
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -120,7 +123,10 @@ class _TransportRouteMapPageState extends State<TransportRouteMapPage> {
     _controller.selectSection(sectionIndex);
 
     final List<LatLng> points = section.points
-        .map((point) => LatLng(point.latitude, point.longitude))
+        .map(
+          (TransportRouteMapPoint point) =>
+              LatLng(point.latitude, point.longitude),
+        )
         .toList();
 
     if (points.isEmpty) {
@@ -284,7 +290,7 @@ class _TransportRouteMapPageState extends State<TransportRouteMapPage> {
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
                     Text(
-                      '${widget.recommendation.totalDurationMinutes.round()} min',
+                      widget.recommendation.formattedDuration,
                       style: const TextStyle(
                         fontSize: 17,
                         fontWeight: FontWeight.bold,
@@ -292,9 +298,7 @@ class _TransportRouteMapPageState extends State<TransportRouteMapPage> {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      widget.recommendation.estimatedCost == null
-                          ? 'Fare unavailable'
-                          : 'RM ${widget.recommendation.estimatedCost!.toStringAsFixed(2)}',
+                      widget.recommendation.formattedCost,
                       style: TextStyle(color: Colors.grey.shade600),
                     ),
                   ],
@@ -307,7 +311,7 @@ class _TransportRouteMapPageState extends State<TransportRouteMapPage> {
             child: ListView.builder(
               padding: const EdgeInsets.symmetric(vertical: 6),
               itemCount: widget.recommendation.segments.length,
-              itemBuilder: (context, index) {
+              itemBuilder: (BuildContext context, int index) {
                 final TransportJourneySegmentModel segment =
                     widget.recommendation.segments[index];
 
@@ -331,11 +335,11 @@ class _TransportRouteMapPageState extends State<TransportRouteMapPage> {
     return ListTile(
       dense: true,
       leading: CircleAvatar(
-        backgroundColor: Colors.grey.shade100,
+        backgroundColor: _segmentBackgroundColor(segment),
         child: Icon(
           _segmentIcon(segment),
           size: 20,
-          color: const Color(0xFF123D8D),
+          color: _segmentColor(segment),
         ),
       ),
       title: Text(
@@ -396,6 +400,52 @@ class _TransportRouteMapPageState extends State<TransportRouteMapPage> {
         }
 
         return Icons.directions_bus;
+    }
+  }
+
+  Color _segmentColor(TransportJourneySegmentModel segment) {
+    switch (segment.type) {
+      case TransportJourneySegmentType.walking:
+        return const Color(0xFFFF9800);
+
+      case TransportJourneySegmentType.transfer:
+        return const Color(0xFF8854D0);
+
+      case TransportJourneySegmentType.cycling:
+        return const Color(0xFF22A85A);
+
+      case TransportJourneySegmentType.publicTransport:
+        final String service = segment.serviceNumber?.toLowerCase() ?? '';
+
+        if (service == 'ferry' ||
+            segment.title.toLowerCase().contains('ferry')) {
+          return const Color(0xFF00A8C6);
+        }
+
+        return const Color(0xFF1677FF);
+    }
+  }
+
+  Color _segmentBackgroundColor(TransportJourneySegmentModel segment) {
+    switch (segment.type) {
+      case TransportJourneySegmentType.walking:
+        return const Color(0xFFFFF3E0);
+
+      case TransportJourneySegmentType.transfer:
+        return const Color(0xFFF3EAFB);
+
+      case TransportJourneySegmentType.cycling:
+        return const Color(0xFFE8F7EE);
+
+      case TransportJourneySegmentType.publicTransport:
+        final String service = segment.serviceNumber?.toLowerCase() ?? '';
+
+        if (service == 'ferry' ||
+            segment.title.toLowerCase().contains('ferry')) {
+          return const Color(0xFFE5F8FA);
+        }
+
+        return const Color(0xFFEAF3FF);
     }
   }
 

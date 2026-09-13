@@ -242,22 +242,38 @@ class _MainRouteCard extends StatelessWidget {
     final List<String> buses = route.segments
         .where(
           (segment) =>
-              segment.type == TransportJourneySegmentType.publicTransport,
+              segment.type == TransportJourneySegmentType.publicTransport &&
+              segment.serviceNumber != 'Ferry',
         )
         .map((segment) => segment.serviceNumber)
         .whereType<String>()
         .where((number) => number.trim().isNotEmpty)
         .toList();
 
+    final bool hasFerry = route.segments.any(
+      (segment) =>
+          segment.type == TransportJourneySegmentType.publicTransport &&
+          segment.serviceNumber == 'Ferry',
+    );
+
+    if (buses.isEmpty && hasFerry) {
+      return 'Penang Ferry';
+    }
+
     if (buses.isEmpty) {
       return 'Public Transport';
     }
 
-    if (buses.length == 1) {
+    if (buses.length == 1 && !hasFerry) {
       return 'Bus ${buses.first}';
     }
 
-    return 'Bus ${buses.join(' → ')}';
+    final List<String> services = [
+      ...buses.map((bus) => 'Bus $bus'),
+      if (hasFerry) 'Ferry',
+    ];
+
+    return services.join(' → ');
   }
 
   IconData get _icon {
@@ -348,11 +364,11 @@ class _RouteOverviewCard extends StatelessWidget {
       _TimelineData(
         type: _TimelineType.start,
         title: 'Start: $originName',
-        subtitle: '',
+        subtitle: _startSubtitle,
       ),
       ...route.segments.map((segment) {
         return _TimelineData(
-          type: _typeForSegment(segment.type),
+          type: _typeForSegment(segment),
           title: segment.title,
           subtitle: _segmentSubtitle(segment),
         );
@@ -360,7 +376,7 @@ class _RouteOverviewCard extends StatelessWidget {
       _TimelineData(
         type: _TimelineType.end,
         title: 'End: $destinationName',
-        subtitle: '',
+        subtitle: 'Arrive ${_formatTime(route.estimatedArrival)}',
       ),
     ];
 
@@ -406,12 +422,31 @@ class _RouteOverviewCard extends StatelessWidget {
     );
   }
 
-  static _TimelineType _typeForSegment(TransportJourneySegmentType type) {
-    switch (type) {
+  String get _startSubtitle {
+    if (route.segments.isEmpty) {
+      return '';
+    }
+
+    final DateTime? start =
+        route.segments.first.startTime ?? route.segments.first.departureTime;
+
+    if (start == null) {
+      return '';
+    }
+
+    return 'Depart ${_formatTime(start)}';
+  }
+
+  static _TimelineType _typeForSegment(TransportJourneySegmentModel segment) {
+    switch (segment.type) {
       case TransportJourneySegmentType.walking:
         return _TimelineType.walk;
 
       case TransportJourneySegmentType.publicTransport:
+        if (segment.serviceNumber == 'Ferry') {
+          return _TimelineType.ferry;
+        }
+
         return _TimelineType.bus;
 
       case TransportJourneySegmentType.transfer:
@@ -423,31 +458,166 @@ class _RouteOverviewCard extends StatelessWidget {
   }
 
   static String _segmentSubtitle(TransportJourneySegmentModel segment) {
-    final List<String> parts = [];
-
-    if (segment.subtitle.trim().isNotEmpty) {
-      parts.add(segment.subtitle);
+    if (_isBusSegment(segment)) {
+      return _busSubtitle(segment);
     }
 
-    if (segment.waitMinutes > 0) {
-      parts.add('${segment.waitMinutes.round()} min wait');
+    if (segment.serviceNumber == 'Ferry') {
+      return _ferrySubtitle(segment);
     }
 
-    parts.add(segment.formattedTravelTime);
+    if (segment.type == TransportJourneySegmentType.cycling) {
+      return _cyclingSubtitle(segment);
+    }
+
+    return _walkingSubtitle(segment);
+  }
+
+  static String _busSubtitle(TransportJourneySegmentModel segment) {
+    final List<String> lines = [];
+
+    final String boarding = segment.boardingStopName?.trim() ?? '';
+
+    final String alighting = segment.alightingStopName?.trim() ?? '';
+
+    if (boarding.isNotEmpty && alighting.isNotEmpty) {
+      lines.add('$boarding → $alighting');
+    } else if (segment.subtitle.trim().isNotEmpty) {
+      lines.add(segment.subtitle);
+    }
+
+    if (segment.startTime != null) {
+      lines.add(
+        'Arrive at stop: '
+        '${_formatTime(segment.startTime)}',
+      );
+    }
+
+    if (segment.departureTime != null) {
+      lines.add(
+        'Next bus: '
+        '${_formatTime(segment.departureTime)}',
+      );
+    }
+
+    final List<String> schedule = [];
+
+    if (segment.departureTime != null) {
+      schedule.add('Depart ${_formatTime(segment.departureTime)}');
+    }
+
+    if (segment.arrivalTime != null) {
+      schedule.add('Arrive ${_formatTime(segment.arrivalTime)}');
+    }
+
+    if (schedule.isNotEmpty) {
+      lines.add(schedule.join(' → '));
+    }
+
+    final List<String> details = [];
+
+    details.add('${segment.waitMinutes.round()} min wait');
+
+    details.add('${segment.travelMinutes.round()} min ride');
 
     if (segment.distanceKm > 0) {
-      parts.add(segment.formattedDistance);
+      details.add(segment.formattedDistance);
     }
 
-    if (segment.type == TransportJourneySegmentType.publicTransport) {
-      parts.add(segment.formattedCost);
+    details.add(segment.formattedCost);
+
+    lines.add(details.join(' · '));
+
+    return lines.join('\n');
+  }
+
+  static String _walkingSubtitle(TransportJourneySegmentModel segment) {
+    final List<String> lines = [];
+
+    if (segment.subtitle.trim().isNotEmpty) {
+      lines.add(segment.subtitle);
     }
 
-    return parts.join(' · ');
+    if (segment.startTime != null || segment.arrivalTime != null) {
+      lines.add(
+        '${_formatTime(segment.startTime)} → '
+        '${_formatTime(segment.arrivalTime)}',
+      );
+    }
+
+    final List<String> details = [segment.formattedTravelTime];
+
+    if (segment.distanceKm > 0) {
+      details.add(segment.formattedDistance);
+    }
+
+    lines.add(details.join(' · '));
+
+    return lines.join('\n');
+  }
+
+  static String _cyclingSubtitle(TransportJourneySegmentModel segment) {
+    final List<String> lines = [];
+
+    if (segment.subtitle.trim().isNotEmpty) {
+      lines.add(segment.subtitle);
+    }
+
+    if (segment.startTime != null || segment.arrivalTime != null) {
+      lines.add(
+        '${_formatTime(segment.startTime)} → '
+        '${_formatTime(segment.arrivalTime)}',
+      );
+    }
+
+    lines.add(
+      '${segment.formattedTravelTime} · '
+      '${segment.formattedDistance} · '
+      '${segment.formattedCost}',
+    );
+
+    return lines.join('\n');
+  }
+
+  static String _ferrySubtitle(TransportJourneySegmentModel segment) {
+    final List<String> lines = [];
+
+    if (segment.subtitle.trim().isNotEmpty) {
+      lines.add(segment.subtitle);
+    }
+
+    if (segment.startTime != null) {
+      lines.add(
+        'Arrive at terminal: '
+        '${_formatTime(segment.startTime)}',
+      );
+    }
+
+    final List<String> schedule = [];
+
+    if (segment.departureTime != null) {
+      schedule.add('Depart ${_formatTime(segment.departureTime)}');
+    }
+
+    if (segment.arrivalTime != null) {
+      schedule.add('Arrive ${_formatTime(segment.arrivalTime)}');
+    }
+
+    if (schedule.isNotEmpty) {
+      lines.add(schedule.join(' → '));
+    }
+
+    lines.add(
+      '${segment.waitMinutes.round()} min wait · '
+      '${segment.travelMinutes.round()} min ride · '
+      '${segment.formattedCost}',
+    );
+
+    return lines.join('\n');
   }
 }
 
-enum _TimelineType { start, walk, bus, transfer, cycle, end }
+enum _TimelineType { start, walk, bus, transfer, cycle, ferry, end }
 
 class _TimelineData {
   final _TimelineType type;
@@ -561,6 +731,9 @@ class _TimelineRow extends StatelessWidget {
       case _TimelineType.cycle:
         return const Color(0xFF2AAA59);
 
+      case _TimelineType.ferry:
+        return const Color(0xFF00A0A8);
+
       case _TimelineType.end:
         return const Color(0xFFE23B4D);
     }
@@ -580,6 +753,9 @@ class _TimelineRow extends StatelessWidget {
       case _TimelineType.cycle:
         return Icons.directions_bike_rounded;
 
+      case _TimelineType.ferry:
+        return Icons.directions_boat_rounded;
+
       case _TimelineType.start:
       case _TimelineType.end:
         return Icons.circle;
@@ -594,6 +770,8 @@ class _ServiceInformationCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final TransportJourneySegmentModel? nextBus = _firstBusSegment;
+
     return Container(
       padding: const EdgeInsets.fromLTRB(13, 13, 13, 12),
       decoration: BoxDecoration(
@@ -628,6 +806,22 @@ class _ServiceInformationCard extends StatelessWidget {
             title: 'Estimated Arrival',
             value: route.formattedArrival,
           ),
+          if (nextBus != null) ...[
+            const SizedBox(height: 10),
+            _InformationRow(
+              icon: Icons.directions_bus_rounded,
+              title: 'Next Bus',
+              value:
+                  'Bus ${nextBus.serviceNumber ?? ''} at '
+                  '${_formatTime(nextBus.departureTime)}',
+            ),
+            const SizedBox(height: 10),
+            _InformationRow(
+              icon: Icons.hourglass_bottom_rounded,
+              title: 'Waiting Time',
+              value: '${nextBus.waitMinutes.round()} min',
+            ),
+          ],
           if (route.mode == TransportRecommendationMode.publicTransport) ...[
             const SizedBox(height: 10),
             _InformationRow(
@@ -652,9 +846,33 @@ class _ServiceInformationCard extends StatelessWidget {
               value: '${route.walkingDistanceKm.toStringAsFixed(1)} km',
             ),
           ],
+          if (route.mode == TransportRecommendationMode.cycling) ...[
+            const SizedBox(height: 10),
+            _InformationRow(
+              icon: Icons.directions_bike_rounded,
+              title: 'Cycling Distance',
+              value: '${route.cyclingDistanceKm.toStringAsFixed(1)} km',
+            ),
+            const SizedBox(height: 10),
+            _InformationRow(
+              icon: Icons.directions_walk_rounded,
+              title: 'Walking Distance',
+              value: '${route.walkingDistanceKm.toStringAsFixed(1)} km',
+            ),
+          ],
         ],
       ),
     );
+  }
+
+  TransportJourneySegmentModel? get _firstBusSegment {
+    for (final TransportJourneySegmentModel segment in route.segments) {
+      if (_isBusSegment(segment)) {
+        return segment;
+      }
+    }
+
+    return null;
   }
 }
 
@@ -786,4 +1004,29 @@ class _BottomActions extends StatelessWidget {
       ),
     );
   }
+}
+
+bool _isBusSegment(TransportJourneySegmentModel segment) {
+  return segment.type == TransportJourneySegmentType.publicTransport &&
+      segment.serviceNumber != 'Ferry';
+}
+
+String _formatTime(DateTime? time) {
+  if (time == null) {
+    return '--';
+  }
+
+  int hour = time.hour;
+
+  final String period = hour >= 12 ? 'PM' : 'AM';
+
+  hour = hour % 12;
+
+  if (hour == 0) {
+    hour = 12;
+  }
+
+  final String minute = time.minute.toString().padLeft(2, '0');
+
+  return '$hour:$minute $period';
 }

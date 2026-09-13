@@ -7,6 +7,7 @@ import '../utils/transport_module_colors.dart';
 import '../widgets/bottom_navbar.dart';
 import '../widgets/transport_homepage_widget.dart';
 import 'nearby_transport_facility_page.dart';
+import 'transport_multi_destination_page.dart';
 import 'transport_recommendation_page.dart';
 
 class TransportHomePage extends StatefulWidget {
@@ -169,6 +170,27 @@ class _TransportHomePageState extends State<TransportHomePage> {
     );
   }
 
+  void _openMultiDestination() {
+    final TransportLocationModel? origin = controller.currentLocation;
+
+    if (origin == null) {
+      _showMessage('Please set your current location first.');
+
+      _openEditLocation();
+
+      return;
+    }
+
+    FocusScope.of(context).unfocus();
+
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => TransportMultiDestinationPage(initialOrigin: origin),
+      ),
+    );
+  }
+
   void _openEditLocation() {
     controller.prepareManualLocationEditor();
 
@@ -177,7 +199,7 @@ class _TransportHomePageState extends State<TransportHomePage> {
       backgroundColor: Colors.transparent,
       isScrollControlled: true,
       useSafeArea: true,
-      builder: (sheetContext) {
+      builder: (BuildContext sheetContext) {
         return _EditCurrentLocationSheet(
           controller: controller,
           onUseDetectedLocation: () async {
@@ -191,7 +213,7 @@ class _TransportHomePageState extends State<TransportHomePage> {
               Navigator.pop(sheetContext);
             }
           },
-          onSuggestionSelected: (location) {
+          onSuggestionSelected: (TransportLocationModel location) {
             controller.setManualLocation(location);
 
             if (sheetContext.mounted) {
@@ -338,9 +360,7 @@ class _TransportHomePageState extends State<TransportHomePage> {
                               ),
                             );
                           },
-                          onOptimizerTap: () {
-                            _openPlaceholder('Route Optimizer');
-                          },
+                          onMultiDestinationTap: _openMultiDestination,
                           onSavedTap: () {
                             _openPlaceholder('Saved Routes & History');
                           },
@@ -360,9 +380,9 @@ class _TransportHomePageState extends State<TransportHomePage> {
               ),
             ),
             if (!keyboardVisible)
-              Align(
+              const Align(
                 alignment: Alignment.bottomCenter,
-                child: const MalaysiaGoBottomNavBar(currentIndex: -1),
+                child: MalaysiaGoBottomNavBar(currentIndex: -1),
               ),
           ],
         ),
@@ -391,7 +411,7 @@ class _EditCurrentLocationSheet extends StatelessWidget {
   Widget build(BuildContext context) {
     return AnimatedBuilder(
       animation: controller,
-      builder: (context, _) {
+      builder: (BuildContext context, Widget? child) {
         return Padding(
           padding: EdgeInsets.only(
             bottom: MediaQuery.of(context).viewInsets.bottom,
@@ -533,7 +553,7 @@ class _EditCurrentLocationSheet extends StatelessWidget {
                               ),
                               child: Column(
                                 children: controller.manualLocationSuggestions
-                                    .map((location) {
+                                    .map((TransportLocationModel location) {
                                       return InkWell(
                                         onTap: () {
                                           onSuggestionSelected(location);
