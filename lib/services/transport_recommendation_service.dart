@@ -10,6 +10,7 @@ import 'transport_gtfs_service.dart';
 import 'transport_routing_service.dart';
 
 class TransportRecommendationService {
+  static const bool _verboseDebugLogs = false;
   static const int _maxRecommendationResults = 30;
 
   static const double _originStopRadiusKm = 2.5;
@@ -59,7 +60,7 @@ class TransportRecommendationService {
   late final TransportGtfsService gtfsService;
 
   TransportRecommendationService({SupabaseClient? client})
-    : _client = client ?? Supabase.instance.client {
+      : _client = client ?? Supabase.instance.client {
     routingService = TransportRoutingService();
 
     fareService = TransportFareService(client: _client);
@@ -72,22 +73,26 @@ class TransportRecommendationService {
     required double originLongitude,
     required double destinationLatitude,
     required double destinationLongitude,
+    DateTime? departureTime,
   }) async {
     final List<TransportRecommendationModel> result = [];
 
-    final DateTime departureTime = _penangNow();
+    // AI itinerary planning may be for a future date/time.
+    // Keep existing behaviour for the standalone Transportation module,
+    // but let callers provide the actual planned departure time.
+    final DateTime effectiveDepartureTime = departureTime ?? _penangNow();
 
-    if (kDebugMode) {
+    if (kDebugMode && _verboseDebugLogs) {
       print('==============================');
       print('TRANSPORT RECOMMENDATION START');
       print(
         'Origin: '
-        '$originLatitude, $originLongitude',
+            '$originLatitude, $originLongitude',
       );
       print(
         'Destination: '
-        '$destinationLatitude, '
-        '$destinationLongitude',
+            '$destinationLatitude, '
+            '$destinationLongitude',
       );
     }
 
@@ -100,20 +105,20 @@ class TransportRecommendationService {
         originLongitude: originLongitude,
         destinationLatitude: destinationLatitude,
         destinationLongitude: destinationLongitude,
-        departureTime: departureTime,
+        departureTime: effectiveDepartureTime,
         maxResults: 20,
       );
 
       result.addAll(busPlans.map(_toRecommendation));
 
-      if (kDebugMode) {
+      if (kDebugMode && _verboseDebugLogs) {
         print(
           'Bus plans: '
-          '${busPlans.length}',
+              '${busPlans.length}',
         );
       }
     } catch (error, stackTrace) {
-      if (kDebugMode) {
+      if (kDebugMode && _verboseDebugLogs) {
         print('BUS ERROR: $error');
         print(stackTrace);
       }
@@ -125,19 +130,19 @@ class TransportRecommendationService {
         originLongitude: originLongitude,
         destinationLatitude: destinationLatitude,
         destinationLongitude: destinationLongitude,
-        departureTime: departureTime,
+        departureTime: effectiveDepartureTime,
       );
 
       result.addAll(ferryPlans.map(_toRecommendation));
 
-      if (kDebugMode) {
+      if (kDebugMode && _verboseDebugLogs) {
         print(
           'Ferry plans: '
-          '${ferryPlans.length}',
+              '${ferryPlans.length}',
         );
       }
     } catch (error, stackTrace) {
-      if (kDebugMode) {
+      if (kDebugMode && _verboseDebugLogs) {
         print('FERRY ERROR: $error');
         print(stackTrace);
       }
@@ -151,17 +156,22 @@ class TransportRecommendationService {
         destinationLongitude: destinationLongitude,
       );
 
-      result.add(_walkingRecommendation(walkingRoute, departureTime));
+      result.add(
+        _walkingRecommendation(
+          walkingRoute,
+          effectiveDepartureTime,
+        ),
+      );
 
-      if (kDebugMode) {
+      if (kDebugMode && _verboseDebugLogs) {
         print(
           'Walking: '
-          '${walkingRoute.distanceKm} km, '
-          '${walkingRoute.durationMinutes} min',
+              '${walkingRoute.distanceKm} km, '
+              '${walkingRoute.durationMinutes} min',
         );
       }
     } catch (error, stackTrace) {
-      if (kDebugMode) {
+      if (kDebugMode && _verboseDebugLogs) {
         print('WALKING ERROR: $error');
         print(stackTrace);
       }
@@ -178,27 +188,27 @@ class TransportRecommendationService {
     }
 
     final List<TransportRecommendationModel> finalResult =
-        unique.values.toList()..sort((
-          TransportRecommendationModel first,
-          TransportRecommendationModel second,
+    unique.values.toList()..sort((
+        TransportRecommendationModel first,
+        TransportRecommendationModel second,
         ) {
-          return first.rankingScore.compareTo(second.rankingScore);
-        });
+      return first.rankingScore.compareTo(second.rankingScore);
+    });
 
-    if (kDebugMode) {
+    if (kDebugMode && _verboseDebugLogs) {
       for (final TransportRecommendationModel item in finalResult) {
         print(
           '${item.routeSummary} | '
-          '${item.formattedDuration} | '
-          '${item.formattedDistance} | '
-          'score '
-          '${item.rankingScore.toStringAsFixed(1)}',
+              '${item.formattedDuration} | '
+              '${item.formattedDistance} | '
+              'score '
+              '${item.rankingScore.toStringAsFixed(1)}',
         );
       }
 
       print(
         'Total recommendation candidates: '
-        '${finalResult.length}',
+            '${finalResult.length}',
       );
 
       print('==============================');
@@ -226,11 +236,11 @@ class TransportRecommendationService {
 
     final List<TransportGtfsNearbyStop> nearbyOriginStops = gtfsService
         .findNearbyStops(
-          latitude: originLatitude,
-          longitude: originLongitude,
-          radiusKm: _originStopRadiusKm,
-          limit: _originNearbyStopLimit,
-        );
+      latitude: originLatitude,
+      longitude: originLongitude,
+      radiusKm: _originStopRadiusKm,
+      limit: _originNearbyStopLimit,
+    );
 
     if (nearbyOriginStops.isEmpty) {
       return [];
@@ -317,14 +327,14 @@ class TransportRecommendationService {
         final TransportGtfsStopTime boarding = boardingPattern.stopTime;
 
         final _DestinationStopCandidate? bestDestination =
-            _findBestDestinationForTrip(
-              trip: trip,
-              boarding: boarding,
-              destinationLatitude: destinationLatitude,
-              destinationLongitude: destinationLongitude,
-              preferredDestinationWalkingKm: preferredDestinationWalkingKm,
-              maxDestinationWalkingKm: maxDestinationWalkingKm,
-            );
+        _findBestDestinationForTrip(
+          trip: trip,
+          boarding: boarding,
+          destinationLatitude: destinationLatitude,
+          destinationLongitude: destinationLongitude,
+          preferredDestinationWalkingKm: preferredDestinationWalkingKm,
+          maxDestinationWalkingKm: maxDestinationWalkingKm,
+        );
 
         if (bestDestination == null) {
           continue;
@@ -337,9 +347,9 @@ class TransportRecommendationService {
 
         final double totalMinutes =
             origin.durationMinutes +
-            _estimatedBusWaitMinutes +
-            bestDestination.busMinutes +
-            bestDestination.walkingMinutes;
+                _estimatedBusWaitMinutes +
+                bestDestination.busMinutes +
+                bestDestination.walkingMinutes;
 
         final DateTime arrivalTime = departureTime.add(
           Duration(seconds: (totalMinutes * 60).round()),
@@ -360,7 +370,7 @@ class TransportRecommendationService {
             type: TransportJourneySegmentType.publicTransport,
             title: 'Bus ${route.displayName}',
             subtitle:
-                '${origin.stop.stopName} → '
+            '${origin.stop.stopName} → '
                 '${bestDestination.stop.stopName}',
             routeDirectionId: trip.tripId,
             serviceNumber: route.displayName,
@@ -377,7 +387,7 @@ class TransportRecommendationService {
             type: TransportJourneySegmentType.walking,
             title: 'Walk to destination',
             subtitle:
-                'From '
+            'From '
                 '${bestDestination.stop.stopName}',
             distanceKm: bestDestination.walkingDistanceKm,
             travelMinutes: bestDestination.walkingMinutes,
@@ -389,14 +399,14 @@ class TransportRecommendationService {
 
         final _TransportPlan plan = _createPlan(
           id:
-              'direct_'
+          'direct_'
               '${route.routeId}_'
               '${trip.directionId}_'
               '${origin.stop.stopId}_'
               '${bestDestination.stop.stopId}',
           title: 'Public Transport',
           routeSummary:
-              'Walk › '
+          'Walk › '
               'Bus ${route.displayName} › '
               'Walk',
           departureTime: departureTime,
@@ -411,14 +421,14 @@ class TransportRecommendationService {
 
         _storeBestPlan(output, key, plan);
 
-        if (kDebugMode) {
+        if (kDebugMode && _verboseDebugLogs) {
           print(
             'DIRECT: '
-            '${route.displayName} | '
-            '${origin.stop.stopName} → '
-            '${bestDestination.stop.stopName} | '
-            'final walk '
-            '${bestDestination.walkingDistanceKm.toStringAsFixed(2)} km',
+                '${route.displayName} | '
+                '${origin.stop.stopName} → '
+                '${bestDestination.stop.stopName} | '
+                'final walk '
+                '${bestDestination.walkingDistanceKm.toStringAsFixed(2)} km',
           );
         }
       }
@@ -436,10 +446,10 @@ class TransportRecommendationService {
   }) {
     for (final _WalkingAccess origin in originAccess) {
       final List<_BoardingPattern> firstBoardings =
-          _representativeBoardingsForStop(
-            origin.stop.stopId,
-            maxPatterns: _maxBoardingPatterns,
-          );
+      _representativeBoardingsForStop(
+        origin.stop.stopId,
+        maxPatterns: _maxBoardingPatterns,
+      );
 
       for (final _BoardingPattern firstPattern in firstBoardings) {
         final TransportGtfsTrip firstTrip = firstPattern.trip;
@@ -452,13 +462,13 @@ class TransportRecommendationService {
             .getStopTimesForTrip(firstTrip.tripId);
 
         final List<TransportGtfsStopTime> transferCandidates =
-            _selectTransferCandidates(
-              firstTripTimes: firstTripTimes,
-              boardingSequence: firstBoarding.stopSequence,
-            );
+        _selectTransferCandidates(
+          firstTripTimes: firstTripTimes,
+          boardingSequence: firstBoarding.stopSequence,
+        );
 
         for (final TransportGtfsStopTime transferArrival
-            in transferCandidates) {
+        in transferCandidates) {
           final TransportGtfsStop? transferFromStop = gtfsService.getStopById(
             transferArrival.stopId,
           );
@@ -473,11 +483,11 @@ class TransportRecommendationService {
 
           for (final _TransferAccess transferAccess in transferAccesses) {
             final List<_BoardingPattern> secondBoardings =
-                _representativeBoardingsForStop(
-                  transferAccess.stop.stopId,
-                  maxPatterns: _maxSecondBoardingPatterns,
-                  excludeRouteId: firstRoute.routeId,
-                );
+            _representativeBoardingsForStop(
+              transferAccess.stop.stopId,
+              maxPatterns: _maxSecondBoardingPatterns,
+              excludeRouteId: firstRoute.routeId,
+            );
 
             for (final _BoardingPattern secondPattern in secondBoardings) {
               final TransportGtfsTrip secondTrip = secondPattern.trip;
@@ -492,15 +502,15 @@ class TransportRecommendationService {
               }
 
               final _DestinationStopCandidate? bestDestination =
-                  _findBestDestinationForTrip(
-                    trip: secondTrip,
-                    boarding: secondBoarding,
-                    destinationLatitude: destinationLatitude,
-                    destinationLongitude: destinationLongitude,
-                    preferredDestinationWalkingKm:
-                        preferredDestinationWalkingKm,
-                    maxDestinationWalkingKm: maxDestinationWalkingKm,
-                  );
+              _findBestDestinationForTrip(
+                trip: secondTrip,
+                boarding: secondBoarding,
+                destinationLatitude: destinationLatitude,
+                destinationLongitude: destinationLongitude,
+                preferredDestinationWalkingKm:
+                preferredDestinationWalkingKm,
+                maxDestinationWalkingKm: maxDestinationWalkingKm,
+              );
 
               if (bestDestination == null) {
                 continue;
@@ -537,12 +547,12 @@ class TransportRecommendationService {
 
               final double totalMinutes =
                   origin.durationMinutes +
-                  _estimatedBusWaitMinutes +
-                  firstBusMinutes +
-                  transferMinutes +
-                  _estimatedTransferWaitMinutes +
-                  bestDestination.busMinutes +
-                  bestDestination.walkingMinutes;
+                      _estimatedBusWaitMinutes +
+                      firstBusMinutes +
+                      transferMinutes +
+                      _estimatedTransferWaitMinutes +
+                      bestDestination.busMinutes +
+                      bestDestination.walkingMinutes;
 
               final DateTime arrivalTime = departureTime.add(
                 Duration(seconds: (totalMinutes * 60).round()),
@@ -555,7 +565,7 @@ class TransportRecommendationService {
                 TransportJourneySegmentModel(
                   type: TransportJourneySegmentType.walking,
                   title:
-                      'Walk to '
+                  'Walk to '
                       '${origin.stop.stopName}',
                   subtitle: 'Walk to the boarding stop',
                   distanceKm: origin.distanceKm,
@@ -567,10 +577,10 @@ class TransportRecommendationService {
                 TransportJourneySegmentModel(
                   type: TransportJourneySegmentType.publicTransport,
                   title:
-                      'Bus '
+                  'Bus '
                       '${firstRoute.displayName}',
                   subtitle:
-                      '${origin.stop.stopName} → '
+                  '${origin.stop.stopName} → '
                       '${transferFromStop.stopName}',
                   routeDirectionId: firstTrip.tripId,
                   serviceNumber: firstRoute.displayName,
@@ -587,14 +597,14 @@ class TransportRecommendationService {
                   type: TransportJourneySegmentType.transfer,
                   title: sameStop
                       ? 'Transfer at '
-                            '${transferFromStop.stopName}'
+                      '${transferFromStop.stopName}'
                       : 'Walk to '
-                            '${transferAccess.stop.stopName}',
+                      '${transferAccess.stop.stopName}',
                   subtitle: sameStop
                       ? 'Change to Bus '
-                            '${secondRoute.displayName}'
+                      '${secondRoute.displayName}'
                       : 'Transfer to Bus '
-                            '${secondRoute.displayName}',
+                      '${secondRoute.displayName}',
                   distanceKm: transferAccess.distanceKm,
                   travelMinutes: transferAccess.durationMinutes,
                   waitMinutes: _estimatedTransferWaitMinutes,
@@ -607,10 +617,10 @@ class TransportRecommendationService {
                 TransportJourneySegmentModel(
                   type: TransportJourneySegmentType.publicTransport,
                   title:
-                      'Bus '
+                  'Bus '
                       '${secondRoute.displayName}',
                   subtitle:
-                      '${transferAccess.stop.stopName} → '
+                  '${transferAccess.stop.stopName} → '
                       '${bestDestination.stop.stopName}',
                   routeDirectionId: secondTrip.tripId,
                   serviceNumber: secondRoute.displayName,
@@ -627,7 +637,7 @@ class TransportRecommendationService {
                   type: TransportJourneySegmentType.walking,
                   title: 'Walk to destination',
                   subtitle:
-                      'From '
+                  'From '
                       '${bestDestination.stop.stopName}',
                   distanceKm: bestDestination.walkingDistanceKm,
                   travelMinutes: bestDestination.walkingMinutes,
@@ -643,7 +653,7 @@ class TransportRecommendationService {
 
               final _TransportPlan plan = _createPlan(
                 id:
-                    'transfer_'
+                'transfer_'
                     '${firstRoute.routeId}_'
                     '${firstTrip.directionId}_'
                     '${secondRoute.routeId}_'
@@ -654,7 +664,7 @@ class TransportRecommendationService {
                     '${bestDestination.stop.stopId}',
                 title: 'Public Transport',
                 routeSummary:
-                    'Walk › '
+                'Walk › '
                     'Bus ${firstRoute.displayName} › '
                     '$transferText › '
                     'Bus ${secondRoute.displayName} › '
@@ -673,15 +683,15 @@ class TransportRecommendationService {
 
               _storeBestPlan(output, key, plan);
 
-              if (kDebugMode) {
+              if (kDebugMode && _verboseDebugLogs) {
                 print(
                   'TRANSFER: '
-                  '${firstRoute.displayName} → '
-                  '${secondRoute.displayName} | '
-                  '${transferFromStop.stopName}'
-                  '${sameStop ? '' : ' → ${transferAccess.stop.stopName}'}'
-                  ' | final walk '
-                  '${bestDestination.walkingDistanceKm.toStringAsFixed(2)} km',
+                      '${firstRoute.displayName} → '
+                      '${secondRoute.displayName} | '
+                      '${transferFromStop.stopName}'
+                      '${sameStop ? '' : ' → ${transferAccess.stop.stopName}'}'
+                      ' | final walk '
+                      '${bestDestination.walkingDistanceKm.toStringAsFixed(2)} km',
                 );
               }
             }
@@ -692,10 +702,10 @@ class TransportRecommendationService {
   }
 
   List<_BoardingPattern> _representativeBoardingsForStop(
-    String stopId, {
-    required int maxPatterns,
-    String? excludeRouteId,
-  }) {
+      String stopId, {
+        required int maxPatterns,
+        String? excludeRouteId,
+      }) {
     final List<TransportGtfsStopTime> stopTimes = gtfsService
         .getStopTimesForStop(stopId);
 
@@ -749,8 +759,8 @@ class TransportRecommendationService {
     final List<TransportGtfsStopTime> downstream = firstTripTimes
         .where(
           (TransportGtfsStopTime stopTime) =>
-              stopTime.stopSequence > boardingSequence,
-        )
+      stopTime.stopSequence > boardingSequence,
+    )
         .toList();
 
     if (downstream.length <= _maxTransferStopsPerTrip) {
@@ -816,7 +826,7 @@ class TransportRecommendationService {
     }
 
     result.sort(
-      (_TransferAccess first, _TransferAccess second) =>
+          (_TransferAccess first, _TransferAccess second) =>
           first.distanceKm.compareTo(second.distanceKm),
     );
 
@@ -855,7 +865,7 @@ class TransportRecommendationService {
             destinationLatitude,
             destinationLongitude,
           ) *
-          _walkingDistanceFactor;
+              _walkingDistanceFactor;
 
       if (walkingDistance > maxDestinationWalkingKm) {
         continue;
@@ -1030,11 +1040,11 @@ class TransportRecommendationService {
       final DateTime afterFerry = departureTime.add(
         Duration(
           seconds:
-              ((originWalk.durationMinutes +
-                          _ferryEstimatedWaitMinutes +
-                          _ferryTravelMinutes) *
-                      60)
-                  .round(),
+          ((originWalk.durationMinutes +
+              _ferryEstimatedWaitMinutes +
+              _ferryTravelMinutes) *
+              60)
+              .round(),
         ),
       );
 
@@ -1071,11 +1081,11 @@ class TransportRecommendationService {
         result.add(
           _createPlan(
             id:
-                'ferry_bus_'
+            'ferry_bus_'
                 '${afterBus.id}',
             title: 'Public Transport',
             routeSummary:
-                'Walk › Ferry › '
+            'Walk › Ferry › '
                 '${afterBus.routeSummary}',
             departureTime: departureTime,
             arrivalTime: departureTime.add(
@@ -1100,7 +1110,7 @@ class TransportRecommendationService {
 
     for (final _TransportPlan beforeBus in beforeFerryBus) {
       final List<TransportJourneySegmentModel> beforeSegments =
-          _renameFinalWalkForFerry(beforeBus.segments, boardingName);
+      _renameFinalWalkForFerry(beforeBus.segments, boardingName);
 
       if (destinationWalk.distanceKm <= _maxFerryWalkingKm) {
         final List<TransportJourneySegmentModel> segments = [
@@ -1125,11 +1135,11 @@ class TransportRecommendationService {
         result.add(
           _createPlan(
             id:
-                'bus_ferry_walk_'
+            'bus_ferry_walk_'
                 '${beforeBus.id}',
             title: 'Public Transport',
             routeSummary:
-                '${beforeBus.routeSummary} '
+            '${beforeBus.routeSummary} '
                 '› Ferry › Walk',
             departureTime: departureTime,
             arrivalTime: departureTime.add(
@@ -1145,11 +1155,11 @@ class TransportRecommendationService {
       final DateTime afterFerry = departureTime.add(
         Duration(
           seconds:
-              ((minutesBeforeFerry +
-                          _ferryEstimatedWaitMinutes +
-                          _ferryTravelMinutes) *
-                      60)
-                  .round(),
+          ((minutesBeforeFerry +
+              _ferryEstimatedWaitMinutes +
+              _ferryTravelMinutes) *
+              60)
+              .round(),
         ),
       );
 
@@ -1179,12 +1189,12 @@ class TransportRecommendationService {
         result.add(
           _createPlan(
             id:
-                'bus_ferry_bus_'
+            'bus_ferry_bus_'
                 '${beforeBus.id}_'
                 '${afterBus.id}',
             title: 'Public Transport',
             routeSummary:
-                '${beforeBus.routeSummary} '
+            '${beforeBus.routeSummary} '
                 '› Ferry › '
                 '${afterBus.routeSummary}',
             departureTime: departureTime,
@@ -1216,11 +1226,11 @@ class TransportRecommendationService {
   }
 
   List<TransportJourneySegmentModel> _renameFinalWalkForFerry(
-    List<TransportJourneySegmentModel> segments,
-    String ferryName,
-  ) {
+      List<TransportJourneySegmentModel> segments,
+      String ferryName,
+      ) {
     final List<TransportJourneySegmentModel> result =
-        List<TransportJourneySegmentModel>.from(segments);
+    List<TransportJourneySegmentModel>.from(segments);
 
     if (result.isEmpty) {
       return result;
@@ -1334,7 +1344,7 @@ class TransportRecommendationService {
       type: TransportJourneySegmentType.publicTransport,
       title: 'Penang Ferry',
       subtitle:
-          '$boardingName → '
+      '$boardingName → '
           '$alightingName',
       routeDirectionId: fromIsland
           ? 'ferry_island_mainland'
@@ -1350,11 +1360,11 @@ class TransportRecommendationService {
   }
 
   _SimpleWalkingRoute _estimateWalkingRoute(
-    double originLatitude,
-    double originLongitude,
-    double destinationLatitude,
-    double destinationLongitude,
-  ) {
+      double originLatitude,
+      double originLongitude,
+      double destinationLatitude,
+      double destinationLongitude,
+      ) {
     final double distanceKm =
         _distanceKm(
           originLatitude,
@@ -1362,7 +1372,7 @@ class TransportRecommendationService {
           destinationLatitude,
           destinationLongitude,
         ) *
-        _walkingDistanceFactor;
+            _walkingDistanceFactor;
 
     final double durationMinutes = distanceKm / _walkingSpeedKmH * 60.0;
 
@@ -1442,10 +1452,10 @@ class TransportRecommendationService {
 
     final double rankingScore =
         totalDurationMinutes +
-        walkingDistanceKm * 2.0 +
-        _finalWalkingPenalty(finalWalkingDistanceKm) +
-        transferCount * 6.0 +
-        totalCost * 0.3;
+            walkingDistanceKm * 2.0 +
+            _finalWalkingPenalty(finalWalkingDistanceKm) +
+            transferCount * 6.0 +
+            totalCost * 0.3;
 
     return _TransportPlan(
       id: id,
@@ -1465,10 +1475,10 @@ class TransportRecommendationService {
   }
 
   void _storeBestPlan(
-    Map<String, _TransportPlan> output,
-    String key,
-    _TransportPlan plan,
-  ) {
+      Map<String, _TransportPlan> output,
+      String key,
+      _TransportPlan plan,
+      ) {
     final _TransportPlan? current = output[key];
 
     if (current == null || plan.rankingScore < current.rankingScore) {
@@ -1501,12 +1511,12 @@ class TransportRecommendationService {
   }
 
   TransportRecommendationModel _walkingRecommendation(
-    RoadRouteModel route,
-    DateTime departureTime,
-  ) {
+      RoadRouteModel route,
+      DateTime departureTime,
+      ) {
     return TransportRecommendationModel(
       id:
-          'walking_'
+      'walking_'
           '${route.distanceKm.toStringAsFixed(3)}',
       mode: TransportRecommendationMode.walking,
       title: 'Walking',
@@ -1553,11 +1563,11 @@ class TransportRecommendationService {
   }
 
   double _distanceKm(
-    double latitude1,
-    double longitude1,
-    double latitude2,
-    double longitude2,
-  ) {
+      double latitude1,
+      double longitude1,
+      double latitude2,
+      double longitude2,
+      ) {
     const double earthRadiusKm = 6371.0;
 
     final double dLat = _radians(latitude2 - latitude1);
@@ -1570,10 +1580,10 @@ class TransportRecommendationService {
 
     final double a =
         math.sin(dLat / 2) * math.sin(dLat / 2) +
-        math.cos(lat1) *
-            math.cos(lat2) *
-            math.sin(dLon / 2) *
-            math.sin(dLon / 2);
+            math.cos(lat1) *
+                math.cos(lat2) *
+                math.sin(dLon / 2) *
+                math.sin(dLon / 2);
 
     final double c = 2 * math.atan2(math.sqrt(a), math.sqrt(1 - a));
 
@@ -1602,22 +1612,22 @@ class TransportRecommendationService {
     final dynamic response = await _client
         .from('saved_transport_recommendation')
         .insert({
-          'user_id': userId,
-          'origin_name': originName,
-          'origin_latitude': originLatitude,
-          'origin_longitude': originLongitude,
-          'destination_name': destinationName,
-          'destination_latitude': destinationLatitude,
-          'destination_longitude': destinationLongitude,
-          'transport_mode': recommendation.databaseMode,
-          'total_route_distance_km': recommendation.totalDistanceKm,
-          'estimated_duration_minutes': recommendation.totalDurationMinutes
-              .round(),
-          'estimated_cost': recommendation.estimatedCost,
-          'transfer_count': recommendation.transferCount,
-          'route_summary': recommendation.routeSummary,
-          'route_payload': recommendation.toPayload(),
-        })
+      'user_id': userId,
+      'origin_name': originName,
+      'origin_latitude': originLatitude,
+      'origin_longitude': originLongitude,
+      'destination_name': destinationName,
+      'destination_latitude': destinationLatitude,
+      'destination_longitude': destinationLongitude,
+      'transport_mode': recommendation.databaseMode,
+      'total_route_distance_km': recommendation.totalDistanceKm,
+      'estimated_duration_minutes': recommendation.totalDurationMinutes
+          .round(),
+      'estimated_cost': recommendation.estimatedCost,
+      'transfer_count': recommendation.transferCount,
+      'route_summary': recommendation.routeSummary,
+      'route_payload': recommendation.toPayload(),
+    })
         .select('saved_recommendation_id')
         .single();
 
@@ -1628,7 +1638,7 @@ class TransportRecommendationService {
 
     for (int index = 0; index < recommendation.segments.length; index++) {
       final TransportJourneySegmentModel segment =
-          recommendation.segments[index];
+      recommendation.segments[index];
 
       segmentRows.add({
         'saved_recommendation_id': savedRecommendationId,
@@ -1642,7 +1652,7 @@ class TransportRecommendationService {
         'estimated_duration_minutes': segment.totalMinutes.round(),
         'estimated_cost': segment.cost,
         'instruction':
-            '${segment.title}: '
+        '${segment.title}: '
             '${segment.subtitle}',
       });
     }
@@ -1788,5 +1798,17 @@ class _TransportPlan {
     required this.transferCount,
     required this.rankingScore,
     required this.segments,
+  });
+}
+
+class _FerryTiming {
+  final DateTime departureTime;
+  final DateTime arrivalTime;
+  final double waitMinutes;
+
+  const _FerryTiming({
+    required this.departureTime,
+    required this.arrivalTime,
+    required this.waitMinutes,
   });
 }

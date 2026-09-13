@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'database/database_link.dart';
@@ -13,8 +14,21 @@ GlobalKey<NavigatorState>();
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
+  // ============================================================
+  // LOAD ENVIRONMENT VARIABLES
+  // ============================================================
+  await dotenv.load(
+    fileName: '.env',
+  );
+
+  // ============================================================
+  // INITIALIZE SUPABASE
+  // ============================================================
   await DatabaseLink.initialize();
 
+  // ============================================================
+  // RUN APP
+  // ============================================================
   runApp(
     const MalaysiaGoApp(),
   );
@@ -64,7 +78,9 @@ class _MalaysiaGoAppState
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(
+      BuildContext context,
+      ) {
     return MaterialApp(
       navigatorKey: navigatorKey,
 
@@ -83,10 +99,19 @@ class _MalaysiaGoAppState
         colorScheme:
         ColorScheme.fromSeed(
           seedColor:
-          const Color(0xFF064A86),
+          const Color(
+            0xFF064A86,
+          ),
         ),
       ),
 
+      // ========================================================
+      // AUTH GATE
+      // ========================================================
+      // Controls:
+      // - Login
+      // - User
+      // - Admin
       home: const AuthGate(),
     );
   }

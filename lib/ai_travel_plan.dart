@@ -2,6 +2,10 @@ import 'package:flutter/material.dart';
 
 import '../../widgets/bottom_navbar.dart';
 import 'create_new_trip_page.dart';
+import 'upcoming_trips_page.dart';
+import 'trip_invitations_page.dart';
+import 'ongoing_trips_page_complete.dart';
+import 'completed_trips_page_complete.dart';
 
 class AITravelPlanHomePage extends StatefulWidget {
   const AITravelPlanHomePage({super.key});
@@ -94,6 +98,12 @@ class _AITravelPlanHomePageState
                           ),
 
                           _buildCreateNewTripCard(),
+
+                          const SizedBox(
+                            height: 12,
+                          ),
+
+                          _buildUpcomingTripsCard(),
 
                           const SizedBox(
                             height: 12,
@@ -222,16 +232,10 @@ class _AITravelPlanHomePageState
 
 
           // ======================================================
-          // AI BUTTON
+          // TRIP INVITATIONS BUTTON
           // ======================================================
 
-          _buildCircleIconButton(
-            icon:
-            Icons.auto_awesome,
-            iconColor:
-            primaryBlue,
-            onTap: () {},
-          ),
+          _buildInvitationIconButton(),
         ],
       ),
     );
@@ -268,6 +272,55 @@ class _AITravelPlanHomePageState
             size: 20,
             color:
             iconColor,
+          ),
+        ),
+      ),
+    );
+  }
+
+
+
+  // ============================================================
+  // TRIP INVITATIONS ICON
+  // ============================================================
+
+  Widget _buildInvitationIconButton() {
+    return Material(
+      color:
+      Colors.white,
+      elevation: 2,
+      shadowColor:
+      Colors.black12,
+      shape:
+      const CircleBorder(),
+      child:
+      InkWell(
+        customBorder:
+        const CircleBorder(),
+        onTap: () async {
+          await Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (_) =>
+              const TripInvitationsPage(),
+            ),
+          );
+
+          if (mounted) {
+            setState(() {});
+          }
+        },
+        child:
+        const SizedBox(
+          width: 42,
+          height: 42,
+          child:
+          Icon(
+            Icons
+                .mark_email_unread_rounded,
+            size: 21,
+            color:
+            purple,
           ),
         ),
       ),
@@ -641,6 +694,128 @@ class _AITravelPlanHomePageState
   }
 
 
+
+  // ============================================================
+  // UPCOMING TRIPS
+  // ============================================================
+
+  Widget _buildUpcomingTripsCard() {
+    return InkWell(
+      borderRadius: BorderRadius.circular(20),
+      onTap: () {
+        // Replace this empty list with your Supabase query result later.
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => const UpcomingTripsPage(),
+          ),
+        );
+      },
+      child: Container(
+        width: double.infinity,
+        height: 108,
+        padding: const EdgeInsets.only(right: 12),
+        decoration: BoxDecoration(
+          color: const Color(0xFFFFFBF2),
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(
+            color: const Color(0xFFFFE8B7),
+          ),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withOpacity(0.04),
+              blurRadius: 12,
+              offset: const Offset(0, 4),
+            ),
+          ],
+        ),
+        child: Row(
+          children: [
+            const SizedBox(
+              width: 112,
+              child: Center(
+                child: Text(
+                  '🧳✨',
+                  style: TextStyle(fontSize: 42),
+                ),
+              ),
+            ),
+            const SizedBox(width: 5),
+            Expanded(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Container(
+                        width: 29,
+                        height: 29,
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFFFB13B),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: const Icon(
+                          Icons.event_available_rounded,
+                          color: Colors.white,
+                          size: 17,
+                        ),
+                      ),
+                      const SizedBox(width: 9),
+                      const Flexible(
+                        child: Text(
+                          'Upcoming Trips',
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w800,
+                            color: darkBlue,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 7),
+                  const Text(
+                    'Prepare trips before your adventure starts',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 10.5,
+                      color: textGrey,
+                    ),
+                  ),
+                  const SizedBox(height: 7),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFFF1D2),
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    child: const Text(
+                      'Preparing & Ready',
+                      style: TextStyle(
+                        color: Color(0xFFB97700),
+                        fontSize: 10,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            _buildArrowButton(),
+          ],
+        ),
+      ),
+    );
+  }
+
+
+
   // ============================================================
   // ONGOING TRIPS
   // ============================================================
@@ -653,8 +828,12 @@ class _AITravelPlanHomePageState
       ),
 
       onTap: () {
-        // TODO:
-        // Navigate to Ongoing Trips
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => const OngoingTripsPage(),
+          ),
+        );
       },
 
       child:
@@ -856,8 +1035,12 @@ class _AITravelPlanHomePageState
       ),
 
       onTap: () {
-        // TODO:
-        // Navigate to Completed Trips
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => const CompletedTripsPage(),
+          ),
+        );
       },
 
       child:
@@ -1085,3 +1268,4 @@ class _AITravelPlanHomePageState
     );
   }
 }
+

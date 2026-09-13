@@ -6,6 +6,11 @@ import '../controllers/main_home_controller.dart';
 import '../models/main_home_model.dart';
 import '../utils/main_home_colors.dart';
 import '../user_profile_page.dart';
+import '../explore_map_page.dart';
+import '../place_detail_page.dart';
+import '../services/place_explore_service.dart';
+import '../upcoming_trips_page.dart';
+import '../ongoing_trips_page_complete.dart';
 
 class MainHomepageContent extends StatelessWidget {
   final MainHomeController controller;
@@ -38,15 +43,15 @@ class MainHomepageContent extends StatelessWidget {
 
               const SizedBox(height: 18),
 
-              _searchBar(),
+              _searchBar(context),
 
               const SizedBox(height: 16),
 
-              _tripCard(),
+              _tripCard(context),
 
               const SizedBox(height: 22),
 
-              _mapSection(),
+              _mapSection(context),
 
               const SizedBox(height: 10),
 
@@ -54,7 +59,7 @@ class MainHomepageContent extends StatelessWidget {
 
               const SizedBox(height: 12),
 
-              _nearbySection(),
+              _nearbySection(context),
             ],
           ),
         );
@@ -216,7 +221,9 @@ class MainHomepageContent extends StatelessWidget {
   // SEARCH BAR
   // =========================================================
 
-  Widget _searchBar() {
+  Widget _searchBar(
+      BuildContext context,
+      ) {
     return Container(
       height: 52,
       decoration: BoxDecoration(
@@ -249,11 +256,14 @@ class MainHomepageContent extends StatelessWidget {
           final String search =
           value.trim();
 
-          if (search.isNotEmpty) {
-            onComingSoon(
-              'Search: $search',
-            );
-          }
+          Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (_) => ExploreMapPage(
+                initialSearch: search,
+              ),
+            ),
+          );
         },
         decoration:
         const InputDecoration(
@@ -292,43 +302,118 @@ class MainHomepageContent extends StatelessWidget {
   }
 
   // =========================================================
-  // TRIP CARD
+  // TRIP CARD / VISIT MALAYSIA BANNER
   // =========================================================
 
-  Widget _tripCard() {
-    return InkWell(
-      onTap: () {
-        onComingSoon(
-          'George Town Heritage Escape',
-        );
-      },
-      borderRadius:
-      BorderRadius.circular(22),
-      child: Container(
-        constraints:
-        const BoxConstraints(
-          minHeight: 118,
-        ),
-        padding:
-        const EdgeInsets.all(12),
+  Widget _tripCard(
+      BuildContext context,
+      ) {
+    if (controller.featuredTripLoading) {
+      return Container(
+        width: double.infinity,
+        height: 118,
         decoration: BoxDecoration(
           color: Colors.white,
-          borderRadius:
-          BorderRadius.circular(22),
+          borderRadius: BorderRadius.circular(22),
           border: Border.all(
-            color:
-            MainHomeColors.lightBorder,
+            color: MainHomeColors.lightBorder,
+          ),
+        ),
+        alignment: Alignment.center,
+        child: const SizedBox(
+          width: 24,
+          height: 24,
+          child: CircularProgressIndicator(
+            strokeWidth: 2.5,
+          ),
+        ),
+      );
+    }
+
+    final HomeTripCardData? trip =
+        controller.featuredTrip;
+
+    if (trip == null) {
+      return InkWell(
+        onTap: () {
+          onFeatureTap(
+            const HomeFeatureItem(
+              title: 'AI Travel Plan',
+              image:
+              'assets/images/cheerful_ai_travel_robot_badge.png',
+              type:
+              HomeFeatureType.aiTravelPlan,
+            ),
+          );
+        },
+        borderRadius: BorderRadius.circular(22),
+        child: Container(
+          width: double.infinity,
+          height: 118,
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(22),
+            border: Border.all(
+              color: MainHomeColors.lightBorder,
+            ),
+            boxShadow: const [
+              BoxShadow(
+                color: Color(0x10000000),
+                blurRadius: 12,
+                offset: Offset(0, 5),
+              ),
+            ],
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: Image.asset(
+            'assets/images/visit_malaysia.png',
+            width: double.infinity,
+            height: 118,
+            fit: BoxFit.cover,
+            alignment: Alignment.center,
+          ),
+        ),
+      );
+    }
+
+    return InkWell(
+      onTap: () async {
+        if (trip.isOngoing) {
+          await Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (_) =>
+              const OngoingTripsPage(),
+            ),
+          );
+        } else {
+          await Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (_) =>
+              const UpcomingTripsPage(),
+            ),
+          );
+        }
+
+        await controller.loadFeaturedTrip();
+      },
+      borderRadius: BorderRadius.circular(22),
+      child: Container(
+        constraints:
+        const BoxConstraints(minHeight: 118),
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(22),
+          border: Border.all(
+            color: MainHomeColors.lightBorder,
           ),
           boxShadow: const [
             BoxShadow(
-              color: Color(
-                0x10000000,
-              ),
+              color: Color(0x10000000),
               blurRadius: 12,
-              offset: Offset(
-                0,
-                5,
-              ),
+              offset: Offset(0, 5),
             ),
           ],
         ),
@@ -338,128 +423,100 @@ class MainHomepageContent extends StatelessWidget {
           children: [
             ClipRRect(
               borderRadius:
-              BorderRadius.circular(
-                17,
-              ),
+              BorderRadius.circular(17),
               child: Image.asset(
                 'assets/images/penang_georgetown_trip.png',
                 width: 82,
                 height: 88,
                 fit: BoxFit.cover,
-                errorBuilder: (
-                    _,
-                    __,
-                    ___,
-                    ) {
+                errorBuilder: (_, __, ___) {
                   return Container(
                     width: 82,
                     height: 88,
                     color:
-                    MainHomeColors
-                        .softGrey,
-                    child: const Icon(
-                      Icons.location_city,
+                    MainHomeColors.softGrey,
+                    child: Icon(
+                      trip.isOngoing
+                          ? Icons.route_rounded
+                          : Icons.luggage_rounded,
                       color:
-                      MainHomeColors
-                          .deepBlue,
+                      MainHomeColors.deepBlue,
                     ),
                   );
                 },
               ),
             ),
-
             const SizedBox(width: 12),
-
             Expanded(
               child: Column(
                 mainAxisSize:
                 MainAxisSize.min,
                 crossAxisAlignment:
-                CrossAxisAlignment
-                    .start,
+                CrossAxisAlignment.start,
                 children: [
-                  const Text(
-                    'YOUR NEXT ADVENTURE',
+                  Text(
+                    trip.eyebrowText,
                     style: TextStyle(
-                      color:
-                      MainHomeColors
-                          .primaryBlue,
+                      color: trip.isOngoing
+                          ? const Color(0xFF19A463)
+                          : MainHomeColors.primaryBlue,
                       fontSize: 8.5,
                       fontWeight:
                       FontWeight.w800,
                       letterSpacing: .2,
                     ),
                   ),
-
-                  const SizedBox(
-                    height: 4,
-                  ),
-
-                  const Text(
-                    'George Town Heritage Escape',
+                  const SizedBox(height: 4),
+                  Text(
+                    trip.tripName,
                     maxLines: 1,
                     overflow:
-                    TextOverflow
-                        .ellipsis,
-                    style: TextStyle(
+                    TextOverflow.ellipsis,
+                    style: const TextStyle(
                       color:
-                      MainHomeColors
-                          .navy,
+                      MainHomeColors.navy,
                       fontSize: 14,
                       fontWeight:
                       FontWeight.w800,
                     ),
                   ),
-
-                  const SizedBox(
-                    height: 5,
-                  ),
-
-                  const Text(
-                    '2 days trip  ·  3/6\nactivities completed',
+                  const SizedBox(height: 5),
+                  Text(
+                    trip.subtitleText,
                     maxLines: 2,
-                    style: TextStyle(
+                    overflow:
+                    TextOverflow.ellipsis,
+                    style: const TextStyle(
                       color:
-                      MainHomeColors
-                          .textGrey,
+                      MainHomeColors.textGrey,
                       fontSize: 10,
                       height: 1.25,
                       fontWeight:
                       FontWeight.w500,
                     ),
                   ),
-
-                  const SizedBox(
-                    height: 6,
-                  ),
-
+                  const SizedBox(height: 6),
                   ClipRRect(
                     borderRadius:
-                    BorderRadius.circular(
-                      10,
-                    ),
+                    BorderRadius.circular(10),
                     child:
-                    const LinearProgressIndicator(
-                      value: .68,
+                    LinearProgressIndicator(
+                      value: trip.progressValue,
                       minHeight: 6,
                       backgroundColor:
-                      Color(
-                        0xFFE3E8EF,
-                      ),
+                      const Color(0xFFE3E8EF),
                       valueColor:
-                      AlwaysStoppedAnimation<
-                          Color>(
-                        MainHomeColors
-                            .primaryBlue,
+                      AlwaysStoppedAnimation<Color>(
+                        trip.isOngoing
+                            ? const Color(0xFF19A463)
+                            : MainHomeColors.primaryBlue,
                       ),
                     ),
                   ),
                 ],
               ),
             ),
-
             const SizedBox(width: 8),
-
             SizedBox(
               width: 74,
               height: 92,
@@ -471,54 +528,14 @@ class MainHomepageContent extends StatelessWidget {
                       'assets/images/winking_tiger_traveller_mascot.png',
                       fit: BoxFit.contain,
                       alignment:
-                      Alignment
-                          .bottomCenter,
-                      errorBuilder: (
-                          _,
-                          __,
-                          ___,
-                          ) {
-                        return const SizedBox
-                            .shrink();
-                      },
+                      Alignment.bottomCenter,
                     ),
                   ),
-
-                  Positioned(
-                    left: 0,
-                    top: 0,
-                    child: Material(
-                      color: Colors.white,
-                      elevation: 1,
-                      shape:
-                      const CircleBorder(),
-                      child: InkWell(
-                        customBorder:
-                        const CircleBorder(),
-                        onTap: () {},
-                        child:
-                        const SizedBox(
-                          width: 32,
-                          height: 32,
-                          child: Icon(
-                            Icons
-                                .favorite_rounded,
-                            size: 18,
-                            color: Color(
-                              0xFFFF4C57,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-
                   const Positioned(
                     right: -4,
                     top: 5,
                     child: Icon(
-                      Icons
-                          .chevron_right_rounded,
+                      Icons.chevron_right_rounded,
                       size: 24,
                       color:
                       MainHomeColors.navy,
@@ -537,7 +554,9 @@ class MainHomepageContent extends StatelessWidget {
   // MAP SECTION
   // =========================================================
 
-  Widget _mapSection() {
+  Widget _mapSection(
+      BuildContext context,
+      ) {
     return Column(
       crossAxisAlignment:
       CrossAxisAlignment.start,
@@ -601,50 +620,62 @@ class MainHomepageContent extends StatelessWidget {
 
                       MarkerLayer(
                         markers: [
-                          _osmMarker(
-                            point:
-                            const LatLng(
-                              5.41456,
-                              100.32981,
+                          if (controller
+                              .currentPosition !=
+                              null)
+                            Marker(
+                              point:
+                              controller
+                                  .currentMapCenter,
+                              width: 46,
+                              height: 46,
+                              alignment:
+                              Alignment.center,
+                              child: Container(
+                                decoration:
+                                BoxDecoration(
+                                  color:
+                                  Colors.white,
+                                  shape:
+                                  BoxShape.circle,
+                                  border:
+                                  Border.all(
+                                    color:
+                                    MainHomeColors
+                                        .primaryBlue,
+                                    width: 3,
+                                  ),
+                                ),
+                                child:
+                                const Icon(
+                                  Icons
+                                      .my_location_rounded,
+                                  color:
+                                  MainHomeColors
+                                      .primaryBlue,
+                                  size: 22,
+                                ),
+                              ),
                             ),
-                            title: 'KOMTAR',
-                            color:
-                            MainHomeColors
-                                .primaryBlue,
-                            icon: Icons
-                                .location_city_rounded,
-                          ),
 
-                          _osmMarker(
-                            point:
-                            const LatLng(
-                              5.41427,
-                              100.33759,
-                            ),
-                            title:
-                            'Khoo Kongsi',
-                            color:
-                            const Color(
-                              0xFFFF8A00,
-                            ),
-                            icon: Icons
-                                .account_balance_rounded,
-                          ),
-
-                          _osmMarker(
-                            point:
-                            const LatLng(
-                              5.41785,
-                              100.34112,
-                            ),
-                            title:
-                            'Pinang Peranakan',
-                            color:
-                            const Color(
-                              0xFF8E44DD,
-                            ),
-                            icon: Icons
-                                .museum_rounded,
+                          ...controller
+                              .mapPlaces
+                              .where(
+                                (place) =>
+                            place.latitude !=
+                                null &&
+                                place.longitude !=
+                                    null,
+                          )
+                              .take(18)
+                              .map(
+                                (place) =>
+                                _placeMarker(
+                                  context:
+                                  context,
+                                  place:
+                                  place,
+                                ),
                           ),
                         ],
                       ),
@@ -736,8 +767,12 @@ class MainHomepageContent extends StatelessWidget {
                   child: Center(
                     child: ElevatedButton(
                       onPressed: () {
-                        onComingSoon(
-                          'Explore Map',
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) =>
+                            const ExploreMapPage(),
+                          ),
                         );
                       },
                       style:
@@ -802,23 +837,82 @@ class MainHomepageContent extends StatelessWidget {
   }
 
   // =========================================================
-  // OSM MARKER
+  // MAP MARKER
   // =========================================================
 
-  Marker _osmMarker({
-    required LatLng point,
-    required String title,
-    required Color color,
-    required IconData icon,
+  Marker _placeMarker({
+    required BuildContext context,
+    required NearbyPlace place,
   }) {
+    Color color =
+        MainHomeColors.primaryBlue;
+
+    IconData icon =
+        Icons.account_balance_rounded;
+
+    final String category =
+    place.category.toLowerCase();
+
+    if (category.contains(
+      'food',
+    )) {
+      color =
+      const Color(
+        0xFFFF8A00,
+      );
+
+      icon =
+          Icons.restaurant_rounded;
+    } else if (category.contains(
+      'transport',
+    )) {
+      color =
+      const Color(
+        0xFF4CB848,
+      );
+
+      icon =
+          Icons.directions_bus_rounded;
+    }
+
     return Marker(
-      point: point,
+      point: LatLng(
+        place.latitude!,
+        place.longitude!,
+      ),
       width: 118,
       height: 72,
-      alignment: Alignment.topCenter,
+      alignment:
+      Alignment.topCenter,
       child: GestureDetector(
         onTap: () {
-          onComingSoon(title);
+          final ExplorePlace explorePlace =
+          ExplorePlace(
+            raw: place.raw,
+            distanceKm:
+            _distanceTextToKm(
+              place.distance,
+            ),
+          );
+
+          Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (_) =>
+                  PlaceDetailPage(
+                    place:
+                    explorePlace,
+                    currentLatitude:
+                    controller
+                        .currentPosition
+                        ?.latitude,
+                    currentLongitude:
+                    controller
+                        .currentPosition
+                        ?.longitude,
+                  ),
+            ),
+          );
         },
         child: Column(
           mainAxisSize:
@@ -827,20 +921,27 @@ class MainHomepageContent extends StatelessWidget {
             Container(
               width: 39,
               height: 39,
-              decoration: BoxDecoration(
+              decoration:
+              BoxDecoration(
                 color: color,
-                shape: BoxShape.circle,
-                border: Border.all(
-                  color: Colors.white,
+                shape:
+                BoxShape.circle,
+                border:
+                Border.all(
+                  color:
+                  Colors.white,
                   width: 3,
                 ),
-                boxShadow: const [
+                boxShadow:
+                const [
                   BoxShadow(
-                    color: Color(
+                    color:
+                    Color(
                       0x33000000,
                     ),
                     blurRadius: 6,
-                    offset: Offset(
+                    offset:
+                    Offset(
                       0,
                       3,
                     ),
@@ -849,7 +950,8 @@ class MainHomepageContent extends StatelessWidget {
               ),
               child: Icon(
                 icon,
-                color: Colors.white,
+                color:
+                Colors.white,
                 size: 21,
               ),
             ),
@@ -865,26 +967,33 @@ class MainHomepageContent extends StatelessWidget {
                 horizontal: 6,
                 vertical: 2,
               ),
-              decoration: BoxDecoration(
-                color: const Color(
+              decoration:
+              BoxDecoration(
+                color:
+                const Color(
                   0xEFFFFFFF,
                 ),
                 borderRadius:
-                BorderRadius.circular(
+                BorderRadius
+                    .circular(
                   8,
                 ),
               ),
               child: Text(
-                title,
+                place.name,
                 maxLines: 1,
                 overflow:
-                TextOverflow.ellipsis,
-                style: const TextStyle(
+                TextOverflow
+                    .ellipsis,
+                style:
+                const TextStyle(
                   color:
-                  MainHomeColors.navy,
+                  MainHomeColors
+                      .navy,
                   fontSize: 9,
                   fontWeight:
-                  FontWeight.w800,
+                  FontWeight
+                      .w800,
                 ),
               ),
             ),
@@ -1159,7 +1268,9 @@ class MainHomepageContent extends StatelessWidget {
   // NEARBY SECTION
   // =========================================================
 
-  Widget _nearbySection() {
+  Widget _nearbySection(
+      BuildContext context,
+      ) {
     return Column(
       crossAxisAlignment:
       CrossAxisAlignment.start,
@@ -1181,8 +1292,12 @@ class MainHomepageContent extends StatelessWidget {
 
             TextButton(
               onPressed: () {
-                onComingSoon(
-                  'Nearby Places',
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) =>
+                    const ExploreMapPage(),
+                  ),
                 );
               },
               child: const Row(
@@ -1219,34 +1334,90 @@ class MainHomepageContent extends StatelessWidget {
           height: 8,
         ),
 
-        SizedBox(
-          height: 192,
-          child: ListView.separated(
-            scrollDirection:
-            Axis.horizontal,
-            itemCount:
-            controller
-                .nearbyPlaces
-                .length,
-            separatorBuilder: (
-                _,
-                __,
-                ) {
-              return const SizedBox(
-                width: 12,
-              );
-            },
-            itemBuilder: (
-                _,
-                index,
-                ) {
-              return _nearbyCard(
+        if (controller
+            .nearbyLoading)
+          const SizedBox(
+            height: 192,
+            child: Center(
+              child:
+              CircularProgressIndicator(),
+            ),
+          )
+        else if (controller
+            .nearbyError !=
+            null)
+          SizedBox(
+            height: 192,
+            child: Center(
+              child: TextButton.icon(
+                onPressed:
                 controller
-                    .nearbyPlaces[index],
-              );
-            },
-          ),
-        ),
+                    .loadNearbyPlaces,
+                icon:
+                const Icon(
+                  Icons
+                      .refresh_rounded,
+                ),
+                label:
+                const Text(
+                  'Retry Nearby Places',
+                ),
+              ),
+            ),
+          )
+        else if (controller
+              .nearbyPlaces
+              .isEmpty)
+            SizedBox(
+              height: 192,
+              child: Center(
+                child: TextButton.icon(
+                  onPressed:
+                  controller
+                      .loadNearbyPlaces,
+                  icon:
+                  const Icon(
+                    Icons
+                        .location_searching_rounded,
+                  ),
+                  label:
+                  const Text(
+                    'Refresh Nearby Places',
+                  ),
+                ),
+              ),
+            )
+          else
+            SizedBox(
+              height: 192,
+              child:
+              ListView.separated(
+                scrollDirection:
+                Axis.horizontal,
+                itemCount:
+                controller
+                    .nearbyPlaces
+                    .length,
+                separatorBuilder: (
+                    _,
+                    __,
+                    ) {
+                  return const SizedBox(
+                    width: 12,
+                  );
+                },
+                itemBuilder: (
+                    _,
+                    index,
+                    ) {
+                  return _nearbyCard(
+                    context,
+                    controller
+                        .nearbyPlaces[index],
+                  );
+                },
+              ),
+            ),
       ],
     );
   }
@@ -1256,12 +1427,37 @@ class MainHomepageContent extends StatelessWidget {
   // =========================================================
 
   Widget _nearbyCard(
+      BuildContext context,
       NearbyPlace place,
       ) {
     return InkWell(
       onTap: () {
-        onComingSoon(
-          place.name,
+        final ExplorePlace explorePlace =
+        ExplorePlace(
+          raw: place.raw,
+          distanceKm:
+          _distanceTextToKm(
+            place.distance,
+          ),
+        );
+
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) =>
+                PlaceDetailPage(
+                  place:
+                  explorePlace,
+                  currentLatitude:
+                  controller
+                      .currentPosition
+                      ?.latitude,
+                  currentLongitude:
+                  controller
+                      .currentPosition
+                      ?.longitude,
+                ),
+          ),
         );
       },
       borderRadius:
@@ -1305,32 +1501,9 @@ class MainHomepageContent extends StatelessWidget {
                       17,
                     ),
                   ),
-                  child: Image.asset(
-                    place.image,
-                    width: 162,
-                    height: 108,
-                    fit: BoxFit.cover,
-                    errorBuilder: (
-                        _,
-                        __,
-                        ___,
-                        ) {
-                      return Container(
-                        width: 162,
-                        height: 108,
-                        color:
-                        const Color(
-                          0xFFEAF2F8,
-                        ),
-                        child:
-                        const Icon(
-                          Icons.photo_rounded,
-                          color:
-                          MainHomeColors
-                              .deepBlue,
-                        ),
-                      );
-                    },
+                  child:
+                  _nearbyPlaceImage(
+                    place,
                   ),
                 ),
 
@@ -1505,4 +1678,121 @@ class MainHomepageContent extends StatelessWidget {
       ),
     );
   }
+
+
+  // =========================================================
+  // NEARBY IMAGE
+  // =========================================================
+
+  Widget _nearbyPlaceImage(
+      NearbyPlace place,
+      ) {
+    final String image =
+    place.image.trim();
+
+    if (image.isEmpty) {
+      return _nearbyImageFallback();
+    }
+
+    if (image.startsWith(
+      'http://',
+    ) ||
+        image.startsWith(
+          'https://',
+        )) {
+      return Image.network(
+        image,
+        width: 162,
+        height: 108,
+        fit: BoxFit.cover,
+        errorBuilder: (
+            _,
+            __,
+            ___,
+            ) {
+          return _nearbyImageFallback();
+        },
+      );
+    }
+
+    return Image.asset(
+      image,
+      width: 162,
+      height: 108,
+      fit: BoxFit.cover,
+      errorBuilder: (
+          _,
+          __,
+          ___,
+          ) {
+        return _nearbyImageFallback();
+      },
+    );
+  }
+
+  Widget _nearbyImageFallback() {
+    return Container(
+      width: 162,
+      height: 108,
+      color:
+      const Color(
+        0xFFEAF2F8,
+      ),
+      child:
+      const Icon(
+        Icons.photo_rounded,
+        color:
+        MainHomeColors
+            .deepBlue,
+      ),
+    );
+  }
+
+  // =========================================================
+  // DISTANCE PARSER
+  // =========================================================
+
+  double? _distanceTextToKm(
+      String distance,
+      ) {
+    final String text =
+    distance
+        .trim()
+        .toLowerCase();
+
+    if (text.endsWith(
+      'km',
+    )) {
+      return double.tryParse(
+        text
+            .replaceAll(
+          'km',
+          '',
+        )
+            .trim(),
+      );
+    }
+
+    if (text.endsWith(
+      'm',
+    )) {
+      final double? metres =
+      double.tryParse(
+        text
+            .replaceAll(
+          'm',
+          '',
+        )
+            .trim(),
+      );
+
+      if (metres != null) {
+        return metres / 1000;
+      }
+    }
+
+    return null;
+  }
+
 }
+
