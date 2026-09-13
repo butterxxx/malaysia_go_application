@@ -3,7 +3,6 @@ import 'package:flutter/services.dart';
 
 import 'package:malaysia_go_application/explore_page.dart';
 import 'package:malaysia_go_application/game_hub_page.dart';
-import 'package:malaysia_go_application/redemption_reward.dart';
 
 import '../../controllers/main_home_controller.dart';
 import '../../models/main_home_model.dart';
@@ -11,7 +10,7 @@ import '../../utils/app_navigation.dart';
 import '../../widgets/bottom_navbar.dart';
 import '../../widgets/main_homepage_widget.dart';
 import 'transport_home_page.dart';
-import '../../widgets/redemption_reward.dart'; // Adjust path to match your folder structure
+
 
 class MalaysiaGoHomePage extends StatefulWidget {
   const MalaysiaGoHomePage({
@@ -51,11 +50,11 @@ class _MalaysiaGoHomePageState
     SystemChrome.setSystemUIOverlayStyle(
       const SystemUiOverlayStyle(
         statusBarColor:
-            Colors.transparent,
+        Colors.transparent,
         statusBarIconBrightness:
-            Brightness.dark,
+        Brightness.dark,
         statusBarBrightness:
-            Brightness.light,
+        Brightness.light,
       ),
     );
   }
@@ -74,8 +73,8 @@ class _MalaysiaGoHomePageState
   // ============================================================
 
   void _showComingSoon(
-    String name,
-  ) {
+      String name,
+      ) {
     ScaffoldMessenger.of(context)
         .hideCurrentSnackBar();
 
@@ -86,9 +85,9 @@ class _MalaysiaGoHomePageState
           '$name page',
         ),
         behavior:
-            SnackBarBehavior.floating,
+        SnackBarBehavior.floating,
         duration:
-            const Duration(
+        const Duration(
           milliseconds: 900,
         ),
       ),
@@ -101,8 +100,8 @@ class _MalaysiaGoHomePageState
   // ============================================================
 
   Future<void> _handleFeatureTap(
-    HomeFeatureItem item,
-  ) async {
+      HomeFeatureItem item,
+      ) async {
     switch (item.type) {
       case HomeFeatureType
           .mobilityGuide:
@@ -110,7 +109,7 @@ class _MalaysiaGoHomePageState
           context,
           MaterialPageRoute(
             builder: (_) =>
-                const TransportHomePage(),
+            const TransportHomePage(),
           ),
         );
         return;
@@ -135,17 +134,14 @@ class _MalaysiaGoHomePageState
           context,
           MaterialPageRoute(
             builder: (_) =>
-                const KyExplorePage(),
+            const KyExplorePage(),
           ),
         );
         return;
 
       case HomeFeatureType.rewardsAchievements:
-        await Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (_) => const RewardRedemptionPage(), // Fixed: Changed from _RewardRedemptionPageState()
-          ),
+        _showComingSoon(
+          'Rewards & Achievements',
         );
         return;
     }
@@ -161,7 +157,7 @@ class _MalaysiaGoHomePageState
       context,
       MaterialPageRoute(
         builder: (_) =>
-            const GameHubPage(),
+        const GameHubPage(),
       ),
     );
   }
@@ -172,8 +168,8 @@ class _MalaysiaGoHomePageState
   // ============================================================
 
   Offset _defaultGameIconPosition(
-    BoxConstraints constraints,
-  ) {
+      BoxConstraints constraints,
+      ) {
     final double maxX =
         constraints.maxWidth -
             _gameIconSize -
@@ -205,9 +201,9 @@ class _MalaysiaGoHomePageState
 
 
   Offset _clampGameIconPosition(
-    Offset position,
-    BoxConstraints constraints,
-  ) {
+      Offset position,
+      BoxConstraints constraints,
+      ) {
     const double sideMargin = 8;
 
     // Leave some room above the bottom navigation bar.
@@ -241,9 +237,9 @@ class _MalaysiaGoHomePageState
 
 
   void _moveGameIcon(
-    DragUpdateDetails details,
-    BoxConstraints constraints,
-  ) {
+      DragUpdateDetails details,
+      BoxConstraints constraints,
+      ) {
     final Offset current =
         _gameIconPosition ??
             _defaultGameIconPosition(
@@ -257,16 +253,16 @@ class _MalaysiaGoHomePageState
     setState(() {
       _gameIconPosition =
           _clampGameIconPosition(
-        next,
-        constraints,
-      );
+            next,
+            constraints,
+          );
     });
   }
 
 
   void _snapGameIconToNearestSide(
-    BoxConstraints constraints,
-  ) {
+      BoxConstraints constraints,
+      ) {
     final Offset current =
         _gameIconPosition ??
             _defaultGameIconPosition(
@@ -285,25 +281,25 @@ class _MalaysiaGoHomePageState
             2;
 
     final double snappedX =
-        current.dx +
-                    (_gameIconSize /
-                        2) <
-                centreX
-            ? sideMargin
-            : rightX;
+    current.dx +
+        (_gameIconSize /
+            2) <
+        centreX
+        ? sideMargin
+        : rightX;
 
     setState(() {
       _gameIconPosition =
           _clampGameIconPosition(
-        Offset(
-          snappedX,
-          current.dy,
-        ),
-        constraints,
-      );
+            Offset(
+              snappedX,
+              current.dy,
+            ),
+            constraints,
+          );
 
       _isDraggingGameIcon =
-          false;
+      false;
     });
   }
 
@@ -315,54 +311,54 @@ class _MalaysiaGoHomePageState
   Widget _buildGameHubButton() {
     return Material(
       color:
-          Colors.white,
+      Colors.white,
       elevation:
-          _isDraggingGameIcon
-              ? 8
-              : 5,
+      _isDraggingGameIcon
+          ? 8
+          : 5,
       shadowColor:
-          Colors.black.withOpacity(
+      Colors.black.withOpacity(
         _isDraggingGameIcon
             ? 0.24
             : 0.18,
       ),
       shape:
-          const CircleBorder(),
+      const CircleBorder(),
       child: InkWell(
         onTap:
-            _openGameHub,
+        _openGameHub,
         customBorder:
-            const CircleBorder(),
+        const CircleBorder(),
         child: Container(
           width:
-              _gameIconSize,
+          _gameIconSize,
           height:
-              _gameIconSize,
+          _gameIconSize,
           padding:
-              const EdgeInsets.all(
+          const EdgeInsets.all(
             3,
           ),
           decoration:
-              BoxDecoration(
+          BoxDecoration(
             shape:
-                BoxShape.circle,
+            BoxShape.circle,
             border:
-                Border.all(
+            Border.all(
               color:
-                  const Color(
+              const Color(
                 0xFFBBD8FF,
               ),
               width:
-                  2,
+              2,
             ),
           ),
           child:
-              ClipOval(
+          ClipOval(
             child:
-                Image.asset(
+            Image.asset(
               'assets/images/game_icon.png',
               fit:
-                  BoxFit.cover,
+              BoxFit.cover,
             ),
           ),
         ),
@@ -377,25 +373,25 @@ class _MalaysiaGoHomePageState
 
   @override
   Widget build(
-    BuildContext context,
-  ) {
+      BuildContext context,
+      ) {
     return Scaffold(
       backgroundColor:
-          Colors.white,
+      Colors.white,
       extendBody:
-          true,
+      true,
       body:
-          SafeArea(
+      SafeArea(
         bottom:
-            false,
+        false,
         child:
-            LayoutBuilder(
+        LayoutBuilder(
           builder: (
-            context,
-            constraints,
-          ) {
+              context,
+              constraints,
+              ) {
             final Offset position =
-                _clampGameIconPosition(
+            _clampGameIconPosition(
               _gameIconPosition ??
                   _defaultGameIconPosition(
                     constraints,
@@ -411,13 +407,13 @@ class _MalaysiaGoHomePageState
 
                 Positioned.fill(
                   child:
-                      MainHomepageContent(
+                  MainHomepageContent(
                     controller:
-                        controller,
+                    controller,
                     onComingSoon:
-                        _showComingSoon,
+                    _showComingSoon,
                     onFeatureTap:
-                        _handleFeatureTap,
+                    _handleFeatureTap,
                   ),
                 ),
 
@@ -433,25 +429,25 @@ class _MalaysiaGoHomePageState
 
                 Positioned(
                   left:
-                      position.dx,
+                  position.dx,
                   top:
-                      position.dy,
+                  position.dy,
                   child:
-                      GestureDetector(
+                  GestureDetector(
                     behavior:
-                        HitTestBehavior
-                            .translucent,
+                    HitTestBehavior
+                        .translucent,
 
                     onPanStart: (_) {
                       setState(() {
                         _isDraggingGameIcon =
-                            true;
+                        true;
                       });
                     },
 
                     onPanUpdate: (
-                      details,
-                    ) {
+                        details,
+                        ) {
                       _moveGameIcon(
                         details,
                         constraints,
@@ -467,12 +463,12 @@ class _MalaysiaGoHomePageState
                     onPanCancel: () {
                       setState(() {
                         _isDraggingGameIcon =
-                            false;
+                        false;
                       });
                     },
 
                     child:
-                        _buildGameHubButton(),
+                    _buildGameHubButton(),
                   ),
                 ),
 
@@ -483,11 +479,11 @@ class _MalaysiaGoHomePageState
 
                 const Align(
                   alignment:
-                      Alignment.bottomCenter,
+                  Alignment.bottomCenter,
                   child:
-                      MalaysiaGoBottomNavBar(
+                  MalaysiaGoBottomNavBar(
                     currentIndex:
-                        0,
+                    0,
                   ),
                 ),
               ],

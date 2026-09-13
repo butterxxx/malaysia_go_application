@@ -17,7 +17,7 @@ class GameQuizStartPage extends StatelessWidget {
 
       // Popup 出现时，后面的页面变暗
       barrierColor:
-          Colors.black.withValues(
+      Colors.black.withValues(
         alpha: 0.72,
       ),
 
@@ -28,21 +28,21 @@ class GameQuizStartPage extends StatelessWidget {
       builder: (dialogContext) {
         return Dialog(
           backgroundColor:
-              Colors.transparent,
+          Colors.transparent,
           elevation: 0,
 
           // 控制 popup 距离手机边缘的距离
           insetPadding:
-              const EdgeInsets.symmetric(
+          const EdgeInsets.symmetric(
             horizontal: 14,
             vertical: 20,
           ),
 
           child: LayoutBuilder(
             builder: (
-              context,
-              constraints,
-            ) {
+                context,
+                constraints,
+                ) {
               return Stack(
                 clipBehavior: Clip.none,
                 children: [
@@ -52,9 +52,9 @@ class GameQuizStartPage extends StatelessWidget {
                   Image.asset(
                     'assets/images/ky/quiz_rules_popup.png',
                     width:
-                        double.infinity,
+                    double.infinity,
                     fit:
-                        BoxFit.contain,
+                    BoxFit.contain,
                   ),
 
                   // ==================================================
@@ -65,21 +65,21 @@ class GameQuizStartPage extends StatelessWidget {
                     top: 10,
                     right: 10,
                     child:
-                        GestureDetector(
+                    GestureDetector(
                       onTap: () {
                         Navigator.of(
                           dialogContext,
                         ).pop();
                       },
                       behavior:
-                          HitTestBehavior
-                              .opaque,
+                      HitTestBehavior
+                          .opaque,
                       child:
-                          Container(
+                      Container(
                         width: 72,
                         height: 72,
                         color:
-                            Colors.transparent,
+                        Colors.transparent,
                       ),
                     ),
                   ),
@@ -96,13 +96,13 @@ class GameQuizStartPage extends StatelessWidget {
   // START QUIZ
   // ============================================================
   void _startQuiz(
-    BuildContext context,
-  ) {
+      BuildContext context,
+      ) {
     Navigator.push(
       context,
       MaterialPageRoute(
         builder: (context) =>
-            const QuizQuestionPage(),
+        const QuizQuestionPage(),
       ),
     );
   }
@@ -112,8 +112,8 @@ class GameQuizStartPage extends StatelessWidget {
   // ============================================================
   @override
   Widget build(
-    BuildContext context,
-  ) {
+      BuildContext context,
+      ) {
     return Scaffold(
       body: Stack(
         fit: StackFit.expand,
@@ -126,7 +126,7 @@ class GameQuizStartPage extends StatelessWidget {
               'assets/images/ky/quiz_start_background.png',
               fit: BoxFit.cover,
               alignment:
-                  Alignment.center,
+              Alignment.center,
             ),
           ),
 
@@ -136,123 +136,74 @@ class GameQuizStartPage extends StatelessWidget {
           SafeArea(
             child: LayoutBuilder(
               builder: (
-                context,
-                constraints,
-              ) {
+                  context,
+                  constraints,
+                  ) {
                 final double
-                    screenWidth =
+                screenWidth =
                     constraints.maxWidth;
 
                 final double
-                    screenHeight =
+                screenHeight =
                     constraints.maxHeight;
 
                 final double
-                    topIconSize =
+                topIconSize =
                     screenWidth * 0.18;
 
                 return Stack(
                   children: [
                     // ==================================================
-                    // BACK + RULE ICON
-                    // Same back-button design as QuizQuestionPage
+                    // BACK BUTTON - TOP LEFT
                     // ==================================================
                     Positioned(
-                      top:
-                          screenHeight *
-                              0.012,
-                      left:
-                          screenWidth *
-                              0.025,
-                      child: Row(
-                        mainAxisSize:
-                            MainAxisSize.min,
-                        children: [
-                          // ============================================
-                          // BACK BUTTON
-                          // ============================================
-                          GestureDetector(
-                            onTap: () {
-                              Navigator.of(
-                                context,
-                              ).maybePop();
-                            },
-                            behavior:
-                                HitTestBehavior.opaque,
-                            child: Container(
-                              width:
-                                  screenWidth < 360
-                                      ? 46
-                                      : 52,
-                              height:
-                                  screenWidth < 360
-                                      ? 46
-                                      : 52,
-                              decoration:
-                                  const BoxDecoration(
-                                color:
-                                    Colors.white,
-                                shape:
-                                    BoxShape.circle,
-                                boxShadow: [
-                                  BoxShadow(
-                                    color:
-                                        Color(
-                                      0x33000000,
-                                    ),
-                                    blurRadius:
-                                        7,
-                                    offset:
-                                        Offset(
-                                      0,
-                                      4,
-                                    ),
-                                  ),
-                                ],
+                      top: screenHeight * 0.012,
+                      left: screenWidth * 0.025,
+                      child: GestureDetector(
+                        onTap: () {
+                          Navigator.of(context).maybePop();
+                        },
+                        behavior: HitTestBehavior.opaque,
+                        child: Container(
+                          width: screenWidth < 360 ? 46 : 52,
+                          height: screenWidth < 360 ? 46 : 52,
+                          decoration: const BoxDecoration(
+                            color: Colors.white,
+                            shape: BoxShape.circle,
+                            boxShadow: [
+                              BoxShadow(
+                                color: Color(0x33000000),
+                                blurRadius: 7,
+                                offset: Offset(0, 4),
                               ),
-                              child: Icon(
-                                Icons
-                                    .arrow_back_rounded,
-                                color:
-                                    const Color(
-                                  0xFF0868DE,
-                                ),
-                                size:
-                                    screenWidth < 360
-                                        ? 29
-                                        : 34,
-                              ),
-                            ),
+                            ],
                           ),
+                          child: Icon(
+                            Icons.arrow_back_rounded,
+                            color: const Color(0xFF0868DE),
+                            size: screenWidth < 360 ? 29 : 34,
+                          ),
+                        ),
+                      ),
+                    ),
 
-                          // Same close spacing as QuizQuestionPage
-                          const SizedBox(
-                            width: 3,
-                          ),
-
-                          // ============================================
-                          // RULE ICON
-                          // ============================================
-                          GestureDetector(
-                            onTap: () {
-                              _showRules(
-                                context,
-                              );
-                            },
-                            behavior:
-                                HitTestBehavior
-                                    .translucent,
-                            child: Image.asset(
-                              'assets/images/ky/rule_icon.png',
-                              width:
-                                  topIconSize,
-                              height:
-                                  topIconSize,
-                              fit:
-                                  BoxFit.contain,
-                            ),
-                          ),
-                        ],
+                    // ==================================================
+                    // RULE ICON - TOP RIGHT
+                    // ==================================================
+                    Positioned(
+                      top: screenHeight * 0.012,
+                      right: screenWidth * 0.025,
+                      child: GestureDetector(
+                        onTap: () {
+                          _showRules(context);
+                        },
+                        behavior: HitTestBehavior.translucent,
+                        child: Image.asset(
+                          'assets/images/ky/rule_icon.png',
+                          width: topIconSize,
+                          height: topIconSize,
+                          fit: BoxFit.contain,
+                        ),
                       ),
                     ),
 
@@ -271,34 +222,34 @@ class GameQuizStartPage extends StatelessWidget {
                     // ==================================================
                     Positioned(
                       left:
-                          screenWidth *
-                              0.10,
+                      screenWidth *
+                          0.10,
                       right:
-                          screenWidth *
-                              0.10,
+                      screenWidth *
+                          0.10,
 
                       bottom:
-                          screenHeight *
-                              0.055,
+                      screenHeight *
+                          0.018,
 
                       child:
-                          GestureDetector(
+                      GestureDetector(
                         onTap: () {
                           _startQuiz(
                             context,
                           );
                         },
                         behavior:
-                            HitTestBehavior
-                                .opaque,
+                        HitTestBehavior
+                            .opaque,
                         child:
-                            Image.asset(
+                        Image.asset(
                           'assets/images/ky/start_button.png',
                           width:
-                              double.infinity,
+                          double.infinity,
                           fit:
-                              BoxFit
-                                  .contain,
+                          BoxFit
+                              .contain,
                         ),
                       ),
                     ),

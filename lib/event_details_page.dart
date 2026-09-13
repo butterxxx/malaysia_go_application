@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:add_2_calendar/add_2_calendar.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
@@ -9,6 +11,7 @@ import 'package:share_plus/share_plus.dart';
 
 import 'database/database_link.dart';
 import 'event_model.dart';
+import 'event_check_in_page.dart';
 
 class KyEventDetailsPage extends StatefulWidget {
   final KyEventModel event;
@@ -30,15 +33,114 @@ class _KyEventDetailsPageState extends State<KyEventDetailsPage> {
   bool isLiked = false;
   bool reminderAdded = false;
   bool _wishlistBusy = false;
+  bool _openingCheckIn = false;
+  bool _showCheckInFromNotification = false;
+
+  Timer? _checkInVisibilityTimer;
 
   Duration? _selectedReminderBefore;
 
   KyEventModel get event => widget.event;
 
+  DateTime? _effectiveEventStart() {
+    // Reminder time must match the date/time shown to the user on screen.
+    // Use the displayed event date/time first. Supabase start_at remains
+    // available as a fallback when display text cannot be parsed.
+    final DateTime? displayedStart =
+    _parseEventStart();
+
+    final DateTime? databaseStart =
+    event.startAt?.toLocal();
+
+    if (displayedStart != null &&
+        databaseStart != null) {
+      final Duration difference =
+      displayedStart.difference(
+        databaseStart,
+      ).abs();
+
+      if (difference.inMinutes >= 1) {
+        debugPrint(
+          'EVENT TIME MISMATCH: '
+              'display=$displayedStart | '
+              'database=$databaseStart | '
+              'event=${event.id}',
+        );
+      }
+    }
+
+    return displayedStart ??
+        databaseStart;
+  }
+
   @override
   void initState() {
     super.initState();
+
     _loadWishlistState();
+
+    _updateCheckInVisibility();
+
+    // Keep the Event Details page updated when the event start time
+    // arrives while the user is still on this page.
+    _checkInVisibilityTimer =
+        Timer.periodic(
+          const Duration(seconds: 5),
+              (_) => _updateCheckInVisibility(),
+        );
+  }
+
+  @override
+  void dispose() {
+    _checkInVisibilityTimer?.cancel();
+    super.dispose();
+  }
+
+  void _updateCheckInVisibility() {
+    if (!mounted) {
+      return;
+    }
+
+    final DateTime? start =
+    _effectiveEventStart();
+
+    if (start == null) {
+      if (_showCheckInFromNotification) {
+        setState(() {
+          _showCheckInFromNotification = false;
+        });
+      }
+      return;
+    }
+
+    final DateTime end =
+        event.endAt?.toLocal() ??
+            start.add(
+              _parseEventDuration(),
+            );
+
+    final DateTime now =
+    DateTime.now();
+
+    // Keep the button hidden before the user has added a reminder.
+    // Once the reminder exists, show the blue "I'm Here" button from
+    // event start until 60 minutes after the event ends.
+    final bool shouldShow =
+        reminderAdded &&
+            !now.isBefore(start) &&
+            !now.isAfter(
+              end.add(
+                const Duration(hours: 1),
+              ),
+            );
+
+    if (shouldShow !=
+        _showCheckInFromNotification) {
+      setState(() {
+        _showCheckInFromNotification =
+            shouldShow;
+      });
+    }
   }
 
   // ============================================================
@@ -164,7 +266,7 @@ class _KyEventDetailsPageState extends State<KyEventDetailsPage> {
   // ============================================================
 
   Future<void> _showReminderPicker() async {
-    final DateTime? eventStart = event.startAt ?? _parseEventStart();
+    final DateTime? eventStart = _effectiveEventStart();
 
     if (eventStart == null) {
       _showMessage(
@@ -173,10 +275,10 @@ class _KyEventDetailsPageState extends State<KyEventDetailsPage> {
       return;
     }
 
-    Duration selected =
-        _selectedReminderBefore ?? const Duration(days: 1);
+    Duration? selected;
 
-    await showModalBottomSheet<void>(
+    final Duration? pickedReminder =
+    await showModalBottomSheet<Duration>(
       context: context,
       backgroundColor: Colors.white,
       isScrollControlled: true,
@@ -271,7 +373,19 @@ class _KyEventDetailsPageState extends State<KyEventDetailsPage> {
                         ),
                       ],
                     ),
-                    const SizedBox(height: 16),
+                    const SizedBox(height: 10),
+
+                    const Text(
+                      'Select one option to continue.',
+                      style: TextStyle(
+                        fontFamily: 'Poppins',
+                        color: Color(0xFF8794B2),
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+
+                    const SizedBox(height: 10),
 
                     ...options.map((option) {
                       final bool isSelected =
@@ -361,14 +475,22 @@ class _KyEventDetailsPageState extends State<KyEventDetailsPage> {
                       width: double.infinity,
                       height: 50,
                       child: ElevatedButton.icon(
-                        onPressed: () {
-                          Navigator.pop(sheetContext);
-                          _scheduleEventReminder(selected);
+                        onPressed: selected == null
+                            ? null
+                            : () {
+                          Navigator.pop(
+                            sheetContext,
+                            selected,
+                          );
                         },
                         style: ElevatedButton.styleFrom(
                           elevation: 0,
                           backgroundColor: blue,
+                          disabledBackgroundColor:
+                          const Color(0xFFD7E2FA),
                           foregroundColor: Colors.white,
+                          disabledForegroundColor:
+                          const Color(0xFF8FA3CF),
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(14),
                           ),
@@ -394,12 +516,30 @@ class _KyEventDetailsPageState extends State<KyEventDetailsPage> {
         );
       },
     );
+
+    if (!mounted || pickedReminder == null) {
+      return;
+    }
+
+    // Let the bottom-sheet route finish disposing before
+    // scheduling and showing the success dialog.
+    await Future<void>.delayed(
+      const Duration(milliseconds: 120),
+    );
+
+    if (!mounted) {
+      return;
+    }
+
+    await _scheduleEventReminder(
+      pickedReminder,
+    );
   }
 
   Future<void> _scheduleEventReminder(
       Duration reminderBefore,
       ) async {
-    final DateTime? eventStart = event.startAt ?? _parseEventStart();
+    final DateTime? eventStart = _effectiveEventStart();
 
     if (eventStart == null) {
       _showMessage(
@@ -436,7 +576,7 @@ class _KyEventDetailsPageState extends State<KyEventDetailsPage> {
         title: 'Event Reminder',
         body: _notificationBody(reminderBefore),
         scheduledDate: reminderTime,
-        payload: event.title,
+        payload: event.id,
       );
 
       if (!mounted) return;
@@ -445,6 +585,8 @@ class _KyEventDetailsPageState extends State<KyEventDetailsPage> {
         reminderAdded = true;
         _selectedReminderBefore = reminderBefore;
       });
+
+      _updateCheckInVisibility();
 
       await _showReminderSuccessDialog(
         reminderBefore,
@@ -466,68 +608,326 @@ class _KyEventDetailsPageState extends State<KyEventDetailsPage> {
 
     final bool? addCalendar = await showDialog<bool>(
       context: context,
+      barrierDismissible: true,
+      barrierColor: Colors.black.withValues(
+        alpha: 0.58,
+      ),
       builder: (dialogContext) {
-        return AlertDialog(
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(20),
+        final Size screen =
+        MediaQuery.sizeOf(dialogContext);
+
+        final double dialogWidth =
+        (screen.width - 44).clamp(
+          300.0,
+          520.0,
+        );
+
+        return Dialog(
+          backgroundColor:
+          Colors.transparent,
+          elevation: 0,
+          insetPadding:
+          const EdgeInsets.symmetric(
+            horizontal: 22,
+            vertical: 24,
           ),
-          title: const Row(
-            children: [
-              CircleAvatar(
-                radius: 19,
-                backgroundColor: Color(0xFFE8F7ED),
-                child: Icon(
-                  Icons.check_rounded,
-                  color: Color(0xFF1A9B50),
-                  size: 21,
-                ),
+          child: ConstrainedBox(
+            constraints:
+            BoxConstraints(
+              maxWidth:
+              dialogWidth,
+            ),
+            child: Container(
+              width: double.infinity,
+              padding:
+              const EdgeInsets.fromLTRB(
+                24,
+                20,
+                24,
+                22,
               ),
-              SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  'Reminder Set',
-                  style: TextStyle(
-                    color: navy,
-                    fontSize: 17,
-                    fontWeight: FontWeight.w700,
+              decoration:
+              BoxDecoration(
+                color:
+                Colors.white,
+                borderRadius:
+                BorderRadius.circular(
+                  30,
+                ),
+                boxShadow:
+                const [
+                  BoxShadow(
+                    color:
+                    Color(
+                      0x26000000,
+                    ),
+                    blurRadius:
+                    24,
+                    offset:
+                    Offset(
+                      0,
+                      12,
+                    ),
                   ),
-                ),
+                ],
               ),
-            ],
-          ),
-          content: Text(
-            'Malaysia Go will notify you ${_reminderSentence(reminderBefore)}.\n\n'
-                'Would you also like to add this event to your phone calendar? '
-                'The event details will be filled in automatically.',
-            style: const TextStyle(
-              color: Color(0xFF334677),
-              fontSize: 12,
-              height: 1.45,
+              child:
+              Column(
+                mainAxisSize:
+                MainAxisSize.min,
+                children: [
+                  // Success artwork:
+                  // green check + confetti + Malaysia Go tiger.
+                  SizedBox(
+                    width:
+                    double.infinity,
+                    height:
+                    126,
+                    child:
+                    Image.asset(
+                      'assets/images/ky/reminder_success.png',
+                      fit:
+                      BoxFit.contain,
+                      errorBuilder:
+                          (
+                          context,
+                          error,
+                          stackTrace,
+                          ) {
+                        return const Row(
+                          mainAxisAlignment:
+                          MainAxisAlignment.center,
+                          children: [
+                            CircleAvatar(
+                              radius: 37,
+                              backgroundColor:
+                              Color(
+                                0xFFDDF8E8,
+                              ),
+                              child: Icon(
+                                Icons
+                                    .check_rounded,
+                                color:
+                                Color(
+                                  0xFF29C96F,
+                                ),
+                                size:
+                                44,
+                              ),
+                            ),
+                          ],
+                        );
+                      },
+                    ),
+                  ),
+
+                  const SizedBox(
+                    height: 4,
+                  ),
+
+                  const Text(
+                    'Reminder Set',
+                    textAlign:
+                    TextAlign.center,
+                    style:
+                    TextStyle(
+                      fontFamily:
+                      'Poppins',
+                      color:
+                      navy,
+                      fontSize:
+                      26,
+                      height:
+                      1.1,
+                      fontWeight:
+                      FontWeight.w800,
+                    ),
+                  ),
+
+                  const SizedBox(
+                    height: 15,
+                  ),
+
+                  Text(
+                    'Malaysia Go will notify you ${_reminderSentence(reminderBefore)}.',
+                    textAlign:
+                    TextAlign.center,
+                    style:
+                    const TextStyle(
+                      fontFamily:
+                      'Poppins',
+                      color:
+                      Color(
+                        0xFF52658F,
+                      ),
+                      fontSize:
+                      13.2,
+                      height:
+                      1.45,
+                      fontWeight:
+                      FontWeight.w500,
+                    ),
+                  ),
+
+                  const SizedBox(
+                    height: 18,
+                  ),
+
+                  Container(
+                    width:
+                    double.infinity,
+                    height: 1,
+                    color:
+                    const Color(
+                      0xFFE3E8F1,
+                    ),
+                  ),
+
+                  const SizedBox(
+                    height: 18,
+                  ),
+
+                  const Text(
+                    'Would you also like to add this event to your phone calendar? '
+                        'The event details will be filled in automatically.',
+                    textAlign:
+                    TextAlign.center,
+                    style:
+                    TextStyle(
+                      fontFamily:
+                      'Poppins',
+                      color:
+                      Color(
+                        0xFF52658F,
+                      ),
+                      fontSize:
+                      12.8,
+                      height:
+                      1.5,
+                      fontWeight:
+                      FontWeight.w500,
+                    ),
+                  ),
+
+                  const SizedBox(
+                    height: 22,
+                  ),
+
+                  Row(
+                    children: [
+                      Expanded(
+                        child:
+                        SizedBox(
+                          height: 52,
+                          child:
+                          TextButton(
+                            onPressed:
+                                () {
+                              Navigator.pop(
+                                dialogContext,
+                                false,
+                              );
+                            },
+                            style:
+                            TextButton.styleFrom(
+                              foregroundColor:
+                              const Color(
+                                0xFF4E648F,
+                              ),
+                              backgroundColor:
+                              const Color(
+                                0xFFF0F4FA,
+                              ),
+                              shape:
+                              RoundedRectangleBorder(
+                                borderRadius:
+                                BorderRadius.circular(
+                                  24,
+                                ),
+                              ),
+                            ),
+                            child:
+                            const Text(
+                              'Not Now',
+                              style:
+                              TextStyle(
+                                fontFamily:
+                                'Poppins',
+                                fontSize:
+                                13,
+                                fontWeight:
+                                FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+
+                      const SizedBox(
+                        width: 12,
+                      ),
+
+                      Expanded(
+                        flex: 2,
+                        child:
+                        SizedBox(
+                          height: 52,
+                          child:
+                          ElevatedButton.icon(
+                            onPressed:
+                                () {
+                              Navigator.pop(
+                                dialogContext,
+                                true,
+                              );
+                            },
+                            style:
+                            ElevatedButton.styleFrom(
+                              elevation:
+                              0,
+                              backgroundColor:
+                              blue,
+                              foregroundColor:
+                              Colors.white,
+                              shape:
+                              RoundedRectangleBorder(
+                                borderRadius:
+                                BorderRadius.circular(
+                                  24,
+                                ),
+                              ),
+                            ),
+                            icon:
+                            const Icon(
+                              Icons
+                                  .calendar_month_rounded,
+                              size: 20,
+                            ),
+                            label:
+                            const Text(
+                              'Add to Calendar',
+                              maxLines: 1,
+                              overflow:
+                              TextOverflow.ellipsis,
+                              style:
+                              TextStyle(
+                                fontFamily:
+                                'Poppins',
+                                fontSize:
+                                12.5,
+                                fontWeight:
+                                FontWeight.w800,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
             ),
           ),
-          actions: [
-            TextButton(
-              onPressed: () {
-                Navigator.pop(dialogContext, false);
-              },
-              child: const Text('Not Now'),
-            ),
-            ElevatedButton.icon(
-              onPressed: () {
-                Navigator.pop(dialogContext, true);
-              },
-              style: ElevatedButton.styleFrom(
-                elevation: 0,
-                backgroundColor: blue,
-                foregroundColor: Colors.white,
-              ),
-              icon: const Icon(
-                Icons.calendar_month_outlined,
-                size: 18,
-              ),
-              label: const Text('Add to Calendar'),
-            ),
-          ],
         );
       },
     );
@@ -542,7 +942,7 @@ class _KyEventDetailsPageState extends State<KyEventDetailsPage> {
   Future<void> _addEventToCalendar(
       Duration reminderBefore,
       ) async {
-    final DateTime? start = event.startAt ?? _parseEventStart();
+    final DateTime? start = _effectiveEventStart();
 
     if (start == null) {
       _showMessage(
@@ -706,7 +1106,7 @@ class _KyEventDetailsPageState extends State<KyEventDetailsPage> {
       Duration reminderBefore,
       ) {
     if (reminderBefore == Duration.zero) {
-      return '${event.title} is starting now • ${event.location}';
+      return '${event.title} is starting now • Tap to check in when you arrive.';
     }
 
     if (reminderBefore.inDays == 1) {
@@ -754,6 +1154,59 @@ class _KyEventDetailsPageState extends State<KyEventDetailsPage> {
         content: Text(message),
       ),
     );
+  }
+
+
+  // ============================================================
+  // EVENT CHECK-IN
+  // ============================================================
+
+  Future<void> _openEventCheckIn() async {
+    if (!mounted || _openingCheckIn) {
+      return;
+    }
+
+    setState(() {
+      _openingCheckIn = true;
+    });
+
+    try {
+      // Let any active button ripple / popup / route transition finish
+      // before pushing the check-in page. This prevents overlapping
+      // Navigator operations that can trigger framework lifecycle errors.
+      await Future<void>.delayed(
+        const Duration(milliseconds: 180),
+      );
+
+      if (!mounted) {
+        return;
+      }
+
+      final NavigatorState navigator = Navigator.of(context);
+
+      await navigator.push(
+        MaterialPageRoute(
+          builder: (_) => EventCheckInPage(
+            event: event,
+          ),
+        ),
+      );
+    } catch (e, stackTrace) {
+      debugPrint('EVENT CHECK-IN NAV ERROR: $e');
+      debugPrint('EVENT CHECK-IN NAV STACK: $stackTrace');
+
+      if (mounted) {
+        _showMessage(
+          'Unable to open event check-in right now.',
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _openingCheckIn = false;
+        });
+      }
+    }
   }
 
 
@@ -1554,7 +2007,93 @@ $mapsLink
                           ),
                         ),
 
-                        const SizedBox(height: 17),
+                        if (_showCheckInFromNotification) ...[
+                          const SizedBox(height: 12),
+
+                          // =========================================
+                          // EVENT CHECK-IN
+                          // Only visible after opening this event
+                          // from its reminder notification and once
+                          // the event has started.
+                          // =========================================
+
+                          SizedBox(
+                            width: double.infinity,
+                            height: 50,
+                            child: ElevatedButton.icon(
+                              onPressed: _openingCheckIn
+                                  ? null
+                                  : () async {
+                                await _openEventCheckIn();
+                              },
+                              style: ElevatedButton.styleFrom(
+                                elevation: 0,
+                                backgroundColor: blue,
+                                disabledBackgroundColor:
+                                const Color(0xFF9EB7F7),
+                                foregroundColor: Colors.white,
+                                disabledForegroundColor: Colors.white,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius:
+                                  BorderRadius.circular(14),
+                                ),
+                              ),
+                              icon: _openingCheckIn
+                                  ? const SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: Colors.white,
+                                ),
+                              )
+                                  : const Icon(
+                                Icons.my_location_rounded,
+                                size: 20,
+                              ),
+                              label: Text(
+                                _openingCheckIn
+                                    ? 'Opening Check-In...'
+                                    : 'I\'m Here',
+                                style: const TextStyle(
+                                  fontFamily: 'Poppins',
+                                  fontSize: 12.8,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                          ),
+
+                          const SizedBox(height: 7),
+
+                          const Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Icon(
+                                Icons.location_on_outlined,
+                                size: 14,
+                                color: Color(0xFF7C8AA8),
+                              ),
+                              SizedBox(width: 4),
+                              Flexible(
+                                child: Text(
+                                  'You can now check in at the event venue.',
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                    fontFamily: 'Poppins',
+                                    color: Color(0xFF7C8AA8),
+                                    fontSize: 9.8,
+                                    height: 1.3,
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+
+                          const SizedBox(height: 17),
+                        ] else
+                          const SizedBox(height: 17),
 
                         // =========================================
                         // EXPLORER TIP

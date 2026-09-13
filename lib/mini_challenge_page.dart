@@ -22,11 +22,30 @@ class _MiniChallengePageState extends State<MiniChallengePage> {
   static const Color _blue = Color(0xFF1D8CF8);
   static const Color _cream = Color(0xFFFFFBF2);
 
+  double _responsiveScale(
+      BuildContext context, {
+        double min = 0.82,
+        double max = 1.16,
+      }) {
+    final double width =
+        MediaQuery.sizeOf(context).width;
+
+    return (width / 390.0)
+        .clamp(min, max)
+        .toDouble();
+  }
+
   final ImagePicker _picker = ImagePicker();
 
   XFile? _selectedPhoto;
   bool _isPickingPhoto = false;
   bool _isUploadingSubmission = false;
+
+  bool _isLoadingChallenge = true;
+  String? _challengeLoadError;
+
+  Map<String, dynamic>? _activeChallenge;
+  String? _activeChallengeImageUrl;
 
   // ============================================================
   // MINI CHALLENGE SUPABASE SETTINGS
@@ -35,10 +54,116 @@ class _MiniChallengePageState extends State<MiniChallengePage> {
   static const String _submissionBucket =
       'mini-challenge-submissions';
 
-  static const String _challengeId =
-      'heritage_building_01';
+  static const String _referenceBucket =
+      'mini-challenge-reference';
 
-  static const int _challengePoints = 10;
+  String get _challengeId =>
+      _activeChallenge?['challenge_code']?.toString() ?? '';
+
+  int get _challengePoints {
+    final dynamic raw = _activeChallenge?['points'];
+
+    if (raw is num) {
+      return raw.toInt();
+    }
+
+    return 10;
+  }
+
+  String get _challengeTitle =>
+      _activeChallenge?['title']?.toString() ?? 'Mini Challenge';
+
+  String get _challengeLocation =>
+      _activeChallenge?['location_name']?.toString() ?? '';
+
+  String get _challengeHint =>
+      _activeChallenge?['hint']?.toString() ??
+          'Explore the real world and discover this heritage building!';
+
+  String get _challengeBadgeName =>
+      _activeChallenge?['badge_name']?.toString() ?? '';
+
+  bool get _hasActiveChallenge =>
+      _activeChallenge != null && _challengeId.isNotEmpty;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadActiveChallenge();
+  }
+
+  // ============================================================
+  // LOAD ACTIVE CHALLENGE FROM SUPABASE
+  // ============================================================
+
+  Future<void> _loadActiveChallenge() async {
+    if (mounted) {
+      setState(() {
+        _isLoadingChallenge = true;
+        _challengeLoadError = null;
+      });
+    }
+
+    try {
+      final List<dynamic> raw =
+      await DatabaseLink.client
+          .from('mini_challenges')
+          .select(
+        'id, challenge_code, title, location_name, hint, '
+            'description, points, badge_name, image_path, active, created_at',
+      )
+          .eq('active', true)
+          .order(
+        'created_at',
+        ascending: false,
+      )
+          .limit(1);
+
+      Map<String, dynamic>? challenge;
+
+      if (raw.isNotEmpty) {
+        challenge = Map<String, dynamic>.from(
+          raw.first as Map,
+        );
+      }
+
+      String? signedUrl;
+
+      final String imagePath =
+          challenge?['image_path']?.toString() ?? '';
+
+      if (imagePath.isNotEmpty) {
+        signedUrl = await DatabaseLink.client.storage
+            .from(_referenceBucket)
+            .createSignedUrl(
+          imagePath,
+          60 * 60,
+        );
+      }
+
+      if (!mounted) {
+        return;
+      }
+
+      setState(() {
+        _activeChallenge = challenge;
+        _activeChallengeImageUrl = signedUrl;
+        _isLoadingChallenge = false;
+      });
+    } catch (e) {
+      if (!mounted) {
+        return;
+      }
+
+      setState(() {
+        _activeChallenge = null;
+        _activeChallengeImageUrl = null;
+        _isLoadingChallenge = false;
+        _challengeLoadError =
+        'Unable to load Mini Challenge: $e';
+      });
+    }
+  }
 
   // ============================================================
   // ASSET PATHS
@@ -58,9 +183,6 @@ class _MiniChallengePageState extends State<MiniChallengePage> {
 
   static const String _bannerAsset =
       'assets/images/ky/miniC_banner.png';
-
-  static const String _buildingAsset =
-      'assets/images/ky/miniC_heritage_building.jpg';
 
   static const String _tipsAsset =
       'assets/images/ky/miniC_tips.png';
@@ -141,6 +263,85 @@ class _MiniChallengePageState extends State<MiniChallengePage> {
   // ============================================================
 
   Future<void> _startHunt() async {
+    if (!_hasActiveChallenge) {
+      _showMessage(
+        'No active Mini Challenge is available right now.',
+      );
+      return;
+    }
+
+    final user =
+        DatabaseLink.client.auth.currentUser;
+
+    if (user != null) {
+      try {
+        final List<dynamic> existing =
+        await DatabaseLink.client
+            .from('mini_challenge_submissions')
+            .select('id, status')
+            .eq('user_id', user.id)
+            .eq('challenge_id', _challengeId)
+            .order(
+          'created_at',
+          ascending: false,
+        );
+
+        final bool alreadyApproved =
+        existing.any(
+              (dynamic raw) {
+            final Map<String, dynamic> row =
+            Map<String, dynamic>.from(
+              raw as Map,
+            );
+
+            return row['status']
+                ?.toString()
+                .toLowerCase() ==
+                'approved';
+          },
+        );
+
+        if (alreadyApproved) {
+          if (!mounted) {
+            return;
+          }
+
+          await _showAlreadyCompletedDialog();
+          return;
+        }
+
+        final bool hasPending =
+        existing.any(
+              (dynamic raw) {
+            final Map<String, dynamic> row =
+            Map<String, dynamic>.from(
+              raw as Map,
+            );
+
+            return row['status']
+                ?.toString()
+                .toLowerCase() ==
+                'pending';
+          },
+        );
+
+        if (hasPending) {
+          if (!mounted) {
+            return;
+          }
+
+          await _showPendingReviewDialog(
+            alreadySubmitted: true,
+          );
+          return;
+        }
+      } catch (e) {
+        debugPrint(
+          'Unable to check Mini Challenge status: $e',
+        );
+      }
+    }
+
     await showModalBottomSheet<void>(
       context: context,
       backgroundColor: Colors.transparent,
@@ -423,34 +624,67 @@ class _MiniChallengePageState extends State<MiniChallengePage> {
     });
 
     try {
-      // --------------------------------------------------------
-      // 1. Prevent another pending submission for the same user
-      //    and the same Mini Challenge.
-      // --------------------------------------------------------
-      final existing =
-      await DatabaseLink.client
-          .from(
-        'mini_challenge_submissions',
-      )
-          .select(
-        'id, status',
-      )
-          .eq(
-        'user_id',
-        user.id,
-      )
-          .eq(
-        'challenge_id',
-        _challengeId,
-      )
-          .eq(
-        'status',
-        'pending',
-      )
-          .limit(1);
+      if (!_hasActiveChallenge) {
+        throw Exception(
+          'No active Mini Challenge is available.',
+        );
+      }
 
-      if (existing is List &&
-          existing.isNotEmpty) {
+      // --------------------------------------------------------
+      // 1. A user can only successfully unlock the same
+      //    challenge once.
+      //
+      // Rejected -> may try again.
+      // Pending  -> wait for review.
+      // Approved -> cannot submit again.
+      // --------------------------------------------------------
+      final List<dynamic> existing =
+      await DatabaseLink.client
+          .from('mini_challenge_submissions')
+          .select('id, status')
+          .eq('user_id', user.id)
+          .eq('challenge_id', _challengeId);
+
+      final bool alreadyApproved =
+      existing.any(
+            (dynamic raw) {
+          final Map<String, dynamic> row =
+          Map<String, dynamic>.from(
+            raw as Map,
+          );
+
+          return row['status']
+              ?.toString()
+              .toLowerCase() ==
+              'approved';
+        },
+      );
+
+      if (alreadyApproved) {
+        if (!mounted) {
+          return;
+        }
+
+        await _showAlreadyCompletedDialog();
+        return;
+      }
+
+      final bool hasPending =
+      existing.any(
+            (dynamic raw) {
+          final Map<String, dynamic> row =
+          Map<String, dynamic>.from(
+            raw as Map,
+          );
+
+          return row['status']
+              ?.toString()
+              .toLowerCase() ==
+              'pending';
+        },
+      );
+
+      if (hasPending) {
         if (!mounted) {
           return;
         }
@@ -698,6 +932,116 @@ class _MiniChallengePageState extends State<MiniChallengePage> {
     );
   }
 
+  void _showMessage(
+      String message,
+      ) {
+    if (!mounted) {
+      return;
+    }
+
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          behavior:
+          SnackBarBehavior.floating,
+          content: Text(
+            message,
+          ),
+        ),
+      );
+  }
+
+  Future<void> _showAlreadyCompletedDialog() async {
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) {
+        return AlertDialog(
+          shape:
+          RoundedRectangleBorder(
+            borderRadius:
+            BorderRadius.circular(
+              24,
+            ),
+          ),
+          title: const Row(
+            children: [
+              CircleAvatar(
+                backgroundColor:
+                Color(
+                  0xFFEAF8EF,
+                ),
+                child: Icon(
+                  Icons
+                      .check_circle_rounded,
+                  color:
+                  Color(
+                    0xFF20A451,
+                  ),
+                ),
+              ),
+              SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  'Challenge Completed',
+                  style: TextStyle(
+                    fontFamily:
+                    'Poppins',
+                    fontSize: 17,
+                    fontWeight:
+                    FontWeight.w700,
+                    color: _navy,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          content: Text(
+            _challengeBadgeName.isNotEmpty
+                ? 'You already completed this challenge and unlocked the ${_challengeBadgeName} badge.'
+                : 'You already completed this challenge. You cannot unlock the same challenge twice.',
+            style: const TextStyle(
+              fontFamily:
+              'Poppins',
+              fontSize: 11.5,
+              height: 1.45,
+              color:
+              Color(
+                0xFF42527A,
+              ),
+            ),
+          ),
+          actions: [
+            ElevatedButton(
+              onPressed: () {
+                Navigator.pop(
+                  dialogContext,
+                );
+              },
+              style:
+              ElevatedButton.styleFrom(
+                backgroundColor:
+                _blue,
+                foregroundColor:
+                Colors.white,
+                elevation: 0,
+              ),
+              child: const Text(
+                'Done',
+                style: TextStyle(
+                  fontFamily:
+                  'Poppins',
+                  fontWeight:
+                  FontWeight.w600,
+                ),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
   // ============================================================
   // RULES
   // ============================================================
@@ -706,161 +1050,282 @@ class _MiniChallengePageState extends State<MiniChallengePage> {
     await showDialog<void>(
       context: context,
       barrierDismissible: true,
-      barrierColor: Colors.black.withOpacity(0.70),
+      barrierColor:
+      Colors.black.withValues(alpha: 0.70),
       builder: (dialogContext) {
-        final Size screen = MediaQuery.sizeOf(dialogContext);
+        final Size screen =
+        MediaQuery.sizeOf(dialogContext);
+
+        final double scale =
+        (screen.width / 390.0)
+            .clamp(0.82, 1.12)
+            .toDouble();
+
+        final double horizontalInset =
+        (screen.width * 0.06)
+            .clamp(18.0, 30.0);
 
         return Dialog(
-          backgroundColor: Colors.transparent,
+          backgroundColor:
+          Colors.transparent,
           elevation: 0,
-          insetPadding: const EdgeInsets.symmetric(
-            horizontal: 28,
-            vertical: 24,
+          insetPadding:
+          EdgeInsets.symmetric(
+            horizontal:
+            horizontalInset,
+            vertical:
+            (screen.height * 0.025)
+                .clamp(
+              16.0,
+              26.0,
+            ),
           ),
           child: ConstrainedBox(
-            constraints: BoxConstraints(
-              maxHeight: screen.height * 0.82,
+            constraints:
+            BoxConstraints(
+              maxHeight:
+              screen.height *
+                  0.86,
+              maxWidth: 430,
             ),
             child: Stack(
-              clipBehavior: Clip.none,
+              clipBehavior:
+              Clip.none,
               children: [
                 Container(
-                  padding: const EdgeInsets.fromLTRB(
-                    18,
-                    30,
-                    18,
-                    18,
+                  padding:
+                  EdgeInsets.fromLTRB(
+                    18 * scale,
+                    30 * scale,
+                    18 * scale,
+                    18 * scale,
                   ),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFFFFCF5),
-                    borderRadius: BorderRadius.circular(30),
-                    border: Border.all(
-                      color: const Color(0xFF0D79E8),
-                      width: 4,
+                  decoration:
+                  BoxDecoration(
+                    color:
+                    const Color(
+                      0xFFFFFCF5,
                     ),
-                    boxShadow: const [
+                    borderRadius:
+                    BorderRadius
+                        .circular(
+                      30 * scale,
+                    ),
+                    border:
+                    Border.all(
+                      color:
+                      const Color(
+                        0xFF0D79E8,
+                      ),
+                      width:
+                      4 * scale,
+                    ),
+                    boxShadow: [
                       BoxShadow(
-                        color: Color(0x55000000),
-                        blurRadius: 18,
-                        offset: Offset(0, 8),
+                        color:
+                        const Color(
+                          0x55000000,
+                        ),
+                        blurRadius:
+                        18 * scale,
+                        offset:
+                        Offset(
+                          0,
+                          8 * scale,
+                        ),
                       ),
                     ],
                   ),
-                  child: SingleChildScrollView(
-                    physics: const BouncingScrollPhysics(),
+                  child:
+                  SingleChildScrollView(
+                    physics:
+                    const BouncingScrollPhysics(),
                     child: Column(
-                      mainAxisSize: MainAxisSize.min,
+                      mainAxisSize:
+                      MainAxisSize.min,
                       children: [
-                        // ================================
-                        // HOW TO PLAY TITLE BANNER
-                        // ================================
                         Container(
-                          width: double.infinity,
-                          padding: const EdgeInsets.symmetric(
-                            vertical: 12,
-                            horizontal: 18,
+                          width:
+                          double.infinity,
+                          padding:
+                          EdgeInsets.symmetric(
+                            vertical:
+                            12 * scale,
+                            horizontal:
+                            18 * scale,
                           ),
-                          decoration: BoxDecoration(
-                            gradient: const LinearGradient(
+                          decoration:
+                          BoxDecoration(
+                            gradient:
+                            const LinearGradient(
                               colors: [
-                                Color(0xFF1593F4),
-                                Color(0xFF075ED2),
+                                Color(
+                                  0xFF1593F4,
+                                ),
+                                Color(
+                                  0xFF075ED2,
+                                ),
                               ],
                             ),
-                            borderRadius: BorderRadius.circular(18),
-                            boxShadow: const [
+                            borderRadius:
+                            BorderRadius
+                                .circular(
+                              18 * scale,
+                            ),
+                            boxShadow: [
                               BoxShadow(
-                                color: Color(0x33000000),
-                                blurRadius: 6,
-                                offset: Offset(0, 3),
+                                color:
+                                const Color(
+                                  0x33000000,
+                                ),
+                                blurRadius:
+                                6 * scale,
+                                offset:
+                                Offset(
+                                  0,
+                                  3 * scale,
+                                ),
                               ),
                             ],
                           ),
-                          child: const Text(
+                          child: Text(
                             'HOW TO PLAY',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              fontFamily: 'Poppins',
-                              fontSize: 25,
-                              fontWeight: FontWeight.w900,
-                              letterSpacing: 0.6,
-                              color: Colors.white,
-                              shadows: [
+                            textAlign:
+                            TextAlign.center,
+                            style:
+                            TextStyle(
+                              fontFamily:
+                              'Poppins',
+                              fontSize:
+                              25 * scale,
+                              fontWeight:
+                              FontWeight
+                                  .w900,
+                              letterSpacing:
+                              0.6,
+                              color:
+                              Colors.white,
+                              shadows: const [
                                 Shadow(
-                                  color: Color(0x55000000),
-                                  offset: Offset(0, 2),
-                                  blurRadius: 2,
+                                  color:
+                                  Color(
+                                    0x55000000,
+                                  ),
+                                  offset:
+                                  Offset(
+                                    0,
+                                    2,
+                                  ),
+                                  blurRadius:
+                                  2,
                                 ),
                               ],
                             ),
                           ),
                         ),
 
-                        const SizedBox(height: 20),
+                        SizedBox(
+                          height:
+                          20 * scale,
+                        ),
 
                         const _MiniChallengeRuleRow(
-                          imagePath: _ruleFindAsset,
-                          title: '1. FIND',
+                          imagePath:
+                          _ruleFindAsset,
+                          title:
+                          '1. FIND',
                           subtitle:
                           'Find the real heritage building.',
                         ),
-
                         const _RuleDivider(),
-
                         const _MiniChallengeRuleRow(
-                          imagePath: _ruleCameraAsset,
-                          title: '2. TAKE PHOTO',
+                          imagePath:
+                          _ruleCameraAsset,
+                          title:
+                          '2. TAKE PHOTO',
                           subtitle:
                           'Take a clear photo of the full building.',
                         ),
-
                         const _RuleDivider(),
-
                         const _MiniChallengeRuleRow(
-                          imagePath: _ruleUploadAsset,
-                          title: '3. UPLOAD',
+                          imagePath:
+                          _ruleUploadAsset,
+                          title:
+                          '3. UPLOAD',
                           subtitle:
                           'Upload your photo and submit.',
                         ),
-
                         const _RuleDivider(),
-
                         const _MiniChallengeRuleRow(
-                          imagePath: _ruleWaitAsset,
-                          title: '4. WAIT',
+                          imagePath:
+                          _ruleWaitAsset,
+                          title:
+                          '4. WAIT',
                           subtitle:
                           'Admin will review. Approved = Badge!',
                         ),
 
-                        const SizedBox(height: 14),
+                        SizedBox(
+                          height:
+                          14 * scale,
+                        ),
 
-                        const Row(
+                        Row(
                           mainAxisAlignment:
-                          MainAxisAlignment.center,
+                          MainAxisAlignment
+                              .center,
                           children: [
                             Icon(
-                              Icons.star_rounded,
-                              color: Color(0xFFFFB300),
-                              size: 24,
+                              Icons
+                                  .star_rounded,
+                              color:
+                              const Color(
+                                0xFFFFB300,
+                              ),
+                              size:
+                              24 * scale,
                             ),
-                            SizedBox(width: 8),
+                            SizedBox(
+                              width:
+                              8 * scale,
+                            ),
                             Flexible(
-                              child: Text(
+                              child:
+                              Text(
                                 'EXPLORE. DISCOVER. EARN!',
-                                textAlign: TextAlign.center,
-                                style: TextStyle(
-                                  fontFamily: 'Poppins',
-                                  fontSize: 13.5,
-                                  fontWeight: FontWeight.w900,
-                                  color: Color(0xFF0B57B7),
+                                textAlign:
+                                TextAlign
+                                    .center,
+                                style:
+                                TextStyle(
+                                  fontFamily:
+                                  'Poppins',
+                                  fontSize:
+                                  13.5 *
+                                      scale,
+                                  fontWeight:
+                                  FontWeight
+                                      .w900,
+                                  color:
+                                  const Color(
+                                    0xFF0B57B7,
+                                  ),
                                 ),
                               ),
                             ),
-                            SizedBox(width: 8),
+                            SizedBox(
+                              width:
+                              8 * scale,
+                            ),
                             Icon(
-                              Icons.star_rounded,
-                              color: Color(0xFFFFB300),
-                              size: 24,
+                              Icons
+                                  .star_rounded,
+                              color:
+                              const Color(
+                                0xFFFFB300,
+                              ),
+                              size:
+                              24 * scale,
                             ),
                           ],
                         ),
@@ -869,39 +1334,65 @@ class _MiniChallengePageState extends State<MiniChallengePage> {
                   ),
                 ),
 
-                // ================================
-                // CLOSE BUTTON
-                // ================================
                 Positioned(
-                  top: -14,
-                  right: -10,
-                  child: GestureDetector(
+                  top:
+                  -14 * scale,
+                  right:
+                  -10 * scale,
+                  child:
+                  GestureDetector(
                     onTap: () {
-                      Navigator.pop(dialogContext);
+                      Navigator.pop(
+                        dialogContext,
+                      );
                     },
-                    behavior: HitTestBehavior.opaque,
-                    child: Container(
-                      width: 54,
-                      height: 54,
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF126EDC),
-                        shape: BoxShape.circle,
-                        border: Border.all(
-                          color: Colors.white,
-                          width: 4,
+                    behavior:
+                    HitTestBehavior
+                        .opaque,
+                    child:
+                    Container(
+                      width:
+                      54 * scale,
+                      height:
+                      54 * scale,
+                      decoration:
+                      BoxDecoration(
+                        color:
+                        const Color(
+                          0xFF126EDC,
                         ),
-                        boxShadow: const [
+                        shape:
+                        BoxShape.circle,
+                        border:
+                        Border.all(
+                          color:
+                          Colors.white,
+                          width:
+                          4 * scale,
+                        ),
+                        boxShadow: [
                           BoxShadow(
-                            color: Color(0x55000000),
-                            blurRadius: 6,
-                            offset: Offset(0, 3),
+                            color:
+                            const Color(
+                              0x55000000,
+                            ),
+                            blurRadius:
+                            6 * scale,
+                            offset:
+                            Offset(
+                              0,
+                              3 * scale,
+                            ),
                           ),
                         ],
                       ),
-                      child: const Icon(
-                        Icons.close_rounded,
-                        color: Colors.white,
-                        size: 34,
+                      child: Icon(
+                        Icons
+                            .close_rounded,
+                        color:
+                        Colors.white,
+                        size:
+                        34 * scale,
                       ),
                     ),
                   ),
@@ -914,6 +1405,7 @@ class _MiniChallengePageState extends State<MiniChallengePage> {
     );
   }
 
+
   // ============================================================
   // BUILD
   // ============================================================
@@ -921,7 +1413,8 @@ class _MiniChallengePageState extends State<MiniChallengePage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFF16A7F4),
+      backgroundColor:
+      const Color(0xFF16A7F4),
       body: Stack(
         children: [
           Positioned.fill(
@@ -940,12 +1433,10 @@ class _MiniChallengePageState extends State<MiniChallengePage> {
           SafeArea(
             child: LayoutBuilder(
               builder: (context, constraints) {
-                // Fixed design canvas + FittedBox = no RenderFlex overflow.
-                // The canvas is deliberately close to a normal phone ratio,
-                // so it still uses most of the available screen instead of
-                // becoming unnecessarily tiny.
+                // Exact reference composition, scaled as one responsive canvas.
+                // No scrolling and no phone-specific dimensions.
                 const double designWidth = 390.0;
-                const double designHeight = 820.0;
+                const double designHeight = 840.0;
 
                 return SizedBox.expand(
                   child: FittedBox(
@@ -954,123 +1445,133 @@ class _MiniChallengePageState extends State<MiniChallengePage> {
                     child: SizedBox(
                       width: designWidth,
                       height: designHeight,
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(14, 8, 14, 10),
-                        child: Column(
-                          children: [
-                            // ==================================================
-                            // TOP BAR
-                            // ==================================================
-                            SizedBox(
-                              height: 54,
-                              child: Stack(
-                                children: [
-                                  Align(
-                                    alignment: Alignment.centerLeft,
-                                    child: GestureDetector(
-                                      onTap: () {
-                                        Navigator.of(context).maybePop();
-                                      },
-                                      behavior: HitTestBehavior.opaque,
-                                      child: Container(
-                                        width: 48,
-                                        height: 48,
-                                        decoration: const BoxDecoration(
-                                          color: Colors.white,
-                                          shape: BoxShape.circle,
-                                          boxShadow: [
-                                            BoxShadow(
-                                              color: Color(0x33000000),
-                                              blurRadius: 7,
-                                              offset: Offset(0, 4),
-                                            ),
-                                          ],
-                                        ),
-                                        child: const Icon(
-                                          Icons.arrow_back_rounded,
-                                          color: Color(0xFF0868DE),
-                                          size: 31,
-                                        ),
-                                      ),
+                      child: Stack(
+                        clipBehavior: Clip.none,
+                        children: [
+                          // BACK BUTTON
+                          Positioned(
+                            left: 14,
+                            top: 8,
+                            child: GestureDetector(
+                              onTap: () {
+                                Navigator.of(context).maybePop();
+                              },
+                              behavior: HitTestBehavior.opaque,
+                              child: Container(
+                                width: 50,
+                                height: 50,
+                                decoration: const BoxDecoration(
+                                  color: Colors.white,
+                                  shape: BoxShape.circle,
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: Color(0x33000000),
+                                      blurRadius: 7,
+                                      offset: Offset(0, 4),
                                     ),
-                                  ),
-                                  Align(
-                                    alignment: Alignment.centerRight,
-                                    child: GestureDetector(
-                                      onTap: _showRules,
-                                      behavior: HitTestBehavior.opaque,
-                                      child: Image.asset(
-                                        _ruleIconAsset,
-                                        width: 62,
-                                        height: 62,
-                                        fit: BoxFit.contain,
-                                        errorBuilder: (_, __, ___) {
-                                          return Container(
-                                            width: 48,
-                                            height: 48,
-                                            decoration: const BoxDecoration(
-                                              color: Color(0xFF126EDC),
-                                              shape: BoxShape.circle,
-                                            ),
-                                            child: const Icon(
-                                              Icons.question_mark_rounded,
-                                              color: Colors.white,
-                                              size: 29,
-                                            ),
-                                          );
-                                        },
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-
-                            // ==================================================
-                            // LOGO
-                            // ==================================================
-                            SizedBox(
-                              height: 82,
-                              child: Center(
-                                child: Image.asset(
-                                  _logoAsset,
-                                  width: 225,
-                                  fit: BoxFit.contain,
-                                  errorBuilder: (_, __, ___) {
-                                    return const Text(
-                                      'MINI\nCHALLENGE',
-                                      textAlign: TextAlign.center,
-                                      style: TextStyle(
-                                        fontFamily: 'Poppins',
-                                        fontSize: 30,
-                                        height: 0.92,
-                                        fontWeight: FontWeight.w900,
-                                        color: Colors.white,
-                                      ),
-                                    );
-                                  },
+                                  ],
+                                ),
+                                child: const Icon(
+                                  Icons.arrow_back_rounded,
+                                  color: Color(0xFF0868DE),
+                                  size: 33,
                                 ),
                               ),
                             ),
+                          ),
 
-                            const SizedBox(height: 3),
+                          // RULE BUTTON
+                          // Uses your rule_icon.png.
+                          // Move the whole icon slightly to the right.
+                          Positioned(
+                            right: 1,
+                            top: 3,
+                            child: GestureDetector(
+                              onTap: _showRules,
+                              behavior: HitTestBehavior.opaque,
+                              child: Transform.translate(
+                                offset: const Offset(8, 0),
+                                child: SizedBox(
+                                  width: 80,
+                                  height: 80,
+                                  child: Transform.scale(
+                                    scale: 1.12,
+                                    child: Image.asset(
+                                      _ruleIconAsset,
+                                      fit: BoxFit.contain,
+                                      errorBuilder: (_, __, ___) {
+                                        return Container(
+                                          width: 50,
+                                          height: 50,
+                                          decoration: const BoxDecoration(
+                                            color: Colors.white,
+                                            shape: BoxShape.circle,
+                                          ),
+                                          child: const Icon(
+                                            Icons.question_mark_rounded,
+                                            color: Color(0xFF0868DE),
+                                            size: 31,
+                                          ),
+                                        );
+                                      },
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
 
-                            // ==================================================
-                            // MAIN HERITAGE CARD
-                            // ==================================================
-                            Container(
-                              width: double.infinity,
-                              padding: const EdgeInsets.fromLTRB(13, 12, 13, 13),
+                          // LARGE MINI CHALLENGE LOGO
+                          Positioned(
+                            left: 28,
+                            right: 28,
+                            top: 34,
+                            height: 164,
+                            child: Center(
+                              child: Image.asset(
+                                _logoAsset,
+                                width: 330,
+                                height: 164,
+                                fit: BoxFit.contain,
+                                errorBuilder: (_, __, ___) {
+                                  return const Text(
+                                    'MINI\nCHALLENGE',
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(
+                                      fontFamily: 'Poppins',
+                                      fontSize: 44,
+                                      height: 0.92,
+                                      fontWeight: FontWeight.w900,
+                                      color: Colors.white,
+                                    ),
+                                  );
+                                },
+                              ),
+                            ),
+                          ),
+
+                          // MAIN HERITAGE CARD
+                          Positioned(
+                            left: 18,
+                            right: 18,
+                            top: 201,
+                            child: Container(
+                              padding: const EdgeInsets.fromLTRB(
+                                13,
+                                11,
+                                13,
+                                12,
+                              ),
                               decoration: BoxDecoration(
                                 color: _cream,
                                 borderRadius: BorderRadius.circular(25),
                                 border: Border.all(
-                                  color: Colors.white.withOpacity(0.92),
+                                  color: Colors.white.withValues(alpha: 0.92),
                                   width: 2,
                                 ),
                                 boxShadow: [
                                   BoxShadow(
-                                    color: Colors.black.withOpacity(0.10),
+                                    color: Colors.black.withValues(alpha: 0.10),
                                     blurRadius: 9,
                                     offset: const Offset(0, 3),
                                   ),
@@ -1080,7 +1581,7 @@ class _MiniChallengePageState extends State<MiniChallengePage> {
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
                                   SizedBox(
-                                    height: 48,
+                                    height: 50,
                                     child: Center(
                                       child: Image.asset(
                                         _bannerAsset,
@@ -1124,37 +1625,42 @@ class _MiniChallengePageState extends State<MiniChallengePage> {
                                     child: ClipRRect(
                                       borderRadius: BorderRadius.circular(14),
                                       child: SizedBox(
-                                        height: 222,
-                                        child: Image.asset(
-                                          _buildingAsset,
-                                          width: double.infinity,
-                                          fit: BoxFit.cover,
-                                          alignment: Alignment.center,
-                                          errorBuilder: (_, __, ___) {
-                                            return Container(
-                                              color: const Color(0xFFE9F0F4),
-                                              alignment: Alignment.center,
-                                              child: const Column(
-                                                mainAxisSize: MainAxisSize.min,
-                                                children: [
-                                                  Icon(
-                                                    Icons.location_city_rounded,
-                                                    size: 42,
-                                                    color: Color(0xFF7A8CA6),
-                                                  ),
-                                                  SizedBox(height: 6),
-                                                  Text(
-                                                    'miniC_heritage_building.jpg\nnot found',
-                                                    textAlign: TextAlign.center,
-                                                    style: TextStyle(
-                                                      fontFamily: 'Poppins',
-                                                      fontSize: 10.5,
-                                                      color: Color(0xFF60709B),
-                                                    ),
-                                                  ),
-                                                ],
-                                              ),
+                                        height: 236,
+                                        child:
+                                        _activeChallengeImageUrl ==
+                                            null
+                                            ? _buildChallengeImagePlaceholder()
+                                            : Image.network(
+                                          _activeChallengeImageUrl!,
+                                          width:
+                                          double.infinity,
+                                          fit:
+                                          BoxFit.cover,
+                                          alignment:
+                                          Alignment.center,
+                                          loadingBuilder:
+                                              (
+                                              context,
+                                              child,
+                                              loadingProgress,
+                                              ) {
+                                            if (loadingProgress ==
+                                                null) {
+                                              return child;
+                                            }
+
+                                            return const Center(
+                                              child:
+                                              CircularProgressIndicator(),
                                             );
+                                          },
+                                          errorBuilder:
+                                              (
+                                              context,
+                                              error,
+                                              stackTrace,
+                                              ) {
+                                            return _buildChallengeImagePlaceholder();
                                           },
                                         ),
                                       ),
@@ -1170,29 +1676,21 @@ class _MiniChallengePageState extends State<MiniChallengePage> {
                                       vertical: 8,
                                     ),
                                     decoration: BoxDecoration(
-                                      color: Colors.white.withOpacity(0.82),
+                                      color: Colors.white.withValues(alpha: 0.82),
                                       borderRadius: BorderRadius.circular(16),
                                     ),
                                     child: Row(
                                       children: [
-                                        Container(
-                                          width: 31,
-                                          height: 31,
-                                          decoration: const BoxDecoration(
-                                            color: Color(0xFFFFE4E8),
-                                            shape: BoxShape.circle,
-                                          ),
-                                          child: const Icon(
-                                            Icons.location_on_rounded,
-                                            color: Color(0xFFF25267),
-                                            size: 20,
-                                          ),
-                                        ),
+                                        const _MiniChallengeLocationIcon(),
                                         const SizedBox(width: 8),
-                                        const Expanded(
+                                        Expanded(
                                           child: Text(
-                                            'Explore the real world and discover this amazing heritage building!',
-                                            style: TextStyle(
+                                            !_hasActiveChallenge
+                                                ? 'A new Mini Challenge is coming soon.'
+                                                : _challengeLocation.isNotEmpty
+                                                ? '${_challengeHint}\n${_challengeLocation}'
+                                                : _challengeHint,
+                                            style: const TextStyle(
                                               fontFamily: 'Poppins',
                                               fontSize: 10.2,
                                               height: 1.25,
@@ -1207,115 +1705,108 @@ class _MiniChallengePageState extends State<MiniChallengePage> {
                                 ],
                               ),
                             ),
+                          ),
 
-                            // Keep the lower section visually separated from
-                            // the card and from the Start button.
-                            const SizedBox(height: 10),
-
-                            // ==================================================
-                            // TIPS + TIGER
-                            // ==================================================
-                            SizedBox(
-                              height: 116,
-                              child: Stack(
-                                clipBehavior: Clip.hardEdge,
-                                children: [
-                                  Positioned(
-                                    left: 10,
-                                    top: 24,
-                                    width: 160,
-                                    child: Image.asset(
-                                      _tipsAsset,
-                                      fit: BoxFit.contain,
-                                      errorBuilder: (_, __, ___) {
-                                        return Container(
-                                          padding: const EdgeInsets.all(11),
-                                          decoration: BoxDecoration(
-                                            color: Colors.white,
-                                            borderRadius:
-                                            BorderRadius.circular(17),
-                                          ),
-                                          child: const Text(
-                                            'Take a photo when you find it and upload it here!',
-                                            style: TextStyle(
-                                              fontFamily: 'Poppins',
-                                              fontSize: 10.2,
-                                              fontWeight: FontWeight.w700,
-                                              color: _navy,
-                                            ),
-                                          ),
-                                        );
-                                      },
+                          // TIP NOTE - LOWER LEFT
+                          Positioned(
+                            left: 24,
+                            top: 626,
+                            width: 166,
+                            height: 112,
+                            child: Image.asset(
+                              _tipsAsset,
+                              fit: BoxFit.contain,
+                              errorBuilder: (_, __, ___) {
+                                return Container(
+                                  padding: const EdgeInsets.all(11),
+                                  decoration: BoxDecoration(
+                                    color: Colors.white,
+                                    borderRadius: BorderRadius.circular(17),
+                                  ),
+                                  child: const Text(
+                                    'Take a photo when you find it and upload it here!',
+                                    style: TextStyle(
+                                      fontFamily: 'Poppins',
+                                      fontSize: 10.2,
+                                      fontWeight: FontWeight.w700,
+                                      color: _navy,
                                     ),
                                   ),
-                                  Positioned(
-                                    right: 18,
-                                    top: 5,
-                                    width: 132,
-                                    height: 110,
-                                    child: Image.asset(
-                                      _tigerAsset,
-                                      fit: BoxFit.contain,
-                                      alignment: Alignment.bottomCenter,
-                                      errorBuilder: (_, __, ___) {
-                                        return const SizedBox.shrink();
-                                      },
-                                    ),
-                                  ),
-                                ],
-                              ),
+                                );
+                              },
                             ),
+                          ),
 
-                            // This is the important gap requested between
-                            // tiger/tips and the button.
-                            const SizedBox(height: 14),
+                          // LARGE TIGER - RIGHT, OVERLAPPING THE CARD
+                          Positioned(
+                            right: -2,
+                            top: 574,
+                            width: 202,
+                            height: 178,
+                            child: Image.asset(
+                              _tigerAsset,
+                              fit: BoxFit.contain,
+                              alignment: Alignment.bottomCenter,
+                              errorBuilder: (_, __, ___) {
+                                return const SizedBox.shrink();
+                              },
+                            ),
+                          ),
 
-                            // ==================================================
-                            // START BUTTON
-                            // ==================================================
-                            GestureDetector(
-                              onTap: _isPickingPhoto ? null : _startHunt,
+                          // START HUNT BUTTON
+                          Positioned(
+                            left: 38,
+                            right: 38,
+                            top: 748,
+                            height: 72,
+                            child: GestureDetector(
+                              onTap:
+                              _isPickingPhoto ||
+                                  _isLoadingChallenge ||
+                                  !_hasActiveChallenge
+                                  ? null
+                                  : _startHunt,
                               behavior: HitTestBehavior.opaque,
                               child: AnimatedOpacity(
-                                duration: const Duration(milliseconds: 150),
-                                opacity: _isPickingPhoto ? 0.55 : 1.0,
-                                child: SizedBox(
-                                  height: 58,
-                                  width: 285,
-                                  child: Image.asset(
-                                    _startButtonAsset,
-                                    fit: BoxFit.contain,
-                                    errorBuilder: (_, __, ___) {
-                                      return Container(
-                                        alignment: Alignment.center,
-                                        decoration: BoxDecoration(
-                                          color: const Color(0xFFFFB20F),
-                                          borderRadius:
-                                          BorderRadius.circular(26),
-                                          border: Border.all(
-                                            color: const Color(0xFFE48A00),
-                                            width: 3,
-                                          ),
+                                duration:
+                                const Duration(milliseconds: 150),
+                                opacity:
+                                _isPickingPhoto ||
+                                    _isLoadingChallenge ||
+                                    !_hasActiveChallenge
+                                    ? 0.55
+                                    : 1.0,
+                                child: Image.asset(
+                                  _startButtonAsset,
+                                  fit: BoxFit.contain,
+                                  errorBuilder: (_, __, ___) {
+                                    return Container(
+                                      alignment: Alignment.center,
+                                      decoration: BoxDecoration(
+                                        color: const Color(0xFFFFB20F),
+                                        borderRadius:
+                                        BorderRadius.circular(30),
+                                        border: Border.all(
+                                          color: const Color(0xFFE48A00),
+                                          width: 3,
                                         ),
-                                        child: const Text(
-                                          'Start Hunt  ›',
-                                          style: TextStyle(
-                                            fontFamily: 'Poppins',
-                                            fontSize: 23,
-                                            fontWeight: FontWeight.w800,
-                                            color: Color(0xFF6A3500),
-                                          ),
+                                      ),
+                                      child: const Text(
+                                        'Start Hunt  ›',
+                                        style: TextStyle(
+                                          fontFamily: 'Poppins',
+                                          fontSize: 25,
+                                          fontWeight: FontWeight.w800,
+                                          color: Color(0xFF6A3500),
                                         ),
-                                      );
-                                    },
-                                  ),
+                                      ),
+                                    );
+                                  },
                                 ),
                               ),
                             ),
-
-                            const Spacer(),
-                          ],
-                        ),
+                          ),
+                        ],
                       ),
                     ),
                   ),
@@ -1324,11 +1815,89 @@ class _MiniChallengePageState extends State<MiniChallengePage> {
             ),
           ),
 
-          if (_isPickingPhoto || _isUploadingSubmission)
+          if (_isLoadingChallenge)
+            Positioned.fill(
+              child: Container(
+                color: Colors.white.withValues(
+                  alpha: 0.72,
+                ),
+                alignment: Alignment.center,
+                child: const CircularProgressIndicator(),
+              ),
+            ),
+
+          if (!_isLoadingChallenge &&
+              _challengeLoadError != null)
+            Positioned.fill(
+              child: Container(
+                color: Colors.white.withValues(
+                  alpha: 0.94,
+                ),
+                alignment: Alignment.center,
+                padding:
+                const EdgeInsets.all(
+                  28,
+                ),
+                child: Column(
+                  mainAxisSize:
+                  MainAxisSize.min,
+                  children: [
+                    const Icon(
+                      Icons
+                          .cloud_off_rounded,
+                      size: 48,
+                      color:
+                      Color(
+                        0xFF7A8CA6,
+                      ),
+                    ),
+                    const SizedBox(
+                      height: 12,
+                    ),
+                    Text(
+                      _challengeLoadError!,
+                      textAlign:
+                      TextAlign.center,
+                      style:
+                      const TextStyle(
+                        fontFamily:
+                        'Poppins',
+                        color: _navy,
+                        fontSize: 12,
+                        height: 1.45,
+                        fontWeight:
+                        FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(
+                      height: 16,
+                    ),
+                    ElevatedButton.icon(
+                      onPressed:
+                      _loadActiveChallenge,
+                      icon:
+                      const Icon(
+                        Icons
+                            .refresh_rounded,
+                      ),
+                      label:
+                      const Text(
+                        'Retry',
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+
+          if (_isPickingPhoto ||
+              _isUploadingSubmission)
             Positioned.fill(
               child: IgnorePointer(
                 child: Container(
-                  color: Colors.black.withOpacity(0.08),
+                  color: Colors.black.withValues(
+                    alpha: 0.08,
+                  ),
                   alignment: Alignment.center,
                   child: const CircularProgressIndicator(),
                 ),
@@ -1338,7 +1907,131 @@ class _MiniChallengePageState extends State<MiniChallengePage> {
       ),
     );
   }
+
+  Widget _buildChallengeImagePlaceholder() {
+    if (!_hasActiveChallenge) {
+      return Container(
+        width: double.infinity,
+        color: const Color(
+          0xFFF5FAFF,
+        ),
+        alignment: Alignment.center,
+        padding: const EdgeInsets.symmetric(
+          horizontal: 22,
+          vertical: 20,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 58,
+              height: 58,
+              decoration: const BoxDecoration(
+                color: Color(
+                  0xFFE2F1FF,
+                ),
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(
+                Icons.upcoming_rounded,
+                size: 30,
+                color: Color(
+                  0xFF1786E8,
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+            const Text(
+              'COMING SOON',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontFamily: 'Poppins',
+                fontSize: 18,
+                fontWeight: FontWeight.w900,
+                letterSpacing: 0.8,
+                color: _navy,
+              ),
+            ),
+            const SizedBox(height: 5),
+            const Text(
+              'A new heritage challenge will appear here soon.',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontFamily: 'Poppins',
+                fontSize: 10.5,
+                height: 1.4,
+                fontWeight: FontWeight.w600,
+                color: Color(
+                  0xFF60709B,
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return Container(
+      color: const Color(
+        0xFFE9F0F4,
+      ),
+      alignment: Alignment.center,
+      child: const Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            Icons.location_city_rounded,
+            size: 42,
+            color: Color(
+              0xFF7A8CA6,
+            ),
+          ),
+          SizedBox(height: 6),
+          Text(
+            'Challenge image unavailable',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontFamily: 'Poppins',
+              fontSize: 10.5,
+              color: Color(
+                0xFF60709B,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
 }
+
+
+class _MiniChallengeLocationIcon extends StatelessWidget {
+  const _MiniChallengeLocationIcon();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 31,
+      height: 31,
+      decoration:
+      const BoxDecoration(
+        color:
+        Color(0xFFFFE4E8),
+        shape:
+        BoxShape.circle,
+      ),
+      child:
+      const Icon(
+        Icons.location_on_rounded,
+        color:
+        Color(0xFFF25267),
+        size: 20,
+      ),
+    );
+  }
+}
+
 
 // ================================================================
 // SOURCE BUTTON
@@ -1357,33 +2050,70 @@ class _SourceButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final double scale =
+    (MediaQuery.sizeOf(context).width /
+        390.0)
+        .clamp(
+      0.82,
+      1.12,
+    )
+        .toDouble();
+
     return Material(
-      color: const Color(0xFFF1F6FF),
-      borderRadius: BorderRadius.circular(16),
+      color:
+      const Color(0xFFF1F6FF),
+      borderRadius:
+      BorderRadius.circular(
+        16 * scale,
+      ),
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius:
+        BorderRadius.circular(
+          16 * scale,
+        ),
         child: Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: 10,
-            vertical: 14,
+          padding:
+          EdgeInsets.symmetric(
+            horizontal:
+            10 * scale,
+            vertical:
+            14 * scale,
           ),
           child: Column(
             children: [
-              const SizedBox(height: 2),
+              SizedBox(
+                height:
+                2 * scale,
+              ),
               Icon(
                 icon,
-                size: 28,
-                color: const Color(0xFF1D8CF8),
+                size:
+                28 * scale,
+                color:
+                const Color(
+                  0xFF1D8CF8,
+                ),
               ),
-              const SizedBox(height: 7),
+              SizedBox(
+                height:
+                7 * scale,
+              ),
               Text(
                 label,
-                style: const TextStyle(
-                  fontFamily: 'Poppins',
-                  color: Color(0xFF073B78),
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
+                style:
+                TextStyle(
+                  fontFamily:
+                  'Poppins',
+                  color:
+                  const Color(
+                    0xFF073B78,
+                  ),
+                  fontSize:
+                  12 * scale,
+                  fontWeight:
+                  FontWeight
+                      .w700,
                 ),
               ),
             ],
@@ -1393,6 +2123,7 @@ class _SourceButton extends StatelessWidget {
     );
   }
 }
+
 
 // ================================================================
 // RULE ROW
@@ -1411,59 +2142,102 @@ class _MiniChallengeRuleRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final double scale =
+    (MediaQuery.sizeOf(context).width /
+        390.0)
+        .clamp(
+      0.82,
+      1.12,
+    )
+        .toDouble();
+
     return Padding(
-      padding: const EdgeInsets.symmetric(
-        vertical: 8,
+      padding:
+      EdgeInsets.symmetric(
+        vertical: 8 * scale,
       ),
       child: Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
+        crossAxisAlignment:
+        CrossAxisAlignment.center,
         children: [
-          // Light blue circular icon background
           Container(
-            width: 88,
-            height: 88,
-            padding: const EdgeInsets.all(5),
-            decoration: const BoxDecoration(
-              color: Color(0xFFDDF1FF),
-              shape: BoxShape.circle,
+            width: 88 * scale,
+            height: 88 * scale,
+            padding:
+            EdgeInsets.all(
+              5 * scale,
+            ),
+            decoration:
+            const BoxDecoration(
+              color:
+              Color(0xFFDDF1FF),
+              shape:
+              BoxShape.circle,
             ),
             child: Image.asset(
               imagePath,
               fit: BoxFit.contain,
-              errorBuilder: (_, __, ___) {
-                return const Icon(
-                  Icons.image_not_supported_outlined,
-                  color: Color(0xFF0D79E8),
-                  size: 34,
+              errorBuilder:
+                  (_, __, ___) {
+                return Icon(
+                  Icons
+                      .image_not_supported_outlined,
+                  color:
+                  const Color(
+                    0xFF0D79E8,
+                  ),
+                  size: 34 * scale,
                 );
               },
             ),
           ),
 
-          const SizedBox(width: 16),
+          SizedBox(
+            width: 16 * scale,
+          ),
 
           Expanded(
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment:
+              CrossAxisAlignment
+                  .start,
               children: [
                 Text(
                   title,
-                  style: const TextStyle(
-                    fontFamily: 'Poppins',
-                    fontSize: 17,
-                    fontWeight: FontWeight.w900,
-                    color: Color(0xFF073B78),
+                  style:
+                  TextStyle(
+                    fontFamily:
+                    'Poppins',
+                    fontSize:
+                    17 * scale,
+                    fontWeight:
+                    FontWeight
+                        .w900,
+                    color:
+                    const Color(
+                      0xFF073B78,
+                    ),
                   ),
                 ),
-                const SizedBox(height: 4),
+                SizedBox(
+                  height: 4 * scale,
+                ),
                 Text(
                   subtitle,
-                  style: const TextStyle(
-                    fontFamily: 'Poppins',
-                    fontSize: 12.5,
+                  style:
+                  TextStyle(
+                    fontFamily:
+                    'Poppins',
+                    fontSize:
+                    12.5 * scale,
                     height: 1.35,
-                    fontWeight: FontWeight.w600,
-                    color: Color(0xFF182744),
+                    fontWeight:
+                    FontWeight
+                        .w600,
+                    color:
+                    const Color(
+                      0xFF182744,
+                    ),
                   ),
                 ),
               ],

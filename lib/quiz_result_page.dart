@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:confetti/confetti.dart';
 
 class QuizResultPage extends StatefulWidget {
   final int correctAnswers;
@@ -18,6 +19,7 @@ class _QuizResultPageState extends State<QuizResultPage>
     with SingleTickerProviderStateMixin {
   late AnimationController _controller;
   late Animation<double> _progressAnimation;
+  late final ConfettiController _confettiController;
 
   // ============================================================
   // CALCULATE POINTS
@@ -81,11 +83,24 @@ class _QuizResultPageState extends State<QuizResultPage>
       ),
     );
 
+    // ============================================================
+    // CONFETTI
+    // Only show the celebration effect when score is 3/10 or above.
+    // Uses the same party-popper style as the NFC success page.
+    // ============================================================
+    _confettiController = ConfettiController(
+      duration: const Duration(seconds: 2),
+    );
+
     Future.delayed(
       const Duration(milliseconds: 300),
           () {
         if (mounted) {
           _controller.forward();
+
+          if (widget.correctAnswers >= 3) {
+            _confettiController.play();
+          }
         }
       },
     );
@@ -94,6 +109,7 @@ class _QuizResultPageState extends State<QuizResultPage>
   @override
   void dispose() {
     _controller.dispose();
+    _confettiController.dispose();
 
     super.dispose();
   }
@@ -300,11 +316,10 @@ class _QuizResultPageState extends State<QuizResultPage>
 
   // ============================================================
   // TRY AGAIN
+  // Return to Quiz Start Page
   // ============================================================
   void _tryAgain() {
-    Navigator.of(context).popUntil(
-          (route) => route.isFirst,
-    );
+    Navigator.of(context).pop();
   }
 
   // ============================================================
@@ -371,86 +386,52 @@ class _QuizResultPageState extends State<QuizResultPage>
                   clipBehavior: Clip.none,
                   children: [
                     // ==================================================
-                    // BACK + RULE BUTTON
+                    // BACK BUTTON - TOP LEFT
                     // ==================================================
-
                     Positioned(
                       top: s(8),
                       left: s(24),
-
-                      child: Row(
-                        children: [
-                          // ============================================
-                          // BACK BUTTON
-                          // ============================================
-                          GestureDetector(
-                            onTap: _showQuitConfirmation,
-
-                            behavior: HitTestBehavior.opaque,
-
-                            child: Container(
-                              width: smallPhone
-                                  ? s(40)
-                                  : s(46),
-
-                              height: smallPhone
-                                  ? s(40)
-                                  : s(46),
-
-                              decoration: const BoxDecoration(
-                                color: Colors.white,
-                                shape: BoxShape.circle,
-
-                                boxShadow: [
-                                  BoxShadow(
-                                    color: Color(0x33000000),
-                                    blurRadius: 7,
-                                    offset: Offset(0, 4),
-                                  ),
-                                ],
+                      child: GestureDetector(
+                        onTap: _showQuitConfirmation,
+                        behavior: HitTestBehavior.opaque,
+                        child: Container(
+                          width: smallPhone ? s(40) : s(46),
+                          height: smallPhone ? s(40) : s(46),
+                          decoration: const BoxDecoration(
+                            color: Colors.white,
+                            shape: BoxShape.circle,
+                            boxShadow: [
+                              BoxShadow(
+                                color: Color(0x33000000),
+                                blurRadius: 7,
+                                offset: Offset(0, 4),
                               ),
-
-                              child: Icon(
-                                Icons.arrow_back_rounded,
-
-                                color: const Color(
-                                  0xFF0868DE,
-                                ),
-
-                                size: smallPhone
-                                    ? s(29)
-                                    : s(34),
-                              ),
-                            ),
+                            ],
                           ),
-
-                          SizedBox(
-                            width: s(3),
+                          child: Icon(
+                            Icons.arrow_back_rounded,
+                            color: const Color(0xFF0868DE),
+                            size: smallPhone ? s(29) : s(34),
                           ),
+                        ),
+                      ),
+                    ),
 
-                          // ============================================
-                          // RULE BUTTON
-                          // ============================================
-                          GestureDetector(
-                            onTap: _showRules,
-
-                            behavior: HitTestBehavior.opaque,
-
-                            child: Image.asset(
-                              'assets/images/ky/rule_icon.png',
-
-                              width: smallPhone
-                                  ? s(78)
-                                  : s(86),
-
-                              height: smallPhone
-                                  ? s(78)
-                                  : s(86),
-
-                              fit: BoxFit.contain,
-                            ),
-                          ),
-                        ],
+                    // ==================================================
+                    // RULE BUTTON - TOP RIGHT
+                    // ==================================================
+                    Positioned(
+                      top: s(8),
+                      right: s(14),
+                      child: GestureDetector(
+                        onTap: _showRules,
+                        behavior: HitTestBehavior.opaque,
+                        child: Image.asset(
+                          'assets/images/ky/rule_icon.png',
+                          width: smallPhone ? s(78) : s(86),
+                          height: smallPhone ? s(78) : s(86),
+                          fit: BoxFit.contain,
+                        ),
                       ),
                     ),
 
@@ -968,6 +949,28 @@ class _QuizResultPageState extends State<QuizResultPage>
               },
             ),
           ),
+
+          // =========================================================
+          // CONFETTI / PARTY POPPER EFFECT
+          // Only appears when the user gets 3/10 or above.
+          // Same settings as the NFC success page.
+          // =========================================================
+          if (widget.correctAnswers >= 3)
+            IgnorePointer(
+              child: Align(
+                alignment: Alignment.topCenter,
+                child: ConfettiWidget(
+                  confettiController: _confettiController,
+                  blastDirectionality: BlastDirectionality.explosive,
+                  shouldLoop: false,
+                  emissionFrequency: 0.04,
+                  numberOfParticles: 28,
+                  maxBlastForce: 18,
+                  minBlastForce: 8,
+                  gravity: 0.24,
+                ),
+              ),
+            ),
         ],
       ),
     );

@@ -1470,110 +1470,62 @@ class _QuizQuestionPageState extends State<QuizQuestionPage> {
 
                   children: [
                     // ==========================================
-                    // BACK + RULE BUTTON
+                    // BACK BUTTON - TOP LEFT
                     // ==========================================
 
                     Positioned(
                       top: s(8),
                       left: s(24),
-
-                      child: Row(
-                        children: [
-                          // ==============================
-                          // BACK BUTTON
-                          // ==============================
-
-                          GestureDetector(
-                            onTap: _showQuitConfirmation,
-
-                            child:
-                            Container(
-                              width:
-                              compact
-                                  ? s(46)
-                                  : s(52),
-
-                              height:
-                              compact
-                                  ? s(46)
-                                  : s(52),
-
-                              decoration:
-                              const BoxDecoration(
-                                color:
-                                Colors.white,
-
-                                shape:
-                                BoxShape.circle,
-
-                                boxShadow: [
-                                  BoxShadow(
-                                    color:
-                                    Color(
-                                      0x33000000,
-                                    ),
-
-                                    blurRadius:
-                                    7,
-
-                                    offset:
-                                    Offset(
-                                      0,
-                                      4,
-                                    ),
-                                  ),
-                                ],
+                      child: GestureDetector(
+                        onTap: _showQuitConfirmation,
+                        behavior: HitTestBehavior.opaque,
+                        child: Container(
+                          width: compact ? s(46) : s(52),
+                          height: compact ? s(46) : s(52),
+                          decoration: const BoxDecoration(
+                            color: Colors.white,
+                            shape: BoxShape.circle,
+                            boxShadow: [
+                              BoxShadow(
+                                color: Color(0x33000000),
+                                blurRadius: 7,
+                                offset: Offset(0, 4),
                               ),
-
-                              child: Icon(
-                                Icons
-                                    .arrow_back_rounded,
-
-                                color:
-                                const Color(
-                                  0xFF0868DE,
-                                ),
-
-                                size:
-                                compact
-                                    ? s(29)
-                                    : s(34),
-                              ),
-                            ),
+                            ],
                           ),
-
-                          SizedBox(
-                            width: s(3),
+                          child: Icon(
+                            Icons.arrow_back_rounded,
+                            color: const Color(0xFF0868DE),
+                            size: compact ? s(29) : s(34),
                           ),
+                        ),
+                      ),
+                    ),
 
-                          // ==============================
-                          // RULE BUTTON
-                          // ==============================
+                    // ==========================================
+                    // RULE BUTTON - TOP RIGHT
+                    // Same responsive size as the final
+                    // Mini Challenge game controls.
+                    // ==========================================
 
-                          GestureDetector(
-                            onTap:
-                            _showRules,
-
-                            child:
-                            Image.asset(
-                              'assets/images/ky/rule_icon.png',
-
-                              width:
-                              compact
-                                  ? s(78)
-                                  : s(86),
-
-                              height:
-                              compact
-                                  ? s(78)
-                                  : s(86),
-
-                              fit:
-                              BoxFit
-                                  .contain,
-                            ),
-                          ),
-                        ],
+                    Positioned(
+                      top: s(8) -
+                          (((compact ? s(78) : s(86)) -
+                              (compact ? s(46) : s(52))) /
+                              2),
+                      right: s(24) -
+                          (((compact ? s(78) : s(86)) -
+                              (compact ? s(46) : s(52))) /
+                              2),
+                      child: GestureDetector(
+                        onTap: _showRules,
+                        behavior: HitTestBehavior.opaque,
+                        child: Image.asset(
+                          'assets/images/ky/rule_icon.png',
+                          width: compact ? s(78) : s(86),
+                          height: compact ? s(78) : s(86),
+                          fit: BoxFit.contain,
+                        ),
                       ),
                     ),
 

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'game_quiz_startpage.dart';
 import 'mini_challenge_page.dart';
+import 'nfc_checkpoint_page.dart';
 
 class GameHubPage extends StatelessWidget {
   const GameHubPage({
@@ -144,11 +145,20 @@ class GameHubPage extends StatelessWidget {
                         _GameImageCard(
                           imagePath: 'assets/images/ky/nfc_in.png',
                           aspectRatio: 2.05,
-                          onTap: () => _handleTap(
-                            context,
-                            onNfcTap,
-                            'NFC Checkpoint',
-                          ),
+                          onTap: () {
+                            if (onNfcTap != null) {
+                              onNfcTap!();
+                              return;
+                            }
+
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) =>
+                                const NfcCheckpointPage(),
+                              ),
+                            );
+                          },
                         ),
 
                         const SizedBox(height: 16),

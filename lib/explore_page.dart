@@ -7,10 +7,19 @@ import 'event_card.dart';
 import 'event_details_page.dart';
 import 'event_model.dart';
 import 'nfc_game.dart';
+import 'festival_culture.dart';
+import 'festival_food_trail_page.dart';
 import 'package:geolocator/geolocator.dart';
 
 class KyExplorePage extends StatefulWidget {
-  const KyExplorePage({super.key});
+  final bool showNfcCheckpoints;
+  final String? focusNfcCheckpointCode;
+
+  const KyExplorePage({
+    super.key,
+    this.showNfcCheckpoints = false,
+    this.focusNfcCheckpointCode,
+  });
 
   @override
   State<KyExplorePage> createState() => _KyExplorePageState();
@@ -27,10 +36,10 @@ class _KyExplorePageState extends State<KyExplorePage> {
   final MapController _mapController = MapController();
 
   final DraggableScrollableController _sheetController =
-      DraggableScrollableController();
+  DraggableScrollableController();
 
   final TextEditingController _searchController =
-      TextEditingController();
+  TextEditingController();
 
   // ============================================================
   // STATE
@@ -41,8 +50,13 @@ class _KyExplorePageState extends State<KyExplorePage> {
   // Recommendation 60%
   double _sheetSize = 0.60;
 
-  // Welcome card only appears for 10 seconds
+  // Kept for the existing search / NFC interaction behaviour.
   bool _showWelcomeCard = true;
+
+  // Festival Spotlight loaded from Supabase.
+  FestivalCulture? _currentFestival;
+  bool _isLoadingFestival = true;
+  String? _festivalLoadError;
 
   String _selectedCategory = 'All';
 
@@ -56,12 +70,14 @@ class _KyExplorePageState extends State<KyExplorePage> {
   bool _isLocatingUser = false;
 
   final Set<String> _wishlistIds =
-      <String>{};
+  <String>{};
 
   final Set<String> _wishlistBusyIds =
-      <String>{};
+  <String>{};
 
   bool _isLoadingWishlist = false;
+
+  bool _hasFocusedRequestedNfcCheckpoint = false;
 
   // Search suggestion panel
   bool _showSearchSuggestions = false;
@@ -88,45 +104,43 @@ class _KyExplorePageState extends State<KyExplorePage> {
     _searchController.addListener(_applyFilter);
 
     _loadEvents();
+
+    if (widget.showNfcCheckpoints) {
+      _loadNfcCheckpoints();
+    }
+
     _loadUserLocation();
     _loadWishlist();
-
-    // ----------------------------------------------------------
-    // WELCOME CARD:
-    // Automatically disappear after 10 seconds
-    // ----------------------------------------------------------
-
-    Future.delayed(
-      const Duration(seconds: 10),
-      () {
-        if (!mounted) {
-          return;
-        }
-
-        setState(() {
-          _showWelcomeCard = false;
-        });
-      },
-    );
+    _loadCurrentFestival();
 
     // ----------------------------------------------------------
     // DRAGGABLE SHEET LISTENER
     // ----------------------------------------------------------
 
-    _sheetController.addListener(() {
-      if (!_sheetController.isAttached) {
-        return;
-      }
+    _sheetController.addListener(
+      _handleSheetSizeChanged,
+    );
+  }
 
-      final double value = _sheetController.size;
+  void _handleSheetSizeChanged() {
+    if (!mounted ||
+        !_sheetController.isAttached) {
+      return;
+    }
 
-      if ((value - _sheetSize).abs() > 0.003) {
-        setState(() {
-          _sheetSize = value;
-        });
-      }
+    final double value =
+        _sheetController.size;
+
+    if ((value - _sheetSize).abs() <=
+        0.003) {
+      return;
+    }
+
+    setState(() {
+      _sheetSize = value;
     });
   }
+
 
   // ============================================================
   // DISPOSE
@@ -134,10 +148,97 @@ class _KyExplorePageState extends State<KyExplorePage> {
 
   @override
   void dispose() {
+    _sheetController.removeListener(
+      _handleSheetSizeChanged,
+    );
+
+    _searchController.removeListener(
+      _applyFilter,
+    );
+
     _searchController.dispose();
     _sheetController.dispose();
 
     super.dispose();
+  }
+
+  // ============================================================
+  // FESTIVAL SPOTLIGHT
+  // ============================================================
+
+  Future<void> _loadCurrentFestival() async {
+    if (mounted) {
+      setState(() {
+        _isLoadingFestival = true;
+        _festivalLoadError = null;
+      });
+    }
+
+    try {
+      final FestivalCulture? festival =
+      await FestivalCultureService.loadCurrentFestival();
+
+      if (!mounted) {
+        return;
+      }
+
+      setState(() {
+        _currentFestival = festival;
+        _isLoadingFestival = false;
+      });
+
+      debugPrint(
+        'CURRENT FESTIVAL: '
+            '${festival?.name ?? 'No active festival spotlight'}',
+      );
+    } catch (e, stackTrace) {
+      debugPrint('FESTIVAL SPOTLIGHT LOAD ERROR: $e');
+      debugPrint('FESTIVAL SPOTLIGHT STACK: $stackTrace');
+
+      if (!mounted) {
+        return;
+      }
+
+      setState(() {
+        _currentFestival = null;
+        _isLoadingFestival = false;
+        _festivalLoadError = e.toString();
+      });
+    }
+  }
+
+  Future<void> _openFestivalFoodTrail() async {
+    final FestivalCulture? festival =
+        _currentFestival;
+
+    if (festival == null) {
+      return;
+    }
+
+    setState(() {
+      _showSearchSuggestions = false;
+      _showWelcomeCard = false;
+    });
+
+    FocusScope.of(context).unfocus();
+
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) =>
+            FestivalFoodTrailPage(
+              festival: festival,
+            ),
+      ),
+    );
+
+    if (!mounted) {
+      return;
+    }
+
+    setState(() {
+      _showWelcomeCard = true;
+    });
   }
 
   // ============================================================
@@ -154,28 +255,28 @@ class _KyExplorePageState extends State<KyExplorePage> {
       }
 
       final List<dynamic> response =
-          await DatabaseLink.client
-              .from('events')
-              .select()
-              .eq('active', true)
-              .order(
-                'start_at',
-                ascending: true,
-              );
+      await DatabaseLink.client
+          .from('events')
+          .select()
+          .eq('active', true)
+          .order(
+        'start_at',
+        ascending: true,
+      );
 
       debugPrint('SUPABASE RAW RESPONSE: $response');
       debugPrint('SUPABASE ROW COUNT: ${response.length}');
 
       final List<KyEventModel> loadedEvents =
-          response
-              .map(
-                (item) => KyEventModel.fromMap(
-                  Map<String, dynamic>.from(
-                    item as Map,
-                  ),
-                ),
-              )
-              .toList();
+      response
+          .map(
+            (item) => KyEventModel.fromMap(
+          Map<String, dynamic>.from(
+            item as Map,
+          ),
+        ),
+      )
+          .toList();
 
       debugPrint('PARSED EVENT COUNT: ${loadedEvents.length}');
 
@@ -215,6 +316,145 @@ class _KyExplorePageState extends State<KyExplorePage> {
   }
 
   // ============================================================
+  // LOAD NFC CHECKPOINTS FROM SUPABASE
+  // ============================================================
+
+  Future<void> _loadNfcCheckpoints() async {
+    try {
+      await loadNfcGameCheckpoints();
+
+      if (!mounted) {
+        return;
+      }
+
+      setState(() {
+        // Rebuild the map after Supabase NFC checkpoint data is loaded.
+      });
+
+      debugPrint(
+        'EXPLORE NFC CHECKPOINT COUNT: '
+            '${nfcGameCheckpoints.length}',
+      );
+
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _focusRequestedNfcCheckpoint();
+      });
+    } catch (e, stackTrace) {
+      debugPrint('EXPLORE NFC CHECKPOINT LOAD ERROR: $e');
+      debugPrint('EXPLORE NFC CHECKPOINT LOAD STACK: $stackTrace');
+
+      if (!mounted) {
+        return;
+      }
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: const Text(
+            'Unable to load NFC checkpoints.',
+          ),
+          action: SnackBarAction(
+            label: 'Retry',
+            onPressed: _loadNfcCheckpoints,
+          ),
+        ),
+      );
+    }
+  }
+
+  void _focusRequestedNfcCheckpoint() {
+    if (!mounted ||
+        !widget.showNfcCheckpoints ||
+        _hasFocusedRequestedNfcCheckpoint) {
+      return;
+    }
+
+    final String? requestedCode =
+        widget.focusNfcCheckpointCode;
+
+    if (requestedCode == null ||
+        requestedCode.trim().isEmpty) {
+      return;
+    }
+
+    Map<String, dynamic>? checkpoint;
+
+    for (final Map<String, dynamic> item
+    in nfcGameCheckpoints) {
+      if (item['checkpointId']?.toString() ==
+          requestedCode) {
+        checkpoint = item;
+        break;
+      }
+    }
+
+    if (checkpoint == null) {
+      debugPrint(
+        'REQUESTED NFC CHECKPOINT NOT FOUND: '
+            '$requestedCode',
+      );
+      return;
+    }
+
+    final double latitude =
+        (checkpoint['latitude'] as num?)
+            ?.toDouble() ??
+            0.0;
+
+    final double longitude =
+        (checkpoint['longitude'] as num?)
+            ?.toDouble() ??
+            0.0;
+
+    if (latitude == 0.0 &&
+        longitude == 0.0) {
+      return;
+    }
+
+    _hasFocusedRequestedNfcCheckpoint = true;
+
+    _mapController.move(
+      LatLng(
+        latitude,
+        longitude,
+      ),
+      17.0,
+    );
+
+    if (_sheetController.isAttached) {
+      _sheetController.animateTo(
+        0.07,
+        duration:
+        const Duration(
+          milliseconds: 420,
+        ),
+        curve:
+        Curves.easeOutCubic,
+      );
+    }
+
+    setState(() {
+      _showWelcomeCard = false;
+      _showSearchSuggestions = false;
+    });
+
+    Future.delayed(
+      const Duration(
+        milliseconds: 350,
+      ),
+          () {
+        if (!mounted) {
+          return;
+        }
+
+        showNfcCheckpointDialog(
+          context,
+          checkpoint!,
+        );
+      },
+    );
+  }
+
+  // ============================================================
   // LOAD USER LOCATION
   // ============================================================
 
@@ -227,7 +467,7 @@ class _KyExplorePageState extends State<KyExplorePage> {
       }
 
       final bool serviceEnabled =
-          await Geolocator.isLocationServiceEnabled();
+      await Geolocator.isLocationServiceEnabled();
 
       if (!serviceEnabled) {
         if (!mounted) {
@@ -242,16 +482,16 @@ class _KyExplorePageState extends State<KyExplorePage> {
       }
 
       LocationPermission permission =
-          await Geolocator.checkPermission();
+      await Geolocator.checkPermission();
 
       if (permission ==
           LocationPermission.denied) {
         permission =
-            await Geolocator.requestPermission();
+        await Geolocator.requestPermission();
       }
 
       if (permission ==
-              LocationPermission.denied ||
+          LocationPermission.denied ||
           permission ==
               LocationPermission.deniedForever) {
         if (!mounted) {
@@ -266,11 +506,11 @@ class _KyExplorePageState extends State<KyExplorePage> {
       }
 
       final Position position =
-          await Geolocator.getCurrentPosition(
+      await Geolocator.getCurrentPosition(
         locationSettings:
-            const LocationSettings(
+        const LocationSettings(
           accuracy:
-              LocationAccuracy.high,
+          LocationAccuracy.high,
         ),
       );
 
@@ -285,8 +525,8 @@ class _KyExplorePageState extends State<KyExplorePage> {
 
       debugPrint(
         'HOME USER LOCATION: '
-        '${position.latitude}, '
-        '${position.longitude}',
+            '${position.latitude}, '
+            '${position.longitude}',
       );
 
       _applyFilter();
@@ -314,8 +554,8 @@ class _KyExplorePageState extends State<KyExplorePage> {
   // ============================================================
 
   double _distanceToEvent(
-    KyEventModel event,
-  ) {
+      KyEventModel event,
+      ) {
     final Position? position =
         _currentPosition;
 
@@ -341,25 +581,25 @@ class _KyExplorePageState extends State<KyExplorePage> {
   // ============================================================
 
   Future<void> _moveToUserLocation() async {
-  if (_currentPosition == null) {
-    await _loadUserLocation();
+    if (_currentPosition == null) {
+      await _loadUserLocation();
+    }
+
+    final Position? position =
+        _currentPosition;
+
+    if (position == null) {
+      return;
+    }
+
+    _mapController.move(
+      LatLng(
+        position.latitude,
+        position.longitude,
+      ),
+      14.8,
+    );
   }
-
-  final Position? position =
-      _currentPosition;
-
-  if (position == null) {
-    return;
-  }
-
-  _mapController.move(
-    LatLng(
-      position.latitude,
-      position.longitude,
-    ),
-    14.8,
-  );
-}
   // ============================================================
   // SEARCH HISTORY + SEARCH SUGGESTIONS
   // ============================================================
@@ -373,8 +613,8 @@ class _KyExplorePageState extends State<KyExplorePage> {
 
     setState(() {
       _searchHistory.removeWhere(
-        (item) =>
-            item.toLowerCase() ==
+            (item) =>
+        item.toLowerCase() ==
             query.toLowerCase(),
       );
 
@@ -390,20 +630,20 @@ class _KyExplorePageState extends State<KyExplorePage> {
   }
 
   List<KyEventModel> _getNearbyRecommendations(
-    int count,
-  ) {
+      int count,
+      ) {
     if (count <= 0) {
       return [];
     }
 
     final Set<String> historyText =
-        _searchHistory
-            .map((item) => item.toLowerCase())
-            .toSet();
+    _searchHistory
+        .map((item) => item.toLowerCase())
+        .toSet();
 
     final List<KyEventModel> nearby =
-        _events.where(
-      (event) {
+    _events.where(
+          (event) {
         // Avoid showing the exact same event title again when it is
         // already present as one of the recent searches.
         return !historyText.contains(
@@ -414,7 +654,7 @@ class _KyExplorePageState extends State<KyExplorePage> {
 
     if (_currentPosition != null) {
       nearby.sort(
-        (a, b) => _distanceToEvent(a)
+            (a, b) => _distanceToEvent(a)
             .compareTo(_distanceToEvent(b)),
       );
     }
@@ -423,21 +663,21 @@ class _KyExplorePageState extends State<KyExplorePage> {
   }
 
   List<KyEventModel> _getSearchMatches(
-    String value, {
-    int maxResults = 5,
-  }) {
+      String value, {
+        int maxResults = 5,
+      }) {
     final String query =
-        value.trim().toLowerCase();
+    value.trim().toLowerCase();
 
     if (query.isEmpty) {
       return [];
     }
 
     final List<KyEventModel> matches =
-        _events.where((event) {
+    _events.where((event) {
       return event.title
-              .toLowerCase()
-              .contains(query) ||
+          .toLowerCase()
+          .contains(query) ||
           event.category
               .toLowerCase()
               .contains(query) ||
@@ -448,9 +688,9 @@ class _KyExplorePageState extends State<KyExplorePage> {
 
     matches.sort((a, b) {
       final String aTitle =
-          a.title.toLowerCase();
+      a.title.toLowerCase();
       final String bTitle =
-          b.title.toLowerCase();
+      b.title.toLowerCase();
 
       // Exact title match first.
       final bool aExact = aTitle == query;
@@ -462,9 +702,9 @@ class _KyExplorePageState extends State<KyExplorePage> {
 
       // Then title beginning with the query.
       final bool aStarts =
-          aTitle.startsWith(query);
+      aTitle.startsWith(query);
       final bool bStarts =
-          bTitle.startsWith(query);
+      bTitle.startsWith(query);
 
       if (aStarts != bStarts) {
         return aStarts ? -1 : 1;
@@ -473,8 +713,8 @@ class _KyExplorePageState extends State<KyExplorePage> {
       // Then nearest event when location is available.
       if (_currentPosition != null) {
         final int distanceCompare =
-            _distanceToEvent(a)
-                .compareTo(_distanceToEvent(b));
+        _distanceToEvent(a)
+            .compareTo(_distanceToEvent(b));
 
         if (distanceCompare != 0) {
           return distanceCompare;
@@ -488,16 +728,16 @@ class _KyExplorePageState extends State<KyExplorePage> {
   }
 
   Future<void> _openSearchEvent(
-    KyEventModel event,
-  ) async {
+      KyEventModel event,
+      ) async {
     _searchController.text = event.title;
 
     _searchController.selection =
         TextSelection.fromPosition(
-      TextPosition(
-        offset: _searchController.text.length,
-      ),
-    );
+          TextPosition(
+            offset: _searchController.text.length,
+          ),
+        );
 
     _saveSearchHistory(
       event.title,
@@ -532,7 +772,7 @@ class _KyExplorePageState extends State<KyExplorePage> {
     }
 
     final List<KyEventModel> matches =
-        _getSearchMatches(
+    _getSearchMatches(
       query,
       maxResults: _events.length,
     );
@@ -572,13 +812,13 @@ class _KyExplorePageState extends State<KyExplorePage> {
     _searchController.text = history;
     _searchController.selection =
         TextSelection.fromPosition(
-      TextPosition(
-        offset: _searchController.text.length,
-      ),
-    );
+          TextPosition(
+            offset: _searchController.text.length,
+          ),
+        );
 
     final List<KyEventModel> matches =
-        _getSearchMatches(
+    _getSearchMatches(
       history,
       maxResults: _events.length,
     );
@@ -608,7 +848,7 @@ class _KyExplorePageState extends State<KyExplorePage> {
 
   Widget _buildSearchSuggestions() {
     final String query =
-        _searchController.text.trim();
+    _searchController.text.trim();
 
     // ------------------------------------------------------------
     // USER IS TYPING:
@@ -616,21 +856,21 @@ class _KyExplorePageState extends State<KyExplorePage> {
     // ------------------------------------------------------------
     if (query.isNotEmpty) {
       final List<KyEventModel> matches =
-          _getSearchMatches(query);
+      _getSearchMatches(query);
 
       return Material(
         color: Colors.transparent,
         elevation: 12,
         borderRadius:
-            BorderRadius.circular(18),
+        BorderRadius.circular(18),
         child: Container(
           decoration: BoxDecoration(
             color: Colors.white,
             borderRadius:
-                BorderRadius.circular(18),
+            BorderRadius.circular(18),
             border: Border.all(
               color:
-                  const Color(0xFFDCE5FA),
+              const Color(0xFFDCE5FA),
             ),
             boxShadow: [
               BoxShadow(
@@ -638,13 +878,13 @@ class _KyExplorePageState extends State<KyExplorePage> {
                     .withOpacity(0.10),
                 blurRadius: 18,
                 offset:
-                    const Offset(0, 6),
+                const Offset(0, 6),
               ),
             ],
           ),
           child: Column(
             mainAxisSize:
-                MainAxisSize.min,
+            MainAxisSize.min,
             children: [
               const _KySearchSectionTitle(
                 text: 'Search Results',
@@ -652,7 +892,7 @@ class _KyExplorePageState extends State<KyExplorePage> {
               if (matches.isEmpty)
                 const Padding(
                   padding:
-                      EdgeInsets.fromLTRB(
+                  EdgeInsets.fromLTRB(
                     15,
                     12,
                     15,
@@ -660,25 +900,25 @@ class _KyExplorePageState extends State<KyExplorePage> {
                   ),
                   child: Align(
                     alignment:
-                        Alignment.centerLeft,
+                    Alignment.centerLeft,
                     child: Text(
                       'No matching events found.',
                       style: TextStyle(
                         color:
-                            Color(0xFF7481A3),
+                        Color(0xFF7481A3),
                         fontSize: 11,
                         fontWeight:
-                            FontWeight.w500,
+                        FontWeight.w500,
                       ),
                     ),
                   ),
                 )
               else
                 ...matches.map(
-                  (event) =>
+                      (event) =>
                       _buildSearchEventRow(
-                    event,
-                  ),
+                        event,
+                      ),
                 ),
             ],
           ),
@@ -691,13 +931,13 @@ class _KyExplorePageState extends State<KyExplorePage> {
     // Keep your original recent-search + nearby behaviour.
     // ------------------------------------------------------------
     final List<String> histories =
-        _searchHistory.take(3).toList();
+    _searchHistory.take(3).toList();
 
     final int remaining =
         3 - histories.length;
 
     final List<KyEventModel> recommendations =
-        _getNearbyRecommendations(remaining);
+    _getNearbyRecommendations(remaining);
 
     return Material(
       color: Colors.transparent,
@@ -726,7 +966,7 @@ class _KyExplorePageState extends State<KyExplorePage> {
                 text: 'Recent Searches',
               ),
               ...histories.map(
-                (history) =>
+                    (history) =>
                     _buildHistoryRow(history),
               ),
             ],
@@ -735,10 +975,10 @@ class _KyExplorePageState extends State<KyExplorePage> {
               _KySearchSectionTitle(
                 text: 'Recommended Nearby',
                 addTopDivider:
-                    histories.isNotEmpty,
+                histories.isNotEmpty,
               ),
               ...recommendations.map(
-                (event) => _buildNearbyRow(event),
+                    (event) => _buildNearbyRow(event),
               ),
             ],
           ],
@@ -787,8 +1027,8 @@ class _KyExplorePageState extends State<KyExplorePage> {
   }
 
   Widget _buildSearchEventRow(
-    KyEventModel event,
-  ) {
+      KyEventModel event,
+      ) {
     return InkWell(
       onTap: () async {
         await _openSearchEvent(
@@ -815,14 +1055,14 @@ class _KyExplorePageState extends State<KyExplorePage> {
   }
 
   Widget _buildEventSuggestionContent(
-    KyEventModel event,
-  ) {
+      KyEventModel event,
+      ) {
     final double distanceKm =
         _distanceToEvent(event) / 1000;
 
     final bool canShowDistance =
         _currentPosition != null &&
-        distanceKm.isFinite;
+            distanceKm.isFinite;
 
     return Padding(
       padding: const EdgeInsets.symmetric(
@@ -848,18 +1088,18 @@ class _KyExplorePageState extends State<KyExplorePage> {
           Expanded(
             child: Column(
               crossAxisAlignment:
-                  CrossAxisAlignment.start,
+              CrossAxisAlignment.start,
               children: [
                 Text(
                   event.title,
                   maxLines: 1,
                   overflow:
-                      TextOverflow.ellipsis,
+                  TextOverflow.ellipsis,
                   style: const TextStyle(
                     color: kyNavy,
                     fontSize: 12,
                     fontWeight:
-                        FontWeight.w700,
+                    FontWeight.w700,
                   ),
                 ),
                 const SizedBox(height: 2),
@@ -867,10 +1107,10 @@ class _KyExplorePageState extends State<KyExplorePage> {
                   event.location,
                   maxLines: 1,
                   overflow:
-                      TextOverflow.ellipsis,
+                  TextOverflow.ellipsis,
                   style: const TextStyle(
                     color:
-                        Color(0xFF7481A3),
+                    Color(0xFF7481A3),
                     fontSize: 10,
                   ),
                 ),
@@ -927,24 +1167,24 @@ class _KyExplorePageState extends State<KyExplorePage> {
 
     try {
       final List<dynamic> response =
-          await DatabaseLink.client
-              .from('event_wishlist')
-              .select('event_id')
-              .eq('user_id', user.id);
+      await DatabaseLink.client
+          .from('event_wishlist')
+          .select('event_id')
+          .eq('user_id', user.id);
 
       final Set<String> loadedIds =
-          response
-              .map(
-                (row) =>
-                    (row as Map<String, dynamic>)['event_id']
-                        ?.toString(),
-              )
-              .whereType<String>()
-              .where(
-                (id) =>
-                    id.trim().isNotEmpty,
-              )
-              .toSet();
+      response
+          .map(
+            (row) =>
+            (row as Map<String, dynamic>)['event_id']
+                ?.toString(),
+      )
+          .whereType<String>()
+          .where(
+            (id) =>
+        id.trim().isNotEmpty,
+      )
+          .toSet();
 
       if (!mounted) {
         return;
@@ -970,8 +1210,8 @@ class _KyExplorePageState extends State<KyExplorePage> {
   }
 
   Future<void> _toggleWishlist(
-    KyEventModel event,
-  ) async {
+      KyEventModel event,
+      ) async {
     if (_wishlistBusyIds.contains(
       event.id,
     )) {
@@ -999,7 +1239,7 @@ class _KyExplorePageState extends State<KyExplorePage> {
     }
 
     final bool wasWishlisted =
-        _wishlistIds.contains(
+    _wishlistIds.contains(
       event.id,
     );
 
@@ -1039,7 +1279,7 @@ class _KyExplorePageState extends State<KyExplorePage> {
             'event_id': event.id,
           },
           onConflict:
-              'user_id,event_id',
+          'user_id,event_id',
         );
       }
 
@@ -1051,9 +1291,9 @@ class _KyExplorePageState extends State<KyExplorePage> {
           .showSnackBar(
         SnackBar(
           duration:
-              const Duration(
+          const Duration(
             milliseconds:
-                1200,
+            1200,
           ),
           content: Text(
             wasWishlisted
@@ -1104,32 +1344,113 @@ class _KyExplorePageState extends State<KyExplorePage> {
   }
 
   // ============================================================
+  // MAP CATEGORY LABEL
+  //
+  // The map only uses these 6 labels:
+  // Heritage / Festivals / Arts / Workshops / Performances / Sports
+  // ============================================================
+
+  String _mapCategoryLabel(String category) {
+    final String value =
+    category.trim().toLowerCase();
+
+    if (value.contains('heritage')) {
+      return 'Heritage';
+    }
+
+    if (value.contains('festival')) {
+      return 'Festivals';
+    }
+
+    if (value.contains('art')) {
+      return 'Arts';
+    }
+
+    if (value.contains('workshop')) {
+      return 'Workshops';
+    }
+
+    if (value.contains('performance') ||
+        value.contains('theatre') ||
+        value.contains('theater') ||
+        value.contains('music')) {
+      return 'Performances';
+    }
+
+    if (value.contains('sport')) {
+      return 'Sports';
+    }
+
+    // Fallback so map labels never become random event categories.
+    return 'Heritage';
+  }
+
+
+  IconData _mapCategoryIcon(String category) {
+    switch (_mapCategoryLabel(category)) {
+      case 'Heritage':
+        return Icons.account_balance_rounded;
+      case 'Festivals':
+        return Icons.celebration_rounded;
+      case 'Arts':
+        return Icons.palette_rounded;
+      case 'Workshops':
+        return Icons.school_rounded;
+      case 'Performances':
+        return Icons.theater_comedy_rounded;
+      case 'Sports':
+        return Icons.sports_soccer_rounded;
+      default:
+        return Icons.place_rounded;
+    }
+  }
+
+  Color _mapCategoryColor(String category) {
+    switch (_mapCategoryLabel(category)) {
+      case 'Heritage':
+        return const Color(0xFF07966B);
+      case 'Festivals':
+        return const Color(0xFFE14A3B);
+      case 'Arts':
+        return const Color(0xFF9B4DCC);
+      case 'Workshops':
+        return const Color(0xFF2255C7);
+      case 'Performances':
+        return const Color(0xFFF28C28);
+      case 'Sports':
+        return const Color(0xFF1496D4);
+      default:
+        return const Color(0xFF64748B);
+    }
+  }
+
+  // ============================================================
   // SEARCH + FILTER
   // ============================================================
 
   void _applyFilter() {
     final String query =
-        _searchController.text.trim().toLowerCase();
+    _searchController.text.trim().toLowerCase();
 
     final List<KyEventModel>
-        filteredEvents =
-        _events.where(
-      (event) {
+    filteredEvents =
+    _events.where(
+          (event) {
         final bool searchMatched =
             query.isEmpty ||
-            event.title
-                .toLowerCase()
-                .contains(
+                event.title
+                    .toLowerCase()
+                    .contains(
                   query,
                 ) ||
-            event.category
-                .toLowerCase()
-                .contains(
+                event.category
+                    .toLowerCase()
+                    .contains(
                   query,
                 ) ||
-            event.location
-                .toLowerCase()
-                .contains(
+                event.location
+                    .toLowerCase()
+                    .contains(
                   query,
                 );
 
@@ -1139,15 +1460,15 @@ class _KyExplorePageState extends State<KyExplorePage> {
             'Wishlist') {
           categoryMatched =
               _wishlistIds.contains(
-            event.id,
-          );
+                event.id,
+              );
         } else {
           categoryMatched =
               _selectedCategory ==
                   'All' ||
-              event.category
-                  .toLowerCase()
-                  .contains(
+                  event.category
+                      .toLowerCase()
+                      .contains(
                     _selectedCategory
                         .toLowerCase(),
                   );
@@ -1160,15 +1481,15 @@ class _KyExplorePageState extends State<KyExplorePage> {
 
     if (_currentPosition != null) {
       filteredEvents.sort(
-        (
-          KyEventModel a,
-          KyEventModel b,
-        ) {
+            (
+            KyEventModel a,
+            KyEventModel b,
+            ) {
           final double distanceA =
-              _distanceToEvent(a);
+          _distanceToEvent(a);
 
           final double distanceB =
-              _distanceToEvent(b);
+          _distanceToEvent(b);
 
           return distanceA.compareTo(
             distanceB,
@@ -1198,17 +1519,24 @@ class _KyExplorePageState extends State<KyExplorePage> {
   // ============================================================
 
   Future<void> _openEvent(
-    KyEventModel event,
-  ) async {
-    await Navigator.push(
-      context,
+      KyEventModel event,
+      ) async {
+    await Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) =>
             KyEventDetailsPage(
-          event: event,
-        ),
+              event: event,
+            ),
       ),
     );
+
+    if (!mounted) {
+      return;
+    }
+
+    // Let the popped route finish its final frame before
+    // rebuilding the map/recommendation subtree.
+    await WidgetsBinding.instance.endOfFrame;
 
     if (!mounted) {
       return;
@@ -1227,15 +1555,15 @@ class _KyExplorePageState extends State<KyExplorePage> {
       MaterialPageRoute(
         builder: (_) =>
             KyRecommendedFullPage(
-          initialEvents:
+              initialEvents:
               List<KyEventModel>.from(
-            _events,
-          ),
-          initialWishlistIds:
+                _events,
+              ),
+              initialWishlistIds:
               Set<String>.from(
-            _wishlistIds,
-          ),
-        ),
+                _wishlistIds,
+              ),
+            ),
       ),
     );
 
@@ -1277,20 +1605,27 @@ class _KyExplorePageState extends State<KyExplorePage> {
     final bool collapsedMode =
         _sheetSize <= 0.12;
 
-    // Welcome card:
-    // 1. first 10 seconds
-    // 2. only when enough map is visible
-    final bool showTigerWelcome =
+    // Festival Spotlight stays available whenever enough map is visible.
+    // It temporarily hides while search suggestions are open.
+    final bool showFestivalSpotlight =
         _showWelcomeCard &&
-        _sheetSize <= 0.52;
+            !_showSearchSuggestions &&
+            _sheetSize <= 0.60;
 
     return Scaffold(
       backgroundColor: Colors.white,
 
       body: Stack(
+        // IMPORTANT:
+        // These major children use stable ValueKeys because loading/error/
+        // festival/search layers appear and disappear dynamically. Without
+        // keys, Flutter can reuse a Positioned element for the wrong child,
+        // causing MapController / DraggableScrollableController to become
+        // attached to two widget states during a rebuild.
         children: [
           if (_isLoadingEvents)
             const Positioned(
+              key: ValueKey('explore_loading_bar'),
               left: 0,
               right: 0,
               top: 0,
@@ -1303,6 +1638,7 @@ class _KyExplorePageState extends State<KyExplorePage> {
 
           if (_eventLoadError != null)
             Positioned(
+              key: const ValueKey('explore_event_error'),
               left: 16,
               right: 16,
               top: 74,
@@ -1353,179 +1689,194 @@ class _KyExplorePageState extends State<KyExplorePage> {
           // ====================================================
 
           Positioned.fill(
-            child: FlutterMap(
-              mapController: _mapController,
+            key: const ValueKey('explore_map_layer'),
+            child: ColoredBox(
+              color: const Color(0xFFEAF4F8),
+              child: FlutterMap(
+                key: const ValueKey('explore_flutter_map'),
+                mapController: _mapController,
 
-              options: const MapOptions(
-                initialCenter: _georgeTown,
-                initialZoom: 13.4,
-                minZoom: 4,
-                maxZoom: 19,
-              ),
-
-              children: [
-                // ------------------------------------------------
-                // MAP TILE
-                // ------------------------------------------------
-
-                TileLayer(
-                  urlTemplate:
-                      'https://tile.openstreetmap.de/{z}/{x}/{y}.png',
-
-                  userAgentPackageName:
-                      'my.edu.tarumt.malaysia_go_application',
-
-                  maxNativeZoom: 19,
+                options: const MapOptions(
+                  initialCenter: _georgeTown,
+                  initialZoom: 13.4,
+                  minZoom: 4,
+                  maxZoom: 19,
                 ),
 
-                // ------------------------------------------------
-                // MARKERS
-                // ------------------------------------------------
+                children: [
+                  // ------------------------------------------------
+                  // MAP TILE
+                  // ------------------------------------------------
 
-                MarkerLayer(
-                  markers: [
-                    // =============================================
-                    // USER LOCATION
-                    // =============================================
+                  TileLayer(
+                    // Standard OpenStreetMap tile endpoint.
+                    // Keeping a valid User-Agent is important because
+                    // public OSM tile servers may reject anonymous clients.
+                    urlTemplate:
+                    'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
 
-                    if (_currentPosition != null)
-                      Marker(
-                        point: LatLng(
-                          _currentPosition!.latitude,
-                          _currentPosition!.longitude,
-                        ),
+                    userAgentPackageName:
+                    'my.edu.tarumt.malaysia_go_application',
 
-                        width: 32,
-                        height: 32,
+                    maxNativeZoom: 19,
+                  ),
 
-                        child: Container(
-                          padding:
-                              const EdgeInsets.all(
-                            4,
+                  // ------------------------------------------------
+                  // MARKERS
+                  // ------------------------------------------------
+
+                  MarkerLayer(
+                    markers: [
+                      // =============================================
+                      // USER LOCATION
+                      // =============================================
+
+                      if (_currentPosition != null)
+                        Marker(
+                          point: LatLng(
+                            _currentPosition!.latitude,
+                            _currentPosition!.longitude,
                           ),
 
-                          decoration:
-                              BoxDecoration(
-                            color:
-                                Colors.white,
-
-                            shape:
-                                BoxShape.circle,
-
-                            boxShadow: [
-                              BoxShadow(
-                                color: Colors.black
-                                    .withOpacity(
-                                  0.22,
-                                ),
-
-                                blurRadius:
-                                    7,
-                              ),
-                            ],
-                          ),
+                          width: 32,
+                          height: 32,
 
                           child: Container(
+                            padding:
+                            const EdgeInsets.all(
+                              4,
+                            ),
+
                             decoration:
-                                const BoxDecoration(
+                            BoxDecoration(
                               color:
-                                  Color(
-                                0xFF2877FF,
-                              ),
+                              Colors.white,
 
                               shape:
-                                  BoxShape.circle,
+                              BoxShape.circle,
+
+                              boxShadow: [
+                                BoxShadow(
+                                  color: Colors.black
+                                      .withOpacity(
+                                    0.22,
+                                  ),
+
+                                  blurRadius:
+                                  7,
+                                ),
+                              ],
+                            ),
+
+                            child: Container(
+                              decoration:
+                              const BoxDecoration(
+                                color:
+                                Color(
+                                  0xFF2877FF,
+                                ),
+
+                                shape:
+                                BoxShape.circle,
+                              ),
                             ),
                           ),
                         ),
+
+                      // =============================================
+                      // EVENT MARKERS
+                      // =============================================
+
+                      ..._visibleEvents.map(
+                            (event) {
+                          return Marker(
+                            point: LatLng(
+                              event.latitude,
+                              event.longitude,
+                            ),
+
+                            width: 54,
+                            height: 62,
+
+                            child: GestureDetector(
+                              onTap: () {
+                                _openEvent(
+                                  event,
+                                );
+                              },
+
+                              child: _KyMapMarker(
+                                icon: _mapCategoryIcon(
+                                  event.category,
+                                ),
+                                color: _mapCategoryColor(
+                                  event.category,
+                                ),
+                              ),
+                            ),
+                          );
+                        },
                       ),
 
-                    // =============================================
-                    // EVENT MARKERS
-                    // =============================================
 
-                    ..._events.map(
-                      (event) {
-                        return Marker(
-                          point: LatLng(
-                            event.latitude,
-                            event.longitude,
-                          ),
+                      // =============================================
+                      // NFC GAME MARKERS
+                      //
+                      // Special marker style so NFC gameplay is clearly
+                      // different from normal events on the Culture Map.
+                      // =============================================
 
-                          width: 54,
-                          height: 62,
+                      if (widget.showNfcCheckpoints &&
+                          _selectedCategory == 'All' &&
+                          _searchController.text.trim().isEmpty)
+                        ...nfcGameCheckpoints.map(
+                              (checkpoint) {
+                            return Marker(
+                              point: LatLng(
+                                checkpoint['latitude'] as double,
+                                checkpoint['longitude'] as double,
+                              ),
 
-                          child: GestureDetector(
-                            onTap: () {
-                              _openEvent(
-                                event,
-                              );
-                            },
+                              // Larger than normal event markers because
+                              // NFC markers include their own special label.
+                              width: 132,
+                              height: 88,
 
-                            child: _KyMapMarker(
-                              icon: event.icon,
-                              color: event.color,
-                            ),
-                          ),
-                        );
-                      },
-                    ),
+                              child: GestureDetector(
+                                onTap: () {
+                                  _showWelcomeCard = false;
 
+                                  showNfcCheckpointDialog(
+                                    context,
+                                    checkpoint,
+                                  );
+                                },
 
-                    // =============================================
-                    // NFC GAME MARKERS
-                    //
-                    // Special marker style so NFC gameplay is clearly
-                    // different from normal events on the Culture Map.
-                    // =============================================
-
-                    ...nfcGameCheckpoints.map(
-                      (checkpoint) {
-                        return Marker(
-                          point: LatLng(
-                            checkpoint['latitude'] as double,
-                            checkpoint['longitude'] as double,
-                          ),
-
-                          // Larger than normal event markers because
-                          // NFC markers include their own special label.
-                          width: 132,
-                          height: 88,
-
-                          child: GestureDetector(
-                            onTap: () {
-                              _showWelcomeCard = false;
-
-                              showNfcCheckpointDialog(
-                                context,
-                                checkpoint,
-                              );
-                            },
-
-                            child: NfcGameMapMarker(
-                              placeLabel:
+                                child: NfcGameMapMarker(
+                                  placeLabel:
                                   checkpoint['shortName'] as String,
-                            ),
-                          ),
-                        );
-                      },
-                    ),
-                  ],
-                ),
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+                    ],
+                  ),
 
-                // ------------------------------------------------
-                // OPENSTREETMAP ATTRIBUTION
-                // ------------------------------------------------
+                  // ------------------------------------------------
+                  // OPENSTREETMAP ATTRIBUTION
+                  // ------------------------------------------------
 
-                RichAttributionWidget(
-                  attributions: [
-                    TextSourceAttribution(
-                      '© OpenStreetMap contributors',
-                      onTap: () {},
-                    ),
-                  ],
-                ),
-              ],
+                  RichAttributionWidget(
+                    attributions: [
+                      TextSourceAttribution(
+                        '© OpenStreetMap contributors',
+                        onTap: () {},
+                      ),
+                    ],
+                  ),
+                ],
+              ),
             ),
           ),
 
@@ -1537,6 +1888,7 @@ class _KyExplorePageState extends State<KyExplorePage> {
           // ====================================================
 
           SafeArea(
+            key: const ValueKey('explore_top_controls'),
             child: Padding(
               padding: const EdgeInsets.fromLTRB(
                 13,
@@ -1556,11 +1908,11 @@ class _KyExplorePageState extends State<KyExplorePage> {
                         color: Colors.white,
                         elevation: 4,
                         shadowColor:
-                            Colors.black.withOpacity(
+                        Colors.black.withOpacity(
                           0.15,
                         ),
                         shape:
-                            const CircleBorder(),
+                        const CircleBorder(),
                         child: InkWell(
                           onTap: () {
                             Navigator.of(
@@ -1568,7 +1920,7 @@ class _KyExplorePageState extends State<KyExplorePage> {
                             ).maybePop();
                           },
                           customBorder:
-                              const CircleBorder(),
+                          const CircleBorder(),
                           child: const SizedBox(
                             width: 46,
                             height: 46,
@@ -1593,32 +1945,32 @@ class _KyExplorePageState extends State<KyExplorePage> {
                         child: Container(
                           height: 49,
                           decoration:
-                              BoxDecoration(
+                          BoxDecoration(
                             color:
-                                Colors.white,
+                            Colors.white,
                             borderRadius:
-                                BorderRadius
-                                    .circular(
+                            BorderRadius
+                                .circular(
                               26,
                             ),
                             border:
-                                Border.all(
+                            Border.all(
                               color:
-                                  const Color(
+                              const Color(
                                 0xFFC6D8FF,
                               ),
                             ),
                             boxShadow: [
                               BoxShadow(
                                 color:
-                                    Colors.black
-                                        .withOpacity(
+                                Colors.black
+                                    .withOpacity(
                                   0.08,
                                 ),
                                 blurRadius:
-                                    13,
+                                13,
                                 offset:
-                                    const Offset(
+                                const Offset(
                                   0,
                                   4,
                                 ),
@@ -1627,26 +1979,26 @@ class _KyExplorePageState extends State<KyExplorePage> {
                           ),
                           child: TextField(
                             controller:
-                                _searchController,
+                            _searchController,
                             onTap: () {
                               setState(() {
                                 _showSearchSuggestions =
-                                    true;
+                                true;
                                 _showWelcomeCard =
-                                    false;
+                                false;
                               });
                             },
                             onChanged:
                                 (value) {
                               setState(() {
                                 _showSearchSuggestions =
-                                    true;
+                                true;
                                 _showWelcomeCard =
-                                    false;
+                                false;
                               });
                             },
                             onSubmitted:
-                                _submitSearch,
+                            _submitSearch,
                             onTapOutside: (_) {
                               // Keep search suggestions visible here.
                               // A tap on a suggestion is also outside
@@ -1658,37 +2010,37 @@ class _KyExplorePageState extends State<KyExplorePage> {
                               ).unfocus();
                             },
                             textInputAction:
-                                TextInputAction
-                                    .search,
+                            TextInputAction
+                                .search,
                             style:
-                                const TextStyle(
+                            const TextStyle(
                               fontSize: 12,
                               color: kyNavy,
                             ),
                             decoration:
-                                const InputDecoration(
+                            const InputDecoration(
                               hintText:
-                                  'Search places, events...',
+                              'Search places, events...',
                               hintStyle:
-                                  TextStyle(
+                              TextStyle(
                                 fontSize: 12,
                                 color: Color(
                                   0xFF7481A3,
                                 ),
                               ),
                               prefixIcon:
-                                  Icon(
+                              Icon(
                                 Icons
                                     .search_rounded,
                                 color: kyNavy,
                                 size: 21,
                               ),
                               border:
-                                  InputBorder
-                                      .none,
+                              InputBorder
+                                  .none,
                               contentPadding:
-                                  EdgeInsets
-                                      .symmetric(
+                              EdgeInsets
+                                  .symmetric(
                                 vertical: 14,
                               ),
                             ),
@@ -1704,13 +2056,13 @@ class _KyExplorePageState extends State<KyExplorePage> {
 
                   Align(
                     alignment:
-                        Alignment.centerRight,
+                    Alignment.centerRight,
                     child:
-                        _KyRoundMapButton(
+                    _KyRoundMapButton(
                       icon:
-                          Icons.tune_rounded,
+                      Icons.tune_rounded,
                       onTap:
-                          _showFilterSheet,
+                      _showFilterSheet,
                     ),
                   ),
                 ],
@@ -1719,27 +2071,30 @@ class _KyExplorePageState extends State<KyExplorePage> {
           ),
 
           // ====================================================
-          // TIGER WELCOME CARD
-          // SMALL + 10 SECONDS
+          // FESTIVAL SPOTLIGHT
+          //
+          // Replaces the old "Let's explore Malaysia!" tiger card.
+          // Festival content is loaded dynamically from Supabase.
           // ====================================================
 
-          if (showTigerWelcome)
+          if (showFestivalSpotlight)
             Positioned(
+              key: const ValueKey('explore_festival_spotlight'),
               left: 16,
               right: 16,
-
-              // Below the second-row filter button
               top: 140,
-
-              child: GestureDetector(
-                onTap: () {
-                  _moveSheet(
-                    0.60,
-                  );
-                },
-
-                child:
-                    const _KyTigerWelcomeCard(),
+              child: _isLoadingFestival
+                  ? const FestivalSpotlightLoadingCard()
+                  : _currentFestival != null
+                  ? FestivalSpotlightCard(
+                festival: _currentFestival!,
+                onExplore: _openFestivalFoodTrail,
+              )
+                  : GestureDetector(
+                onTap: _festivalLoadError == null
+                    ? null
+                    : _loadCurrentFestival,
+                child: const FestivalSpotlightEmptyCard(),
               ),
             ),
 
@@ -1748,23 +2103,24 @@ class _KyExplorePageState extends State<KyExplorePage> {
           // ====================================================
 
           Positioned(
+            key: const ValueKey('explore_map_action_buttons'),
             right: 14,
 
             // Always remain above recommendation sheet
             bottom:
-                (screen.height * _sheetSize) +
+            (screen.height * _sheetSize) +
                 15,
 
             child: Column(
               children: [
                 _KyRoundMapButton(
                   icon:
-                      Icons.my_location_rounded,
+                  Icons.my_location_rounded,
 
                   onTap:
-                      _isLocatingUser
-                          ? () {}
-                          : _moveToUserLocation,
+                  _isLocatingUser
+                      ? () {}
+                      : _moveToUserLocation,
                 ),
 
                 const SizedBox(
@@ -1773,11 +2129,11 @@ class _KyExplorePageState extends State<KyExplorePage> {
 
                 _KyRoundMapButton(
                   icon:
-                      Icons.navigation_rounded,
+                  Icons.navigation_rounded,
 
                   onTap: () {
                     final Position?
-                        position =
+                    position =
                         _currentPosition;
 
                     if (position != null) {
@@ -1806,8 +2162,9 @@ class _KyExplorePageState extends State<KyExplorePage> {
           // ====================================================
 
           DraggableScrollableSheet(
+            key: const ValueKey('explore_recommendation_sheet'),
             controller:
-                _sheetController,
+            _sheetController,
 
             // --------------------------------------------------
             // DEFAULT
@@ -1840,24 +2197,24 @@ class _KyExplorePageState extends State<KyExplorePage> {
             ],
 
             builder: (
-              context,
-              scrollController,
-            ) {
+                context,
+                scrollController,
+                ) {
               return Material(
                 color: Colors.white,
 
                 elevation: 15,
 
                 borderRadius:
-                    const BorderRadius.vertical(
+                const BorderRadius.vertical(
                   top:
-                      Radius.circular(
+                  Radius.circular(
                     23,
                   ),
                 ),
 
                 clipBehavior:
-                    Clip.antiAlias,
+                Clip.antiAlias,
 
                 // ================================================
                 // COLLAPSED:
@@ -1866,136 +2223,136 @@ class _KyExplorePageState extends State<KyExplorePage> {
 
                 child: collapsedMode
                     ? _CollapsedPullHandle(
-                        scrollController:
-                            scrollController,
-                      )
+                  scrollController:
+                  scrollController,
+                )
 
-                    // ================================================
-                    // NORMAL:
-                    // HEADER + EVENTS
-                    // ================================================
+                // ================================================
+                // NORMAL:
+                // HEADER + EVENTS
+                // ================================================
 
                     : CustomScrollView(
-                        controller:
-                            scrollController,
+                  controller:
+                  scrollController,
 
-                        physics:
-                            const ClampingScrollPhysics(),
+                  physics:
+                  const ClampingScrollPhysics(),
 
-                        slivers: [
-                          // ----------------------------------------
-                          // HANDLE
-                          // ----------------------------------------
+                  slivers: [
+                    // ----------------------------------------
+                    // HANDLE
+                    // ----------------------------------------
 
-                          const SliverToBoxAdapter(
-                            child:
-                                _NormalDragHandle(),
-                          ),
+                    const SliverToBoxAdapter(
+                      child:
+                      _NormalDragHandle(),
+                    ),
 
-                          // ----------------------------------------
-                          // HEADER
-                          // ----------------------------------------
+                    // ----------------------------------------
+                    // HEADER
+                    // ----------------------------------------
 
-                          SliverToBoxAdapter(
-                            child:
-                                _KyCompactRecommendationHeader(
-                              onSeeAll:
-                                  _openSeeAll,
-                            ),
-                          ),
-
-                          // ----------------------------------------
-                          // EMPTY
-                          // ----------------------------------------
-
-                          if (_visibleEvents
-                              .isEmpty)
-                            const SliverFillRemaining(
-                              child: Center(
-                                child: Text(
-                                  'No experiences found.',
-
-                                  style:
-                                      TextStyle(
-                                    color:
-                                        kyNavy,
-                                  ),
-                                ),
-                              ),
-                            )
-
-                          // ----------------------------------------
-                          // EVENT LIST
-                          // ----------------------------------------
-
-                          else
-                            SliverList(
-                              delegate:
-                                  SliverChildBuilderDelegate(
-                                (
-                                  context,
-                                  index,
-                                ) {
-                                  final event =
-                                      _visibleEvents[
-                                          index];
-
-                                  return KyEventCard(
-                                    event:
-                                        event,
-
-                                    expandedMode:
-                                        false,
-
-                                    isWishlisted:
-                                        _wishlistIds.contains(
-                                      event.id,
-                                    ),
-
-                                    onWishlistTap:
-                                        _wishlistBusyIds.contains(
-                                      event.id,
-                                    )
-                                            ? null
-                                            : () {
-                                                _toggleWishlist(
-                                                  event,
-                                                );
-                                              },
-
-                                    onTap: () {
-                                      final String query =
-                                          _searchController.text.trim();
-
-                                      if (query.isNotEmpty) {
-                                        _saveSearchHistory(query);
-                                      }
-
-                                      setState(() {
-                                        _showSearchSuggestions = false;
-                                      });
-
-                                      _openEvent(
-                                        event,
-                                      );
-                                    },
-                                  );
-                                },
-
-                                childCount:
-                                    _visibleEvents
-                                        .length,
-                              ),
-                            ),
-
-                          // Bottom spacing
-                          const SliverToBoxAdapter(
-                            child: SizedBox(
-                              height: 30,
-                            ),
-                          ),
-                        ],
+                    SliverToBoxAdapter(
+                      child:
+                      _KyCompactRecommendationHeader(
+                        onSeeAll:
+                        _openSeeAll,
                       ),
+                    ),
+
+                    // ----------------------------------------
+                    // EMPTY
+                    // ----------------------------------------
+
+                    if (_visibleEvents
+                        .isEmpty)
+                      const SliverFillRemaining(
+                        child: Center(
+                          child: Text(
+                            'No experiences found.',
+
+                            style:
+                            TextStyle(
+                              color:
+                              kyNavy,
+                            ),
+                          ),
+                        ),
+                      )
+
+                    // ----------------------------------------
+                    // EVENT LIST
+                    // ----------------------------------------
+
+                    else
+                      SliverList(
+                        delegate:
+                        SliverChildBuilderDelegate(
+                              (
+                              context,
+                              index,
+                              ) {
+                            final event =
+                            _visibleEvents[
+                            index];
+
+                            return KyEventCard(
+                              event:
+                              event,
+
+                              expandedMode:
+                              false,
+
+                              isWishlisted:
+                              _wishlistIds.contains(
+                                event.id,
+                              ),
+
+                              onWishlistTap:
+                              _wishlistBusyIds.contains(
+                                event.id,
+                              )
+                                  ? null
+                                  : () {
+                                _toggleWishlist(
+                                  event,
+                                );
+                              },
+
+                              onTap: () {
+                                final String query =
+                                _searchController.text.trim();
+
+                                if (query.isNotEmpty) {
+                                  _saveSearchHistory(query);
+                                }
+
+                                setState(() {
+                                  _showSearchSuggestions = false;
+                                });
+
+                                _openEvent(
+                                  event,
+                                );
+                              },
+                            );
+                          },
+
+                          childCount:
+                          _visibleEvents
+                              .length,
+                        ),
+                      ),
+
+                    // Bottom spacing
+                    const SliverToBoxAdapter(
+                      child: SizedBox(
+                        height: 30,
+                      ),
+                    ),
+                  ],
+                ),
               );
             },
           ),
@@ -2009,6 +2366,7 @@ class _KyExplorePageState extends State<KyExplorePage> {
 
           if (_showSearchSuggestions)
             Positioned(
+              key: const ValueKey('explore_search_suggestions'),
               left: 68,
               right: 68,
               top: 86,
@@ -2064,8 +2422,8 @@ class _KyExplorePageState extends State<KyExplorePage> {
       backgroundColor: Colors.transparent,
       isScrollControlled: true,
       builder: (
-        context,
-      ) {
+          context,
+          ) {
         return Container(
           decoration: const BoxDecoration(
             color: Colors.white,
@@ -2084,9 +2442,9 @@ class _KyExplorePageState extends State<KyExplorePage> {
               ),
               child: Column(
                 mainAxisSize:
-                    MainAxisSize.min,
+                MainAxisSize.min,
                 crossAxisAlignment:
-                    CrossAxisAlignment.start,
+                CrossAxisAlignment.start,
                 children: [
                   // ---------------------------------------------
                   // DRAG HANDLE
@@ -2098,11 +2456,11 @@ class _KyExplorePageState extends State<KyExplorePage> {
                       height: 5,
                       decoration: BoxDecoration(
                         color:
-                            const Color(
+                        const Color(
                           0xFFD8DDE8,
                         ),
                         borderRadius:
-                            BorderRadius.circular(
+                        BorderRadius.circular(
                           20,
                         ),
                       ),
@@ -2119,21 +2477,21 @@ class _KyExplorePageState extends State<KyExplorePage> {
 
                   Row(
                     crossAxisAlignment:
-                        CrossAxisAlignment.start,
+                    CrossAxisAlignment.start,
                     children: [
                       const Expanded(
                         child: Column(
                           crossAxisAlignment:
-                              CrossAxisAlignment.start,
+                          CrossAxisAlignment.start,
                           children: [
                             Text(
                               'Filter Experiences',
                               style: TextStyle(
                                 fontSize: 19,
                                 fontWeight:
-                                    FontWeight.w800,
+                                FontWeight.w800,
                                 color:
-                                    Color(
+                                Color(
                                   0xFF07156A,
                                 ),
                               ),
@@ -2147,7 +2505,7 @@ class _KyExplorePageState extends State<KyExplorePage> {
                                 fontSize: 12.5,
                                 height: 1.35,
                                 color:
-                                    Color(
+                                Color(
                                   0xFF6E7A96,
                                 ),
                               ),
@@ -2162,10 +2520,10 @@ class _KyExplorePageState extends State<KyExplorePage> {
 
                       Material(
                         color:
-                            Colors.transparent,
+                        Colors.transparent,
                         child: InkWell(
                           borderRadius:
-                              BorderRadius.circular(
+                          BorderRadius.circular(
                             14,
                           ),
                           onTap: () {
@@ -2179,7 +2537,7 @@ class _KyExplorePageState extends State<KyExplorePage> {
                           },
                           child: const Padding(
                             padding:
-                                EdgeInsets.symmetric(
+                            EdgeInsets.symmetric(
                               horizontal: 8,
                               vertical: 6,
                             ),
@@ -2188,9 +2546,9 @@ class _KyExplorePageState extends State<KyExplorePage> {
                               style: TextStyle(
                                 fontSize: 13,
                                 fontWeight:
-                                    FontWeight.w700,
+                                FontWeight.w700,
                                 color:
-                                    Color(
+                                Color(
                                   0xFF1552EE,
                                 ),
                               ),
@@ -2213,14 +2571,14 @@ class _KyExplorePageState extends State<KyExplorePage> {
                     spacing: 12,
                     runSpacing: 12,
                     children: filters.map(
-                      (filter) {
+                          (filter) {
                         final String label =
-                            filter['label']
-                                as String;
+                        filter['label']
+                        as String;
 
                         final IconData icon =
-                            filter['icon']
-                                as IconData;
+                        filter['icon']
+                        as IconData;
 
                         final bool isSelected =
                             _selectedCategory ==
@@ -2230,7 +2588,7 @@ class _KyExplorePageState extends State<KyExplorePage> {
                           label: label,
                           icon: icon,
                           isSelected:
-                              isSelected,
+                          isSelected,
                           onTap: () {
                             Navigator.pop(
                               context,
@@ -2316,7 +2674,7 @@ class _KySearchSectionTitle extends StatelessWidget {
 class _CollapsedPullHandle
     extends StatelessWidget {
   final ScrollController
-      scrollController;
+  scrollController;
 
   const _CollapsedPullHandle({
     required this.scrollController,
@@ -2324,14 +2682,14 @@ class _CollapsedPullHandle
 
   @override
   Widget build(
-    BuildContext context,
-  ) {
+      BuildContext context,
+      ) {
     return CustomScrollView(
       controller:
-          scrollController,
+      scrollController,
 
       physics:
-          const ClampingScrollPhysics(),
+      const ClampingScrollPhysics(),
 
       slivers: [
         SliverToBoxAdapter(
@@ -2341,10 +2699,10 @@ class _CollapsedPullHandle
             color: Colors.white,
 
             alignment:
-                Alignment.topCenter,
+            Alignment.topCenter,
 
             padding:
-                const EdgeInsets.only(
+            const EdgeInsets.only(
               top: 11,
             ),
 
@@ -2353,14 +2711,14 @@ class _CollapsedPullHandle
               height: 5,
 
               decoration:
-                  BoxDecoration(
+              BoxDecoration(
                 color:
-                    const Color(
+                const Color(
                   0xFFBFC4CE,
                 ),
 
                 borderRadius:
-                    BorderRadius.circular(
+                BorderRadius.circular(
                   20,
                 ),
               ),
@@ -2382,8 +2740,8 @@ class _NormalDragHandle
 
   @override
   Widget build(
-    BuildContext context,
-  ) {
+      BuildContext context,
+      ) {
     return SizedBox(
       height: 20,
 
@@ -2393,14 +2751,14 @@ class _NormalDragHandle
           height: 4,
 
           decoration:
-              BoxDecoration(
+          BoxDecoration(
             color:
-                const Color(
+            const Color(
               0xFFD2D5DD,
             ),
 
             borderRadius:
-                BorderRadius.circular(
+            BorderRadius.circular(
               20,
             ),
           ),
@@ -2425,7 +2783,7 @@ class KyRecommendedFullPage extends StatefulWidget {
     super.key,
     required this.initialEvents,
     this.initialWishlistIds =
-        const <String>{},
+    const <String>{},
   });
 
   @override
@@ -2441,10 +2799,10 @@ class _KyRecommendedFullPageState
   List<KyEventModel> events = [];
 
   final Set<String> _wishlistIds =
-      <String>{};
+  <String>{};
 
   final Set<String> _wishlistBusyIds =
-      <String>{};
+  <String>{};
 
   bool _isSortingByDistance = true;
   String _selectedCategory = 'All';
@@ -2482,7 +2840,7 @@ class _KyRecommendedFullPageState
 
     try {
       final bool serviceEnabled =
-          await Geolocator.isLocationServiceEnabled();
+      await Geolocator.isLocationServiceEnabled();
 
       if (!serviceEnabled) {
         if (!mounted) {
@@ -2501,12 +2859,12 @@ class _KyRecommendedFullPageState
       }
 
       LocationPermission permission =
-          await Geolocator.checkPermission();
+      await Geolocator.checkPermission();
 
       if (permission ==
           LocationPermission.denied) {
         permission =
-            await Geolocator.requestPermission();
+        await Geolocator.requestPermission();
       }
 
       if (permission ==
@@ -2544,31 +2902,31 @@ class _KyRecommendedFullPageState
       }
 
       final Position position =
-          await Geolocator.getCurrentPosition(
+      await Geolocator.getCurrentPosition(
         locationSettings:
-            const LocationSettings(
+        const LocationSettings(
           accuracy: LocationAccuracy.high,
         ),
       );
 
       final List<KyEventModel> sortedEvents =
-          List<KyEventModel>.from(
+      List<KyEventModel>.from(
         widget.initialEvents,
       );
 
       sortedEvents.sort(
-        (
-          KyEventModel a,
-          KyEventModel b,
-        ) {
+            (
+            KyEventModel a,
+            KyEventModel b,
+            ) {
           final double distanceA =
-              _distanceInMeters(
+          _distanceInMeters(
             position,
             a,
           );
 
           final double distanceB =
-              _distanceInMeters(
+          _distanceInMeters(
             position,
             b,
           );
@@ -2604,7 +2962,7 @@ class _KyRecommendedFullPageState
 
       setState(() {
         _sortedEvents =
-            List<KyEventModel>.from(
+        List<KyEventModel>.from(
           widget.initialEvents,
         );
 
@@ -2624,9 +2982,9 @@ class _KyRecommendedFullPageState
   // ============================================================
 
   double _distanceInMeters(
-    Position position,
-    KyEventModel event,
-  ) {
+      Position position,
+      KyEventModel event,
+      ) {
     if (event.latitude == 0 &&
         event.longitude == 0) {
       return double.infinity;
@@ -2645,8 +3003,8 @@ class _KyRecommendedFullPageState
   // ============================================================
 
   void _showLocationMessage(
-    String message,
-  ) {
+      String message,
+      ) {
     if (!mounted) {
       return;
     }
@@ -2684,24 +3042,24 @@ class _KyRecommendedFullPageState
 
     try {
       final List<dynamic> response =
-          await DatabaseLink.client
-              .from('event_wishlist')
-              .select('event_id')
-              .eq('user_id', user.id);
+      await DatabaseLink.client
+          .from('event_wishlist')
+          .select('event_id')
+          .eq('user_id', user.id);
 
       final Set<String> loadedIds =
-          response
-              .map(
-                (row) =>
-                    (row as Map<String, dynamic>)['event_id']
-                        ?.toString(),
-              )
-              .whereType<String>()
-              .where(
-                (id) =>
-                    id.trim().isNotEmpty,
-              )
-              .toSet();
+      response
+          .map(
+            (row) =>
+            (row as Map<String, dynamic>)['event_id']
+                ?.toString(),
+      )
+          .whereType<String>()
+          .where(
+            (id) =>
+        id.trim().isNotEmpty,
+      )
+          .toSet();
 
       if (!mounted) {
         return;
@@ -2725,8 +3083,8 @@ class _KyRecommendedFullPageState
   }
 
   Future<void> _toggleSeeAllWishlist(
-    KyEventModel event,
-  ) async {
+      KyEventModel event,
+      ) async {
     if (_wishlistBusyIds.contains(
       event.id,
     )) {
@@ -2750,7 +3108,7 @@ class _KyRecommendedFullPageState
     }
 
     final bool wasWishlisted =
-        _wishlistIds.contains(
+    _wishlistIds.contains(
       event.id,
     );
 
@@ -2790,7 +3148,7 @@ class _KyRecommendedFullPageState
             'event_id': event.id,
           },
           onConflict:
-              'user_id,event_id',
+          'user_id,event_id',
         );
       }
 
@@ -2802,9 +3160,9 @@ class _KyRecommendedFullPageState
           .showSnackBar(
         SnackBar(
           duration:
-              const Duration(
+          const Duration(
             milliseconds:
-                1200,
+            1200,
           ),
           content: Text(
             wasWishlisted
@@ -2860,8 +3218,8 @@ class _KyRecommendedFullPageState
 
   void _applySeeAllFilter() {
     final List<KyEventModel> filtered =
-        _sortedEvents.where(
-      (event) {
+    _sortedEvents.where(
+          (event) {
         if (_selectedCategory == 'All') {
           return true;
         }
@@ -2876,9 +3234,9 @@ class _KyRecommendedFullPageState
         return event.category
             .toLowerCase()
             .contains(
-              _selectedCategory
-                  .toLowerCase(),
-            );
+          _selectedCategory
+              .toLowerCase(),
+        );
       },
     ).toList();
 
@@ -2892,8 +3250,8 @@ class _KyRecommendedFullPageState
   }
 
   void _selectSeeAllCategory(
-    String category,
-  ) {
+      String category,
+      ) {
     _selectedCategory = category;
     _applySeeAllFilter();
   }
@@ -2935,8 +3293,8 @@ class _KyRecommendedFullPageState
       backgroundColor: Colors.transparent,
       isScrollControlled: true,
       builder: (
-        context,
-      ) {
+          context,
+          ) {
         return Container(
           decoration: const BoxDecoration(
             color: Colors.white,
@@ -2955,9 +3313,9 @@ class _KyRecommendedFullPageState
               ),
               child: Column(
                 mainAxisSize:
-                    MainAxisSize.min,
+                MainAxisSize.min,
                 crossAxisAlignment:
-                    CrossAxisAlignment.start,
+                CrossAxisAlignment.start,
                 children: [
                   Center(
                     child: Container(
@@ -2965,11 +3323,11 @@ class _KyRecommendedFullPageState
                       height: 5,
                       decoration: BoxDecoration(
                         color:
-                            const Color(
+                        const Color(
                           0xFFD8DDE8,
                         ),
                         borderRadius:
-                            BorderRadius.circular(
+                        BorderRadius.circular(
                           20,
                         ),
                       ),
@@ -2982,21 +3340,21 @@ class _KyRecommendedFullPageState
 
                   Row(
                     crossAxisAlignment:
-                        CrossAxisAlignment.start,
+                    CrossAxisAlignment.start,
                     children: [
                       const Expanded(
                         child: Column(
                           crossAxisAlignment:
-                              CrossAxisAlignment.start,
+                          CrossAxisAlignment.start,
                           children: [
                             Text(
                               'Filter Experiences',
                               style: TextStyle(
                                 fontSize: 19,
                                 fontWeight:
-                                    FontWeight.w800,
+                                FontWeight.w800,
                                 color:
-                                    Color(
+                                Color(
                                   0xFF07156A,
                                 ),
                               ),
@@ -3012,7 +3370,7 @@ class _KyRecommendedFullPageState
                                 fontSize: 12.5,
                                 height: 1.35,
                                 color:
-                                    Color(
+                                Color(
                                   0xFF6E7A96,
                                 ),
                               ),
@@ -3027,10 +3385,10 @@ class _KyRecommendedFullPageState
 
                       Material(
                         color:
-                            Colors.transparent,
+                        Colors.transparent,
                         child: InkWell(
                           borderRadius:
-                              BorderRadius.circular(
+                          BorderRadius.circular(
                             14,
                           ),
                           onTap: () {
@@ -3044,7 +3402,7 @@ class _KyRecommendedFullPageState
                           },
                           child: const Padding(
                             padding:
-                                EdgeInsets.symmetric(
+                            EdgeInsets.symmetric(
                               horizontal: 8,
                               vertical: 6,
                             ),
@@ -3053,9 +3411,9 @@ class _KyRecommendedFullPageState
                               style: TextStyle(
                                 fontSize: 13,
                                 fontWeight:
-                                    FontWeight.w700,
+                                FontWeight.w700,
                                 color:
-                                    Color(
+                                Color(
                                   0xFF1552EE,
                                 ),
                               ),
@@ -3074,21 +3432,21 @@ class _KyRecommendedFullPageState
                     spacing: 12,
                     runSpacing: 12,
                     children: filters.map(
-                      (filter) {
+                          (filter) {
                         final String label =
-                            filter['label']
-                                as String;
+                        filter['label']
+                        as String;
 
                         final IconData icon =
-                            filter['icon']
-                                as IconData;
+                        filter['icon']
+                        as IconData;
 
                         return _KyPrettyFilterChip(
                           label: label,
                           icon: icon,
                           isSelected:
-                              _selectedCategory ==
-                                  label,
+                          _selectedCategory ==
+                              label,
                           onTap: () {
                             Navigator.pop(
                               context,
@@ -3120,17 +3478,22 @@ class _KyRecommendedFullPageState
   // ============================================================
 
   Future<void> _openEvent(
-    KyEventModel event,
-  ) async {
-    await Navigator.push(
-      context,
+      KyEventModel event,
+      ) async {
+    await Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) =>
             KyEventDetailsPage(
-          event: event,
-        ),
+              event: event,
+            ),
       ),
     );
+
+    if (!mounted) {
+      return;
+    }
+
+    await WidgetsBinding.instance.endOfFrame;
 
     if (!mounted) {
       return;
@@ -3144,7 +3507,7 @@ class _KyRecommendedFullPageState
   // ============================================================
 
   Future<void>
-      _refreshRecommendations() async {
+  _refreshRecommendations() async {
     await _sortEventsByCurrentLocation();
   }
 
@@ -3154,11 +3517,11 @@ class _KyRecommendedFullPageState
 
   @override
   Widget build(
-    BuildContext context,
-  ) {
+      BuildContext context,
+      ) {
     return Scaffold(
       backgroundColor:
-          const Color(
+      const Color(
         0xFFFDFEFF,
       ),
       body: SafeArea(
@@ -3168,7 +3531,7 @@ class _KyRecommendedFullPageState
               height: 145,
               child: Stack(
                 clipBehavior:
-                    Clip.none,
+                Clip.none,
                 children: [
                   Positioned(
                     left: 5,
@@ -3180,13 +3543,13 @@ class _KyRecommendedFullPageState
                         );
                       },
                       icon:
-                          const Icon(
+                      const Icon(
                         Icons
                             .arrow_back_ios_new_rounded,
                         color:
-                            navy,
+                        navy,
                         size:
-                            19,
+                        19,
                       ),
                     ),
                   ),
@@ -3196,20 +3559,20 @@ class _KyRecommendedFullPageState
                     top: 37,
                     child: Column(
                       crossAxisAlignment:
-                          CrossAxisAlignment.start,
+                      CrossAxisAlignment.start,
                       children: [
                         const Text(
                           'Recommended\nFor You',
                           style:
-                              TextStyle(
+                          TextStyle(
                             color:
-                                navy,
+                            navy,
                             fontSize:
-                                25,
+                            25,
                             height:
-                                1.04,
+                            1.04,
                             fontWeight:
-                                FontWeight.w800,
+                            FontWeight.w800,
                           ),
                         ),
 
@@ -3219,17 +3582,17 @@ class _KyRecommendedFullPageState
 
                         Text(
                           _selectedCategory ==
-                                  'All'
+                              'All'
                               ? 'Nearest experiences first'
                               : 'Nearest ${_selectedCategory.toLowerCase()} experiences first',
                           style:
-                              const TextStyle(
+                          const TextStyle(
                             color:
-                                Color(
+                            Color(
                               0xFF283B76,
                             ),
                             fontSize:
-                                11.5,
+                            11.5,
                           ),
                         ),
                       ],
@@ -3243,10 +3606,10 @@ class _KyRecommendedFullPageState
                     width: 118,
                     height: 118,
                     child:
-                        Image.asset(
+                    Image.asset(
                       'assets/images/ky/tiger_recommend_1.png',
                       fit:
-                          BoxFit.contain,
+                      BoxFit.contain,
                     ),
                   ),
 
@@ -3256,9 +3619,9 @@ class _KyRecommendedFullPageState
                     top: 15,
                     child: _KyHeaderCircleButton(
                       icon:
-                          Icons.tune_rounded,
+                      Icons.tune_rounded,
                       onTap:
-                          _showSeeAllFilterSheet,
+                      _showSeeAllFilterSheet,
                     ),
                   ),
                 ],
@@ -3267,123 +3630,123 @@ class _KyRecommendedFullPageState
 
             Expanded(
               child:
-                  events.isEmpty
-                      ? Center(
-                          child:
-                              Padding(
-                            padding:
-                                const EdgeInsets.symmetric(
-                              horizontal:
-                                  24,
-                            ),
-                            child:
-                                Column(
-                              mainAxisAlignment:
-                                  MainAxisAlignment.center,
-                              children: [
-                                const Icon(
-                                  Icons
-                                      .travel_explore_rounded,
-                                  size:
-                                      42,
-                                  color:
-                                      Color(
-                                    0xFF9BA8C6,
-                                  ),
-                                ),
-
-                                const SizedBox(
-                                  height:
-                                      12,
-                                ),
-
-                                Text(
-                                  _selectedCategory ==
-                                          'Wishlist'
-                                      ? 'No saved experiences yet.\nTap the heart on an event to save it.'
-                                      : 'No experiences found for this filter.',
-                                  textAlign:
-                                      TextAlign.center,
-                                  style:
-                                      const TextStyle(
-                                    fontSize:
-                                        14,
-                                    fontWeight:
-                                        FontWeight.w700,
-                                    color:
-                                        navy,
-                                  ),
-                                ),
-
-                                const SizedBox(
-                                  height:
-                                      6,
-                                ),
-
-                                TextButton(
-                                  onPressed:
-                                      () {
-                                    _selectSeeAllCategory(
-                                      'All',
-                                    );
-                                  },
-                                  child:
-                                      const Text(
-                                    'Show all categories',
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        )
-                      : ListView.builder(
-                          padding:
-                              const EdgeInsets.only(
-                            top:
-                                2,
-                            bottom:
-                                20,
-                          ),
-                          itemCount:
-                              events.length,
-                          itemBuilder:
-                              (
-                            context,
-                            index,
-                          ) {
-                            final KyEventModel
-                                event =
-                                events[
-                                    index];
-
-                            return KyEventCard(
-                              event:
-                                  event,
-                              expandedMode:
-                                  true,
-                              isWishlisted:
-                                  _wishlistIds.contains(
-                                event.id,
-                              ),
-                              onWishlistTap:
-                                  _wishlistBusyIds.contains(
-                                event.id,
-                              )
-                                      ? null
-                                      : () {
-                                          _toggleSeeAllWishlist(
-                                            event,
-                                          );
-                                        },
-                              onTap:
-                                  () {
-                                _openEvent(
-                                  event,
-                                );
-                              },
-                            );
-                          },
+              events.isEmpty
+                  ? Center(
+                child:
+                Padding(
+                  padding:
+                  const EdgeInsets.symmetric(
+                    horizontal:
+                    24,
+                  ),
+                  child:
+                  Column(
+                    mainAxisAlignment:
+                    MainAxisAlignment.center,
+                    children: [
+                      const Icon(
+                        Icons
+                            .travel_explore_rounded,
+                        size:
+                        42,
+                        color:
+                        Color(
+                          0xFF9BA8C6,
                         ),
+                      ),
+
+                      const SizedBox(
+                        height:
+                        12,
+                      ),
+
+                      Text(
+                        _selectedCategory ==
+                            'Wishlist'
+                            ? 'No saved experiences yet.\nTap the heart on an event to save it.'
+                            : 'No experiences found for this filter.',
+                        textAlign:
+                        TextAlign.center,
+                        style:
+                        const TextStyle(
+                          fontSize:
+                          14,
+                          fontWeight:
+                          FontWeight.w700,
+                          color:
+                          navy,
+                        ),
+                      ),
+
+                      const SizedBox(
+                        height:
+                        6,
+                      ),
+
+                      TextButton(
+                        onPressed:
+                            () {
+                          _selectSeeAllCategory(
+                            'All',
+                          );
+                        },
+                        child:
+                        const Text(
+                          'Show all categories',
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              )
+                  : ListView.builder(
+                padding:
+                const EdgeInsets.only(
+                  top:
+                  2,
+                  bottom:
+                  20,
+                ),
+                itemCount:
+                events.length,
+                itemBuilder:
+                    (
+                    context,
+                    index,
+                    ) {
+                  final KyEventModel
+                  event =
+                  events[
+                  index];
+
+                  return KyEventCard(
+                    event:
+                    event,
+                    expandedMode:
+                    true,
+                    isWishlisted:
+                    _wishlistIds.contains(
+                      event.id,
+                    ),
+                    onWishlistTap:
+                    _wishlistBusyIds.contains(
+                      event.id,
+                    )
+                        ? null
+                        : () {
+                      _toggleSeeAllWishlist(
+                        event,
+                      );
+                    },
+                    onTap:
+                        () {
+                      _openEvent(
+                        event,
+                      );
+                    },
+                  );
+                },
+              ),
             ),
           ],
         ),
@@ -3410,36 +3773,36 @@ class _KyHeaderCircleButton
 
   @override
   Widget build(
-    BuildContext context,
-  ) {
+      BuildContext context,
+      ) {
     return Material(
       color: Colors.white,
       elevation: 3,
       shadowColor:
-          Colors.black.withOpacity(
+      Colors.black.withOpacity(
         0.08,
       ),
       shape:
-          const CircleBorder(),
+      const CircleBorder(),
       child: InkWell(
         onTap: onTap,
         customBorder:
-            const CircleBorder(),
+        const CircleBorder(),
         child: SizedBox(
           width: 42,
           height: 42,
           child: Center(
             child:
-                child ??
-                    Icon(
-                      icon,
-                      color:
-                          const Color(
-                        0xFF07156A,
-                      ),
-                      size:
-                          21,
-                    ),
+            child ??
+                Icon(
+                  icon,
+                  color:
+                  const Color(
+                    0xFF07156A,
+                  ),
+                  size:
+                  21,
+                ),
           ),
         ),
       ),
@@ -3461,32 +3824,32 @@ class _KyTigerWelcomeCard
 
   @override
   Widget build(
-    BuildContext context,
-  ) {
+      BuildContext context,
+      ) {
     return Container(
       height: 82,
 
       padding:
-          const EdgeInsets.symmetric(
+      const EdgeInsets.symmetric(
         horizontal: 8,
       ),
 
       decoration:
-          BoxDecoration(
+      BoxDecoration(
         color:
-            const Color(
+        const Color(
           0xFFF8FBFF,
         ),
 
         borderRadius:
-            BorderRadius.circular(
+        BorderRadius.circular(
           17,
         ),
 
         border:
-            Border.all(
+        Border.all(
           color:
-              const Color(
+          const Color(
             0xFFC5D8FF,
           ),
         ),
@@ -3494,14 +3857,14 @@ class _KyTigerWelcomeCard
         boxShadow: [
           BoxShadow(
             color:
-                Colors.black.withOpacity(
+            Colors.black.withOpacity(
               0.06,
             ),
 
             blurRadius: 12,
 
             offset:
-                const Offset(
+            const Offset(
               0,
               4,
             ),
@@ -3523,7 +3886,7 @@ class _KyTigerWelcomeCard
               'assets/images/ky/tiger_map_1.png',
 
               fit:
-                  BoxFit.contain,
+              BoxFit.contain,
             ),
           ),
 
@@ -3538,36 +3901,36 @@ class _KyTigerWelcomeCard
           const Expanded(
             child: Padding(
               padding:
-                  EdgeInsets.only(
+              EdgeInsets.only(
                 right: 8,
               ),
 
               child: Column(
                 mainAxisAlignment:
-                    MainAxisAlignment
-                        .center,
+                MainAxisAlignment
+                    .center,
 
                 crossAxisAlignment:
-                    CrossAxisAlignment
-                        .start,
+                CrossAxisAlignment
+                    .start,
 
                 children: [
                   Text(
                     "Let's explore Malaysia!",
 
                     style:
-                        TextStyle(
+                    TextStyle(
                       color:
-                          Color(
+                      Color(
                         0xFF07156A,
                       ),
 
                       fontSize:
-                          11.5,
+                      11.5,
 
                       fontWeight:
-                          FontWeight
-                              .w700,
+                      FontWeight
+                          .w700,
                     ),
                   ),
 
@@ -3579,15 +3942,15 @@ class _KyTigerWelcomeCard
                     'Discover exciting cultural\nexperiences around you.',
 
                     style:
-                        TextStyle(
+                    TextStyle(
                       fontSize:
-                          9.3,
+                      9.3,
 
                       height:
-                          1.25,
+                      1.25,
 
                       color:
-                          Color(
+                      Color(
                         0xFF2A3E7D,
                       ),
                     ),
@@ -3601,18 +3964,18 @@ class _KyTigerWelcomeCard
                     'See nearby picks →',
 
                     style:
-                        TextStyle(
+                    TextStyle(
                       fontSize:
-                          9.3,
+                      9.3,
 
                       color:
-                          Color(
+                      Color(
                         0xFF1155F5,
                       ),
 
                       fontWeight:
-                          FontWeight
-                              .w700,
+                      FontWeight
+                          .w700,
                     ),
                   ),
                 ],
@@ -3639,11 +4002,11 @@ class _KyCompactRecommendationHeader
 
   @override
   Widget build(
-    BuildContext context,
-  ) {
+      BuildContext context,
+      ) {
     return Padding(
       padding:
-          const EdgeInsets.fromLTRB(
+      const EdgeInsets.fromLTRB(
         13,
         3,
         13,
@@ -3660,13 +4023,13 @@ class _KyCompactRecommendationHeader
             radius: 17,
 
             backgroundColor:
-                const Color(
+            const Color(
               0xFFFFF3CB,
             ),
 
             child: Padding(
               padding:
-                  const EdgeInsets.all(
+              const EdgeInsets.all(
                 1,
               ),
 
@@ -3674,7 +4037,7 @@ class _KyCompactRecommendationHeader
                 'assets/images/ky/tiger_map_1.png',
 
                 fit:
-                    BoxFit.contain,
+                BoxFit.contain,
               ),
             ),
           ),
@@ -3693,16 +4056,16 @@ class _KyCompactRecommendationHeader
 
               style: TextStyle(
                 fontSize:
-                    14,
+                14,
 
                 color:
-                    Color(
+                Color(
                   0xFF07156A,
                 ),
 
                 fontWeight:
-                    FontWeight
-                        .w700,
+                FontWeight
+                    .w700,
               ),
             ),
           ),
@@ -3713,15 +4076,15 @@ class _KyCompactRecommendationHeader
 
           GestureDetector(
             behavior:
-                HitTestBehavior
-                    .opaque,
+            HitTestBehavior
+                .opaque,
 
             onTap:
-                onSeeAll,
+            onSeeAll,
 
             child: const Padding(
               padding:
-                  EdgeInsets.symmetric(
+              EdgeInsets.symmetric(
                 horizontal: 7,
                 vertical: 9,
               ),
@@ -3730,18 +4093,18 @@ class _KyCompactRecommendationHeader
                 'See All',
 
                 style:
-                    TextStyle(
+                TextStyle(
                   fontSize:
-                      10.5,
+                  10.5,
 
                   color:
-                      Color(
+                  Color(
                     0xFF1155F5,
                   ),
 
                   fontWeight:
-                      FontWeight
-                          .w700,
+                  FontWeight
+                      .w700,
                 ),
               ),
             ),
@@ -3768,98 +4131,67 @@ class _KyMapMarker
 
   @override
   Widget build(
-    BuildContext context,
-  ) {
-    return Stack(
-      alignment:
-          Alignment.topCenter,
-
-      children: [
-        // ------------------------------------------------------
-        // ROUND ICON
-        // ------------------------------------------------------
-
-        Positioned(
-          top: 3,
-
-          child: Container(
-            width: 43,
-            height: 43,
-
-            decoration:
-                BoxDecoration(
-              color:
-                  color,
-
-              shape:
-                  BoxShape.circle,
-
-              border:
-                  Border.all(
-                color:
-                    Colors.white,
-
-                width:
-                    3,
-              ),
-
-              boxShadow: [
-                BoxShadow(
-                  color:
-                      Colors.black.withOpacity(
-                    0.25,
-                  ),
-
-                  blurRadius:
-                      7,
-
-                  offset:
-                      const Offset(
-                    0,
-                    3,
-                  ),
+      BuildContext context,
+      ) {
+    return SizedBox(
+      width: 54,
+      height: 62,
+      child: Stack(
+        alignment:
+        Alignment.topCenter,
+        clipBehavior: Clip.none,
+        children: [
+          Positioned(
+            top: 1,
+            child: Container(
+              width: 43,
+              height: 43,
+              decoration:
+              BoxDecoration(
+                color: color,
+                shape:
+                BoxShape.circle,
+                border:
+                Border.all(
+                  color: Colors.white,
+                  width: 3,
                 ),
-              ],
-            ),
-
-            child: Icon(
-              icon,
-
-              color:
-                  Colors.white,
-
-              size:
-                  21,
-            ),
-          ),
-        ),
-
-        // ------------------------------------------------------
-        // PIN POINT
-        // ------------------------------------------------------
-
-        Positioned(
-          top: 40,
-
-          child:
-              Transform.rotate(
-            angle:
-                0.785398,
-
-            child:
-                Container(
-              width:
-                  14,
-
-              height:
-                  14,
-
-              color:
-                  color,
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black
+                        .withOpacity(
+                      0.22,
+                    ),
+                    blurRadius: 7,
+                    offset:
+                    const Offset(
+                      0,
+                      3,
+                    ),
+                  ),
+                ],
+              ),
+              child: Icon(
+                icon,
+                color: Colors.white,
+                size: 21,
+              ),
             ),
           ),
-        ),
-      ],
+
+          Positioned(
+            top: 38,
+            child: Transform.rotate(
+              angle: 0.785398,
+              child: Container(
+                width: 14,
+                height: 14,
+                color: color,
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -3881,45 +4213,45 @@ class _KyRoundMapButton
 
   @override
   Widget build(
-    BuildContext context,
-  ) {
+      BuildContext context,
+      ) {
     return Material(
       color:
-          Colors.white,
+      Colors.white,
 
       elevation:
-          4,
+      4,
 
       shadowColor:
-          Colors.black.withOpacity(
+      Colors.black.withOpacity(
         0.15,
       ),
 
       shape:
-          const CircleBorder(),
+      const CircleBorder(),
 
       child: InkWell(
         onTap:
-            onTap,
+        onTap,
 
         customBorder:
-            const CircleBorder(),
+        const CircleBorder(),
 
         child: SizedBox(
           width:
-              46,
+          46,
 
           height:
-              46,
+          46,
 
           child: Icon(
             icon,
 
             size:
-                21,
+            21,
 
             color:
-                const Color(
+            const Color(
               0xFF07156A,
             ),
           ),
@@ -3949,101 +4281,101 @@ class _KyPrettyFilterChip
 
   @override
   Widget build(
-    BuildContext context,
-  ) {
+      BuildContext context,
+      ) {
     return Material(
       color: Colors.transparent,
       child: InkWell(
         borderRadius:
-            BorderRadius.circular(
+        BorderRadius.circular(
           18,
         ),
         onTap: onTap,
         child: AnimatedContainer(
           duration:
-              const Duration(
+          const Duration(
             milliseconds: 180,
           ),
           curve:
-              Curves.easeOut,
+          Curves.easeOut,
           padding:
-              const EdgeInsets.symmetric(
+          const EdgeInsets.symmetric(
             horizontal: 16,
             vertical: 13,
           ),
           decoration:
-              BoxDecoration(
+          BoxDecoration(
             color: isSelected
                 ? const Color(
-                    0xFF1552EE,
-                  )
+              0xFF1552EE,
+            )
                 : const Color(
-                    0xFFF8FAFF,
-                  ),
+              0xFFF8FAFF,
+            ),
             borderRadius:
-                BorderRadius.circular(
+            BorderRadius.circular(
               18,
             ),
             border:
-                Border.all(
+            Border.all(
               color: isSelected
                   ? const Color(
-                      0xFF1552EE,
-                    )
+                0xFF1552EE,
+              )
                   : const Color(
-                      0xFFDCE3F2,
-                    ),
+                0xFFDCE3F2,
+              ),
               width: 1,
             ),
             boxShadow:
-                isSelected
-                    ? [
-                        BoxShadow(
-                          color:
-                              const Color(
-                            0xFF1552EE,
-                          ).withOpacity(
-                            0.22,
-                          ),
-                          blurRadius:
-                              14,
-                          offset:
-                              const Offset(
-                            0,
-                            5,
-                          ),
-                        ),
-                      ]
-                    : [
-                        BoxShadow(
-                          color:
-                              Colors.black
-                                  .withOpacity(
-                            0.03,
-                          ),
-                          blurRadius:
-                              8,
-                          offset:
-                              const Offset(
-                            0,
-                            2,
-                          ),
-                        ),
-                      ],
+            isSelected
+                ? [
+              BoxShadow(
+                color:
+                const Color(
+                  0xFF1552EE,
+                ).withOpacity(
+                  0.22,
+                ),
+                blurRadius:
+                14,
+                offset:
+                const Offset(
+                  0,
+                  5,
+                ),
+              ),
+            ]
+                : [
+              BoxShadow(
+                color:
+                Colors.black
+                    .withOpacity(
+                  0.03,
+                ),
+                blurRadius:
+                8,
+                offset:
+                const Offset(
+                  0,
+                  2,
+                ),
+              ),
+            ],
           ),
           child: Row(
             mainAxisSize:
-                MainAxisSize.min,
+            MainAxisSize.min,
             children: [
               AnimatedSwitcher(
                 duration:
-                    const Duration(
+                const Duration(
                   milliseconds: 160,
                 ),
                 child: Icon(
                   isSelected
                       ? Icons
-                          .check_rounded
+                      .check_rounded
                       : icon,
                   key: ValueKey(
                     isSelected,
@@ -4052,8 +4384,8 @@ class _KyPrettyFilterChip
                   color: isSelected
                       ? Colors.white
                       : const Color(
-                          0xFF233B84,
-                        ),
+                    0xFF233B84,
+                  ),
                 ),
               ),
 
@@ -4064,15 +4396,15 @@ class _KyPrettyFilterChip
               Text(
                 label,
                 style:
-                    TextStyle(
+                TextStyle(
                   fontSize: 14,
                   fontWeight:
-                      FontWeight.w700,
+                  FontWeight.w700,
                   color: isSelected
                       ? Colors.white
                       : const Color(
-                          0xFF07156A,
-                        ),
+                    0xFF07156A,
+                  ),
                 ),
               ),
             ],
