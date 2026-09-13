@@ -23,8 +23,6 @@ class _RewardRedemptionPageState extends State<RewardRedemptionPage>
 
   // =========================================================
   // REWARD PAGE COLOURS
-  // Uses colours already defined in app_theme.dart.
-  // Purple primary is intentionally NOT used here.
   // =========================================================
 
   static const Color rewardBlue = AppColors.blueInfo;
@@ -66,6 +64,86 @@ class _RewardRedemptionPageState extends State<RewardRedemptionPage>
   }
 
   // =========================================================
+  // ALREADY REDEEMED MESSAGE
+  // =========================================================
+
+  Future<void> _showAlreadyRedeemed() async {
+    await _playErrorSound();
+
+    if (!mounted) return;
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        behavior: SnackBarBehavior.floating,
+        margin: const EdgeInsets.fromLTRB(
+          20,
+          0,
+          20,
+          20,
+        ),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(14),
+        ),
+        backgroundColor: rewardBlue,
+        duration: const Duration(seconds: 3),
+        content: const Row(
+          children: [
+            Icon(
+              Icons.info_outline_rounded,
+              color: Colors.white,
+            ),
+            SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                'You have already redeemed this voucher.',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // =========================================================
+  // CHECK WHETHER USER ALREADY REDEEMED THIS VOUCHER
+  // =========================================================
+
+  Future<bool> _hasAlreadyRedeemed(
+      String userId,
+      dynamic voucherId,
+      ) async {
+    try {
+      final existingRedemption = await DatabaseLink.client
+          .from('reward_redemptions')
+          .select('id')
+          .eq(
+        'user_id',
+        userId,
+      )
+          .eq(
+        'voucher_id',
+        voucherId,
+      )
+          .maybeSingle();
+
+      return existingRedemption != null;
+    } catch (e) {
+      debugPrint(
+        'Failed to check previous redemption: $e',
+      );
+
+      // The database unique constraint remains
+      // as the final protection.
+      return false;
+    }
+  }
+
+  // =========================================================
   // SOUND
   // =========================================================
 
@@ -75,7 +153,7 @@ class _RewardRedemptionPageState extends State<RewardRedemptionPage>
 
       await _audioPlayer.play(
         AssetSource(
-          'sounds/redemption_success.mp3',
+          'sound/success.mp3',
         ),
       );
 
@@ -93,7 +171,7 @@ class _RewardRedemptionPageState extends State<RewardRedemptionPage>
 
       await _audioPlayer.play(
         AssetSource(
-          'sounds/redemption_error.mp3',
+          'sound/fail.mp3',
         ),
       );
 
@@ -103,6 +181,21 @@ class _RewardRedemptionPageState extends State<RewardRedemptionPage>
         'Error sound failed: $e',
       );
     }
+  }
+
+  // =========================================================
+  // RESTORE LOCAL POINTS
+  //
+  // This is used when the local points have already been
+  // deducted but the Supabase redemption operation fails.
+  // =========================================================
+
+  void _restoreLocalPoints(int previousPoints) {
+    state.setUserPoints(previousPoints);
+
+    debugPrint(
+      'Local points restored to $previousPoints.',
+    );
   }
 
   // =========================================================
@@ -125,11 +218,13 @@ class _RewardRedemptionPageState extends State<RewardRedemptionPage>
 
     try {
       if (currentUser != null) {
-        final profileRes =
-        await DatabaseLink.client
+        final profileRes = await DatabaseLink.client
             .from('profiles')
             .select('xp')
-            .eq('id', currentUser.id)
+            .eq(
+          'id',
+          currentUser.id,
+        )
             .maybeSingle();
 
         if (profileRes != null &&
@@ -147,34 +242,77 @@ class _RewardRedemptionPageState extends State<RewardRedemptionPage>
     }
 
     // =======================================================
-    // LOAD VOUCHERS
+    // LOAD CUSTOMER-VISIBLE VOUCHERS
     //
     // IMPORTANT:
-    // This is now separated from redemption history.
-    // If history fails, vouchers still load.
+    //
+    // We intentionally DO NOT filter is_code_only in the
+    // Supabase query.
+    //
+    // We first retrieve all active vouchers, then hide
+    // code-only vouchers inside Flutter.
+    //
+    // This means:
+    //
+    // is_active = true
+    // is_code_only = false
+    //      -> shown in normal list
+    //
+    // is_active = true
+    // is_code_only = true
+    //      -> hidden from normal list
+    //      -> still redeemable using voucher code
     // =======================================================
 
     List<Map<String, dynamic>> mappedVouchers = [];
 
     try {
-      final vouchersResponse =
-      await DatabaseLink.client
+      final vouchersResponse = await DatabaseLink.client
           .from('vouchers')
           .select('*')
-          .eq('is_active', true)
+          .eq(
+        'is_active',
+        true,
+      )
           .order(
         'created_at',
         ascending: false,
       );
 
+      final allActiveVouchers =
+      List<Map<String, dynamic>>.from(
+        vouchersResponse,
+      );
+
+      debugPrint(
+        'Total active vouchers from Supabase: '
+            '${allActiveVouchers.length}',
+      );
+
+      // -----------------------------------------------------
+      // Hide code-only vouchers from normal customer list.
+      // -----------------------------------------------------
+
+      final customerVisibleVouchers =
+      allActiveVouchers.where((voucher) {
+        return voucher['is_code_only'] != true;
+      }).toList();
+
+      debugPrint(
+        'Customer-visible vouchers: '
+            '${customerVisibleVouchers.length}',
+      );
+
+      debugPrint(
+        'Hidden code-only vouchers: '
+            '${allActiveVouchers.length - customerVisibleVouchers.length}',
+      );
+
       mappedVouchers =
-          List<Map<String, dynamic>>.from(
-            vouchersResponse,
-          ).map((v) {
+          customerVisibleVouchers.map((v) {
             final int discount =
             v['discount_percent'] is num
-                ? (v['discount_percent'] as num)
-                .toInt()
+                ? (v['discount_percent'] as num).toInt()
                 : 10;
 
             final String builtUrl =
@@ -185,21 +323,35 @@ class _RewardRedemptionPageState extends State<RewardRedemptionPage>
             debugPrint(
               '=== VOUCHER ===',
             );
+
             debugPrint(
               'Title: ${v['title']}',
             );
+
+            debugPrint(
+              'Business: ${v['business_name']}',
+            );
+
             debugPrint(
               'Category: ${v['category']}',
             );
+
             debugPrint(
               'Image: $builtUrl',
             );
+
             debugPrint(
               'Code: ${v['code']}',
             );
+
+            debugPrint(
+              'Code Only: ${v['is_code_only']}',
+            );
+
             debugPrint(
               'Points: ${discount * 150}',
             );
+
             debugPrint(
               '================',
             );
@@ -219,13 +371,19 @@ class _RewardRedemptionPageState extends State<RewardRedemptionPage>
               'category':
               v['category']?.toString() ??
                   'Vouchers',
-              'discount_percent': discount,
-              'points': discount * 150,
+              'discount_percent':
+              discount,
+              'points':
+              discount * 150,
               'code':
-              v['code']?.toString() ?? '',
+              v['code']?.toString() ??
+                  '',
               'expiry_date':
               v['expiry_date'],
-              'image_url': builtUrl,
+              'image_url':
+              builtUrl,
+              'is_code_only':
+              v['is_code_only'] ?? false,
             };
           }).toList();
     } catch (e) {
@@ -236,8 +394,6 @@ class _RewardRedemptionPageState extends State<RewardRedemptionPage>
 
     // =======================================================
     // LOAD REDEMPTION HISTORY
-    //
-    // This can fail independently without removing vouchers.
     // =======================================================
 
     List<Map<String, dynamic>> history = [];
@@ -281,6 +437,7 @@ class _RewardRedemptionPageState extends State<RewardRedemptionPage>
 
               return {
                 'id': item['id'],
+                'voucher_id': item['voucher_id'], // ADD THIS
                 'type': 'voucher',
                 'title':
                 voucher['title']
@@ -300,7 +457,8 @@ class _RewardRedemptionPageState extends State<RewardRedemptionPage>
                     'Vouchers',
                 'discount_percent':
                 discount,
-                'points': discount * 150,
+                'points':
+                discount * 150,
                 'code':
                 voucher['code']
                     ?.toString() ??
@@ -334,9 +492,8 @@ class _RewardRedemptionPageState extends State<RewardRedemptionPage>
       _isLoading = false;
     });
 
-    // Useful debugging information.
     debugPrint(
-      'Loaded ${_vouchers.length} active vouchers.',
+      'Loaded ${_vouchers.length} customer-visible active vouchers.',
     );
 
     debugPrint(
@@ -361,21 +518,15 @@ class _RewardRedemptionPageState extends State<RewardRedemptionPage>
 
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        behavior:
-        SnackBarBehavior.floating,
-        margin:
-        const EdgeInsets.fromLTRB(
+        behavior: SnackBarBehavior.floating,
+        margin: const EdgeInsets.fromLTRB(
           20,
           0,
           20,
           20,
         ),
-        shape:
-        RoundedRectangleBorder(
-          borderRadius:
-          BorderRadius.circular(
-            14,
-          ),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(14),
         ),
         backgroundColor:
         AppColors.pinkStreak,
@@ -393,12 +544,10 @@ class _RewardRedemptionPageState extends State<RewardRedemptionPage>
                 'Insufficient Points!\n'
                     'You need $pointsNeeded points '
                     'to redeem this voucher.',
-                style:
-                const TextStyle(
+                style: const TextStyle(
                   color: Colors.white,
                   fontSize: 12,
-                  fontWeight:
-                  FontWeight.w600,
+                  fontWeight: FontWeight.w600,
                 ),
               ),
             ),
@@ -419,8 +568,7 @@ class _RewardRedemptionPageState extends State<RewardRedemptionPage>
 
     final int pointsNeeded =
     item['points'] is num
-        ? (item['points'] as num)
-        .toInt()
+        ? (item['points'] as num).toInt()
         : 0;
 
     if (state.userPoints <
@@ -439,8 +587,7 @@ class _RewardRedemptionPageState extends State<RewardRedemptionPage>
 
       if (!mounted) return;
 
-      ScaffoldMessenger.of(context)
-          .showSnackBar(
+      ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text(
             'Please log in before redeeming a voucher.',
@@ -455,7 +602,31 @@ class _RewardRedemptionPageState extends State<RewardRedemptionPage>
       _isRedeeming = true;
     });
 
+    // Store the original balance before deduction.
+    final int previousPoints =
+        state.userPoints;
+
+    bool pointsDeducted = false;
+
     try {
+      // -----------------------------------------------------
+      // CHECK DUPLICATE REDEMPTION FIRST
+      // -----------------------------------------------------
+
+      final alreadyRedeemed =
+      await _hasAlreadyRedeemed(
+        currentUser.id,
+        item['id'],
+      );
+
+      if (alreadyRedeemed) {
+        await _showAlreadyRedeemed();
+
+        await _loadData();
+
+        return;
+      }
+
       // -----------------------------------------------------
       // DEDUCT POINTS LOCALLY
       // -----------------------------------------------------
@@ -472,6 +643,8 @@ class _RewardRedemptionPageState extends State<RewardRedemptionPage>
 
         return;
       }
+
+      pointsDeducted = true;
 
       // -----------------------------------------------------
       // INSERT REDEMPTION
@@ -492,20 +665,21 @@ class _RewardRedemptionPageState extends State<RewardRedemptionPage>
       });
 
       // -----------------------------------------------------
-      // UPDATE XP
+      // UPDATE PROFILE XP
       // -----------------------------------------------------
 
       await DatabaseLink.client
           .from('profiles')
           .update({
-        'xp': state.userPoints,
+        'xp':
+        state.userPoints,
       }).eq(
         'id',
         currentUser.id,
       );
 
       // -----------------------------------------------------
-      // SUCCESS ANIMATION + SOUND
+      // SHOW SUCCESS ANIMATION
       // -----------------------------------------------------
 
       if (mounted) {
@@ -515,13 +689,13 @@ class _RewardRedemptionPageState extends State<RewardRedemptionPage>
       }
 
       // -----------------------------------------------------
-      // REFRESH
+      // RELOAD DATA
       // -----------------------------------------------------
 
       await _loadData();
 
       // -----------------------------------------------------
-      // SHOW CLAIM
+      // SHOW CLAIM MODAL
       // -----------------------------------------------------
 
       if (mounted) {
@@ -532,25 +706,53 @@ class _RewardRedemptionPageState extends State<RewardRedemptionPage>
       }
     } catch (e) {
       debugPrint(
-        'Redemption failed: $e',
+        'Normal voucher redemption failed: $e',
       );
 
-      await _playErrorSound();
+      // -----------------------------------------------------
+      // RESTORE LOCAL POINTS
+      //
+      // If points were deducted before the database
+      // operation failed, restore them.
+      // -----------------------------------------------------
 
-      await _loadData();
-
-      if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(
-          SnackBar(
-            content: Text(
-              'Redemption failed: $e',
-            ),
-            backgroundColor:
-            AppColors.pinkStreak,
-          ),
+      if (pointsDeducted) {
+        _restoreLocalPoints(
+          previousPoints,
         );
       }
+
+      // -----------------------------------------------------
+      // HANDLE DUPLICATE DATABASE CONSTRAINT
+      // -----------------------------------------------------
+
+      final errorText =
+      e.toString();
+
+      if (errorText.contains('23505') ||
+          errorText.contains(
+            'unique_user_voucher_redemption',
+          )) {
+        await _showAlreadyRedeemed();
+      } else {
+        await _playErrorSound();
+
+        if (mounted) {
+          ScaffoldMessenger.of(context)
+              .showSnackBar(
+            const SnackBar(
+              content: Text(
+                'Voucher redemption failed. '
+                    'Your points have been restored.',
+              ),
+              backgroundColor:
+              AppColors.pinkStreak,
+            ),
+          );
+        }
+      }
+
+      await _loadData();
     } finally {
       if (mounted) {
         setState(() {
@@ -654,14 +856,13 @@ class _RewardRedemptionPageState extends State<RewardRedemptionPage>
                   'e.g. MYGO2026',
                   hintStyle:
                   const TextStyle(
-                    color: AppColors
-                        .textFaint,
+                    color:
+                    AppColors.textFaint,
                     fontSize: 13,
                   ),
                   filled: true,
                   fillColor:
-                  AppColors
-                      .background,
+                  AppColors.background,
                   prefixIcon:
                   const Icon(
                     Icons
@@ -672,8 +873,7 @@ class _RewardRedemptionPageState extends State<RewardRedemptionPage>
                   border:
                   OutlineInputBorder(
                     borderRadius:
-                    BorderRadius
-                        .circular(
+                    BorderRadius.circular(
                       12,
                     ),
                     borderSide:
@@ -682,21 +882,19 @@ class _RewardRedemptionPageState extends State<RewardRedemptionPage>
                   enabledBorder:
                   OutlineInputBorder(
                     borderRadius:
-                    BorderRadius
-                        .circular(
+                    BorderRadius.circular(
                       12,
                     ),
                     borderSide:
                     const BorderSide(
-                      color: AppColors
-                          .cardBorder,
+                      color:
+                      AppColors.cardBorder,
                     ),
                   ),
                   focusedBorder:
                   OutlineInputBorder(
                     borderRadius:
-                    BorderRadius
-                        .circular(
+                    BorderRadius.circular(
                       12,
                     ),
                     borderSide:
@@ -792,6 +990,18 @@ class _RewardRedemptionPageState extends State<RewardRedemptionPage>
 
   // =========================================================
   // REDEEM BY CODE
+  //
+  // IMPORTANT:
+  //
+  // This query does NOT filter is_code_only.
+  //
+  // Therefore:
+  //
+  // normal vouchers
+  //       +
+  // code-only vouchers
+  //
+  // can both be redeemed using their code.
   // =========================================================
 
   Future<void> _redeemVoucherByCode(
@@ -823,7 +1033,20 @@ class _RewardRedemptionPageState extends State<RewardRedemptionPage>
       _isRedeeming = true;
     });
 
+    int? previousPoints;
+    bool pointsDeducted = false;
+
     try {
+      // -----------------------------------------------------
+      // FIND VOUCHER BY CODE
+      //
+      // DO NOT ADD:
+      //
+      // .eq('is_code_only', false)
+      //
+      // because code-only vouchers must also be redeemable.
+      // -----------------------------------------------------
+
       final voucher =
       await DatabaseLink.client
           .from('vouchers')
@@ -858,9 +1081,30 @@ class _RewardRedemptionPageState extends State<RewardRedemptionPage>
         return;
       }
 
+      // -----------------------------------------------------
+      // CHECK DUPLICATE REDEMPTION FIRST
+      // -----------------------------------------------------
+
+      final alreadyRedeemed =
+      await _hasAlreadyRedeemed(
+        currentUser.id,
+        voucher['id'],
+      );
+
+      if (alreadyRedeemed) {
+        await _showAlreadyRedeemed();
+
+        await _loadData();
+
+        return;
+      }
+
+      // -----------------------------------------------------
+      // CALCULATE REQUIRED POINTS
+      // -----------------------------------------------------
+
       final int discount =
-      voucher['discount_percent']
-      is num
+      voucher['discount_percent'] is num
           ? (voucher[
       'discount_percent']
       as num)
@@ -870,6 +1114,10 @@ class _RewardRedemptionPageState extends State<RewardRedemptionPage>
       final int pointsNeeded =
           discount * 150;
 
+      // -----------------------------------------------------
+      // CHECK POINTS
+      // -----------------------------------------------------
+
       if (state.userPoints <
           pointsNeeded) {
         await _showInsufficientPoints(
@@ -878,6 +1126,14 @@ class _RewardRedemptionPageState extends State<RewardRedemptionPage>
 
         return;
       }
+
+      // Store the original balance before deduction.
+      previousPoints =
+          state.userPoints;
+
+      // -----------------------------------------------------
+      // DEDUCT POINTS
+      // -----------------------------------------------------
 
       final success =
       state.redeemVoucher(
@@ -891,6 +1147,12 @@ class _RewardRedemptionPageState extends State<RewardRedemptionPage>
 
         return;
       }
+
+      pointsDeducted = true;
+
+      // -----------------------------------------------------
+      // INSERT REDEMPTION
+      // -----------------------------------------------------
 
       await DatabaseLink.client
           .from('reward_redemptions')
@@ -906,18 +1168,29 @@ class _RewardRedemptionPageState extends State<RewardRedemptionPage>
             .toIso8601String(),
       });
 
+      // -----------------------------------------------------
+      // UPDATE PROFILE XP
+      // -----------------------------------------------------
+
       await DatabaseLink.client
           .from('profiles')
           .update({
-        'xp': state.userPoints,
+        'xp':
+        state.userPoints,
       }).eq(
         'id',
         currentUser.id,
       );
 
+      // -----------------------------------------------------
+      // BUILD REDEEMED ITEM
+      // -----------------------------------------------------
+
       final item = {
-        'id': voucher['id'],
-        'type': 'voucher',
+        'id':
+        voucher['id'],
+        'type':
+        'voucher',
         'title':
         voucher['title']
             ?.toString() ??
@@ -945,13 +1218,19 @@ class _RewardRedemptionPageState extends State<RewardRedemptionPage>
         'expiry_date':
         voucher['expiry_date'],
         'image_url':
-        StorageHelper
-            .getVoucherUrl(
+        StorageHelper.getVoucherUrl(
           voucher['image_url']
               ?.toString() ??
               '',
         ),
+        'is_code_only':
+        voucher['is_code_only'] ??
+            false,
       };
+
+      // -----------------------------------------------------
+      // SUCCESS ANIMATION
+      // -----------------------------------------------------
 
       if (mounted) {
         await _showRedemptionAnimation(
@@ -959,7 +1238,15 @@ class _RewardRedemptionPageState extends State<RewardRedemptionPage>
         );
       }
 
+      // -----------------------------------------------------
+      // RELOAD
+      // -----------------------------------------------------
+
       await _loadData();
+
+      // -----------------------------------------------------
+      // SHOW CLAIM MODAL
+      // -----------------------------------------------------
 
       if (mounted) {
         _showClaimModal(
@@ -972,22 +1259,48 @@ class _RewardRedemptionPageState extends State<RewardRedemptionPage>
         'Voucher code redemption failed: $e',
       );
 
-      await _playErrorSound();
+      // -----------------------------------------------------
+      // RESTORE LOCAL POINTS
+      // -----------------------------------------------------
 
-      await _loadData();
-
-      if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(
-          SnackBar(
-            content: Text(
-              'Voucher redemption failed: $e',
-            ),
-            backgroundColor:
-            AppColors.pinkStreak,
-          ),
+      if (pointsDeducted &&
+          previousPoints != null) {
+        _restoreLocalPoints(
+          previousPoints!,
         );
       }
+
+      // -----------------------------------------------------
+      // DUPLICATE DATABASE CONSTRAINT
+      // -----------------------------------------------------
+
+      final errorText =
+      e.toString();
+
+      if (errorText.contains('23505') ||
+          errorText.contains(
+            'unique_user_voucher_redemption',
+          )) {
+        await _showAlreadyRedeemed();
+      } else {
+        await _playErrorSound();
+
+        if (mounted) {
+          ScaffoldMessenger.of(context)
+              .showSnackBar(
+            const SnackBar(
+              content: Text(
+                'Voucher redemption failed. '
+                    'Your points have been restored.',
+              ),
+              backgroundColor:
+              AppColors.pinkStreak,
+            ),
+          );
+        }
+      }
+
+      await _loadData();
     } finally {
       if (mounted) {
         setState(() {
@@ -1000,39 +1313,95 @@ class _RewardRedemptionPageState extends State<RewardRedemptionPage>
   // =========================================================
   // DISPLAY ITEMS
   // =========================================================
+  List<Map<String, dynamic>> _getDisplayedItems() {
+    // =========================================================
+    // HISTORY TAB
+    // =========================================================
 
-  List<Map<String, dynamic>>
-  _getDisplayedItems() {
     if (selectedTab == 'History') {
-      return _redemptionHistory;
+      return List<Map<String, dynamic>>.from(
+        _redemptionHistory,
+      );
     }
 
-    if (selectedTab == 'All Rewards' ||
-        selectedTab == 'Vouchers') {
-      return _vouchers;
-    }
+    // =========================================================
+    // NORMAL REWARD LIST
+    // =========================================================
 
-    return _vouchers.where((voucher) {
-      final category =
-      (voucher['category'] ??
-          'Vouchers')
-          .toString()
-          .toLowerCase();
+    List<Map<String, dynamic>> items =
+    List<Map<String, dynamic>>.from(
+      _vouchers,
+    );
 
-      final selected =
-      selectedTab.toLowerCase();
+    // =========================================================
+    // GET VOUCHER IDS ALREADY REDEEMED BY THIS USER
+    // =========================================================
 
-      // Allows:
-      // Food
-      // Food & Beverage
-      // Food / Dining
-      // etc.
-      return category == selected ||
-          category.contains(selected) ||
-          selected.contains(category);
+    final Set<String> redeemedVoucherIds =
+    _redemptionHistory
+        .map(
+          (history) =>
+          history['voucher_id']?.toString(),
+    )
+        .where(
+          (id) =>
+      id != null &&
+          id.isNotEmpty,
+    )
+        .cast<String>()
+        .toSet();
+
+    debugPrint(
+      'Already redeemed voucher IDs: $redeemedVoucherIds',
+    );
+
+    // =========================================================
+    // REMOVE ALREADY REDEEMED VOUCHERS
+    // =========================================================
+
+    items = items.where((voucher) {
+      final String? voucherId =
+      voucher['id']?.toString();
+
+      if (voucherId == null ||
+          voucherId.isEmpty) {
+        return true;
+      }
+
+      final bool alreadyRedeemed =
+      redeemedVoucherIds.contains(
+        voucherId,
+      );
+
+      if (alreadyRedeemed) {
+        debugPrint(
+          'Hiding already redeemed voucher: '
+              '$voucherId - ${voucher['title']}',
+        );
+      }
+
+      return !alreadyRedeemed;
     }).toList();
-  }
 
+    // =========================================================
+    // CATEGORY FILTER
+    // =========================================================
+
+    if (selectedTab != 'All Rewards') {
+      items = items.where((item) {
+        final String category =
+            item['category']
+                ?.toString()
+                .toLowerCase() ??
+                '';
+
+        return category ==
+            selectedTab.toLowerCase();
+      }).toList();
+    }
+
+    return items;
+  }
   // =========================================================
   // CATEGORY ICON
   // =========================================================
@@ -1114,7 +1483,8 @@ class _RewardRedemptionPageState extends State<RewardRedemptionPage>
                     BorderRadius.circular(
                       12,
                     ),
-                    border: Border.all(
+                    border:
+                    Border.all(
                       color:
                       selectedTab ==
                           'History'
@@ -1173,8 +1543,7 @@ class _RewardRedemptionPageState extends State<RewardRedemptionPage>
                 },
                 child: Container(
                   margin:
-                  const EdgeInsets
-                      .fromLTRB(
+                  const EdgeInsets.fromLTRB(
                     20,
                     4,
                     20,
@@ -1194,17 +1563,17 @@ class _RewardRedemptionPageState extends State<RewardRedemptionPage>
                     ),
                     border:
                     Border.all(
-                      color: AppColors
-                          .cardBorder,
+                      color:
+                      AppColors.cardBorder,
                     ),
                     boxShadow: [
                       BoxShadow(
-                        color: Colors
-                            .black
+                        color: Colors.black
                             .withOpacity(
                           0.05,
                         ),
-                        blurRadius: 16,
+                        blurRadius:
+                        16,
                         offset:
                         const Offset(
                           0,
@@ -1230,7 +1599,8 @@ class _RewardRedemptionPageState extends State<RewardRedemptionPage>
                               color:
                               AppColors
                                   .textGray,
-                              fontSize: 12,
+                              fontSize:
+                              12,
                             ),
                           ),
                           const SizedBox(
@@ -1243,7 +1613,8 @@ class _RewardRedemptionPageState extends State<RewardRedemptionPage>
                               color:
                               AppColors
                                   .textDark,
-                              fontSize: 24,
+                              fontSize:
+                              24,
                               fontWeight:
                               FontWeight
                                   .w800,
@@ -1284,7 +1655,6 @@ class _RewardRedemptionPageState extends State<RewardRedemptionPage>
 
               // =================================================
               // CATEGORY TABS
-              // History removed from here.
               // =================================================
 
               SingleChildScrollView(
@@ -1304,7 +1674,8 @@ class _RewardRedemptionPageState extends State<RewardRedemptionPage>
                     'Shopping',
                   ].map((tab) {
                     final selected =
-                        selectedTab == tab;
+                        selectedTab ==
+                            tab;
 
                     return Padding(
                       padding:
@@ -1314,7 +1685,8 @@ class _RewardRedemptionPageState extends State<RewardRedemptionPage>
                       ),
                       child:
                       _CategoryChip(
-                        label: tab,
+                        label:
+                        tab,
                         icon:
                         _getCategoryIcon(
                           tab,
@@ -1341,7 +1713,8 @@ class _RewardRedemptionPageState extends State<RewardRedemptionPage>
               // HISTORY HEADER
               // =================================================
 
-              if (selectedTab == 'History')
+              if (selectedTab ==
+                  'History')
                 Padding(
                   padding:
                   const EdgeInsets
@@ -1369,8 +1742,10 @@ class _RewardRedemptionPageState extends State<RewardRedemptionPage>
                             10,
                           ),
                         ),
-                        child: const Icon(
-                          Icons.history_rounded,
+                        child:
+                        const Icon(
+                          Icons
+                              .history_rounded,
                           color:
                           rewardBlue,
                           size: 20,
@@ -1386,9 +1761,11 @@ class _RewardRedemptionPageState extends State<RewardRedemptionPage>
                           color:
                           AppColors
                               .textDark,
-                          fontSize: 15,
+                          fontSize:
+                          15,
                           fontWeight:
-                          FontWeight.w800,
+                          FontWeight
+                              .w800,
                         ),
                       ),
                       const Spacer(),
@@ -1399,7 +1776,8 @@ class _RewardRedemptionPageState extends State<RewardRedemptionPage>
                           color:
                           AppColors
                               .textGray,
-                          fontSize: 11,
+                          fontSize:
+                          11,
                         ),
                       ),
                     ],
@@ -1410,7 +1788,8 @@ class _RewardRedemptionPageState extends State<RewardRedemptionPage>
               // VOUCHER CODE
               // =================================================
 
-              if (selectedTab != 'History')
+              if (selectedTab !=
+                  'History')
                 Padding(
                   padding:
                   const EdgeInsets
@@ -1434,17 +1813,18 @@ class _RewardRedemptionPageState extends State<RewardRedemptionPage>
                       ),
                       border:
                       Border.all(
-                        color: AppColors
+                        color:
+                        AppColors
                             .cardBorder,
                       ),
                       boxShadow: [
                         BoxShadow(
-                          color: Colors
-                              .black
+                          color: Colors.black
                               .withOpacity(
                             0.04,
                           ),
-                          blurRadius: 10,
+                          blurRadius:
+                          10,
                           offset:
                           const Offset(
                             0,
@@ -1533,7 +1913,8 @@ class _RewardRedemptionPageState extends State<RewardRedemptionPage>
                                 ? null
                                 : _showVoucherCodeDialog,
                             style:
-                            ElevatedButton.styleFrom(
+                            ElevatedButton
+                                .styleFrom(
                               backgroundColor:
                               rewardBlue,
                               foregroundColor:
@@ -1598,8 +1979,7 @@ class _RewardRedemptionPageState extends State<RewardRedemptionPage>
                     : displayedItems
                     .isEmpty
                     ? Center(
-                  child:
-                  Column(
+                  child: Column(
                     mainAxisSize:
                     MainAxisSize
                         .min,
@@ -1683,8 +2063,7 @@ class _RewardRedemptionPageState extends State<RewardRedemptionPage>
                   onRefresh:
                   _loadData,
                   child:
-                  ListView
-                      .builder(
+                  ListView.builder(
                     padding:
                     const EdgeInsets
                         .fromLTRB(
@@ -1712,15 +2091,13 @@ class _RewardRedemptionPageState extends State<RewardRedemptionPage>
 
                       final String
                       imgUrl =
-                          item[
-                          'image_url']
+                          item['image_url']
                               ?.toString() ??
                               '';
 
                       final String
                       category =
-                          item[
-                          'category']
+                          item['category']
                               ?.toString() ??
                               'Vouchers';
 
@@ -1808,7 +2185,8 @@ class _RewardRedemptionPageState extends State<RewardRedemptionPage>
         return Container(
           decoration:
           const BoxDecoration(
-            color: AppColors.card,
+            color:
+            AppColors.card,
             borderRadius:
             BorderRadius.vertical(
               top: Radius.circular(24),
@@ -1845,13 +2223,13 @@ class _RewardRedemptionPageState extends State<RewardRedemptionPage>
                   },
                   child: Container(
                     padding:
-                    const EdgeInsets
-                        .all(
+                    const EdgeInsets.all(
                       12,
                     ),
                     decoration:
                     const BoxDecoration(
-                      color: AppColors
+                      color:
+                      AppColors
                           .trailGreenSoft,
                       shape:
                       BoxShape.circle,
@@ -1860,17 +2238,16 @@ class _RewardRedemptionPageState extends State<RewardRedemptionPage>
                     const Icon(
                       Icons
                           .check_circle_rounded,
-                      color: AppColors
+                      color:
+                      AppColors
                           .trailGreen,
                       size: 40,
                     ),
                   ),
                 ),
-
                 const SizedBox(
                   height: 12,
                 ),
-
                 const Text(
                   'Voucher Claimed!',
                   style:
@@ -1878,35 +2255,32 @@ class _RewardRedemptionPageState extends State<RewardRedemptionPage>
                     fontSize: 18,
                     fontWeight:
                     FontWeight.w800,
-                    color: AppColors
+                    color:
+                    AppColors
                         .textDark,
                   ),
                 ),
-
                 const SizedBox(
                   height: 4,
                 ),
-
                 Text(
                   '$title ($provider)',
                   textAlign:
                   TextAlign.center,
                   style:
                   const TextStyle(
-                    color: AppColors
+                    color:
+                    AppColors
                         .textGray,
                     fontSize: 13,
                   ),
                 ),
-
                 const SizedBox(
                   height: 16,
                 ),
-
                 Container(
                   padding:
-                  const EdgeInsets
-                      .all(
+                  const EdgeInsets.all(
                     16,
                   ),
                   decoration:
@@ -1919,13 +2293,15 @@ class _RewardRedemptionPageState extends State<RewardRedemptionPage>
                     ),
                     border:
                     Border.all(
-                      color: AppColors
+                      color:
+                      AppColors
                           .cardBorder,
                     ),
                   ),
                   child: Column(
                     children: [
-                      if (imageUrl.isNotEmpty)
+                      if (imageUrl
+                          .isNotEmpty)
                         ClipRRect(
                           borderRadius:
                           BorderRadius
@@ -1949,8 +2325,7 @@ class _RewardRedemptionPageState extends State<RewardRedemptionPage>
                               return Container(
                                 height: 160,
                                 width:
-                                double
-                                    .infinity,
+                                double.infinity,
                                 decoration:
                                 BoxDecoration(
                                   color:
@@ -1967,18 +2342,18 @@ class _RewardRedemptionPageState extends State<RewardRedemptionPage>
                                       .confirmation_number_rounded,
                                   color:
                                   rewardBlue,
-                                  size: 48,
+                                  size:
+                                  48,
                                 ),
                               );
                             },
                           ),
                         ),
-
-                      if (imageUrl.isNotEmpty)
+                      if (imageUrl
+                          .isNotEmpty)
                         const SizedBox(
                           height: 16,
                         ),
-
                       SizedBox(
                         width: 140,
                         height: 140,
@@ -1986,17 +2361,16 @@ class _RewardRedemptionPageState extends State<RewardRedemptionPage>
                         CustomPaint(
                           painter:
                           QrCodePainter(
-                            code: code,
+                            code:
+                            code,
                             color:
                             rewardBlue,
                           ),
                         ),
                       ),
-
                       const SizedBox(
                         height: 12,
                       ),
-
                       const Text(
                         'Present QR to cashier or use code:',
                         textAlign:
@@ -2004,20 +2378,20 @@ class _RewardRedemptionPageState extends State<RewardRedemptionPage>
                         style:
                         TextStyle(
                           fontSize: 10,
-                          color: AppColors
+                          color:
+                          AppColors
                               .textGray,
                         ),
                       ),
-
                       const SizedBox(
                         height: 6,
                       ),
-
                       Container(
                         padding:
                         const EdgeInsets
                             .symmetric(
-                          horizontal: 16,
+                          horizontal:
+                          16,
                           vertical: 8,
                         ),
                         decoration:
@@ -2025,7 +2399,8 @@ class _RewardRedemptionPageState extends State<RewardRedemptionPage>
                           color:
                           rewardBlueSoft,
                           borderRadius:
-                          BorderRadius.circular(
+                          BorderRadius
+                              .circular(
                             8,
                           ),
                         ),
@@ -2036,24 +2411,24 @@ class _RewardRedemptionPageState extends State<RewardRedemptionPage>
                           TextAlign.center,
                           style:
                           const TextStyle(
-                            fontSize: 18,
+                            fontSize:
+                            18,
                             fontWeight:
                             FontWeight
                                 .w800,
                             color:
                             rewardBlue,
-                            letterSpacing: 2,
+                            letterSpacing:
+                            2,
                           ),
                         ),
                       ),
                     ],
                   ),
                 ),
-
                 const SizedBox(
                   height: 20,
                 ),
-
                 SizedBox(
                   width:
                   double.infinity,
@@ -2090,12 +2465,12 @@ class _RewardRedemptionPageState extends State<RewardRedemptionPage>
                       style:
                       TextStyle(
                         fontWeight:
-                        FontWeight.w700,
+                        FontWeight
+                            .w700,
                       ),
                     ),
                   ),
                 ),
-
                 SizedBox(
                   height:
                   MediaQuery.of(
@@ -2118,6 +2493,7 @@ class _RewardRedemptionPageState extends State<RewardRedemptionPage>
 class _GiftRedemptionAnimation
     extends StatefulWidget {
   final Map<String, dynamic> item;
+
   final Future<void> Function()
   onSuccess;
 
@@ -2133,9 +2509,8 @@ class _GiftRedemptionAnimation
 }
 
 class _GiftRedemptionAnimationState
-    extends State<
-        _GiftRedemptionAnimation> with
-    SingleTickerProviderStateMixin {
+    extends State<_GiftRedemptionAnimation>
+    with SingleTickerProviderStateMixin {
   late AnimationController
   _controller;
 
@@ -2155,26 +2530,20 @@ class _GiftRedemptionAnimationState
           ),
         );
 
-    // =========================================================
-    // SUCCESS SOUND
-    // =========================================================
-
     _controller.addListener(() {
       if (!mounted) return;
 
-      if (_controller.value >= 0.30 &&
+      if (_controller.value >=
+          0.30 &&
           !_hasOpened) {
         _hasOpened = true;
 
-        HapticFeedback.heavyImpact();
+        HapticFeedback
+            .heavyImpact();
 
         widget.onSuccess();
       }
     });
-
-    // =========================================================
-    // CLOSE
-    // =========================================================
 
     _controller.addStatusListener(
           (status) {
@@ -2232,14 +2601,18 @@ class _GiftRedemptionAnimationState
     final List<Widget> particles =
     [];
 
-    for (int i = 0; i < 22; i++) {
+    for (int i = 0;
+    i < 22;
+    i++) {
       final double angle =
           (i / 22) *
               math.pi *
               2;
 
       final double distance =
-          25 + progress * 150;
+          25 +
+              progress *
+                  150;
 
       final double x =
           math.cos(angle) *
@@ -2271,8 +2644,10 @@ class _GiftRedemptionAnimationState
               angle: rotation,
               child: Icon(
                 i % 2 == 0
-                    ? Icons.star_rounded
-                    : Icons.auto_awesome,
+                    ? Icons
+                    .star_rounded
+                    : Icons
+                    .auto_awesome,
                 color: i % 3 == 0
                     ? AppColors
                     .xpOrange
@@ -2300,10 +2675,13 @@ class _GiftRedemptionAnimationState
       BuildContext context,
       ) {
     return Material(
-      color: Colors.transparent,
+      color:
+      Colors.transparent,
       child: Center(
-        child: AnimatedBuilder(
-          animation: _controller,
+        child:
+        AnimatedBuilder(
+          animation:
+          _controller,
           builder: (
               context,
               child,
@@ -2323,13 +2701,14 @@ class _GiftRedemptionAnimationState
                 1.0,
               );
 
-              shake = math.sin(
-                progress *
-                    math.pi *
-                    8,
-              ) *
-                  9 *
-                  (1 - progress);
+              shake =
+                  math.sin(
+                    progress *
+                        math.pi *
+                        8,
+                  ) *
+                      9 *
+                      (1 - progress);
             }
 
             double lidY = 0;
@@ -2375,11 +2754,13 @@ class _GiftRedemptionAnimationState
 
               voucherY =
                   70 -
-                      curved * 170;
+                      curved *
+                          170;
 
               voucherScale =
                   0.15 +
-                      curved * 0.85;
+                      curved *
+                          0.85;
 
               voucherOpacity =
                   progress.clamp(
@@ -2388,7 +2769,8 @@ class _GiftRedemptionAnimationState
                   );
             }
 
-            double checkScale = 0;
+            double checkScale =
+            0;
 
             if (value >= 0.70) {
               final double progress =
@@ -2407,7 +2789,8 @@ class _GiftRedemptionAnimationState
                   );
             }
 
-            double textOpacity = 0;
+            double textOpacity =
+            0;
 
             if (value >= 0.78) {
               textOpacity =
@@ -2436,8 +2819,10 @@ class _GiftRedemptionAnimationState
 
                   Positioned(
                     top:
-                    75 + voucherY,
-                    child: Opacity(
+                    75 +
+                        voucherY,
+                    child:
+                    Opacity(
                       opacity:
                       voucherOpacity,
                       child:
@@ -2446,8 +2831,10 @@ class _GiftRedemptionAnimationState
                         voucherScale,
                         child:
                         Container(
-                          width: 230,
-                          height: 105,
+                          width:
+                          230,
+                          height:
+                          105,
                           padding:
                           const EdgeInsets
                               .all(
@@ -2477,16 +2864,18 @@ class _GiftRedemptionAnimationState
                               ),
                             ],
                           ),
-                          child:
-                          Row(
+                          child: Row(
                             children: [
                               Container(
-                                width: 68,
-                                height: 68,
+                                width:
+                                68,
+                                height:
+                                68,
                                 decoration:
                                 BoxDecoration(
                                   color:
-                                  AppColors.blueInfoSoft,
+                                  AppColors
+                                      .blueInfoSoft,
                                   borderRadius:
                                   BorderRadius
                                       .circular(
@@ -2498,8 +2887,10 @@ class _GiftRedemptionAnimationState
                                   Icons
                                       .local_offer_rounded,
                                   color:
-                                  AppColors.blueInfo,
-                                  size: 34,
+                                  AppColors
+                                      .blueInfo,
+                                  size:
+                                  34,
                                 ),
                               ),
                               const SizedBox(
@@ -2573,7 +2964,8 @@ class _GiftRedemptionAnimationState
                     bottom: 85,
                     child:
                     Transform.translate(
-                      offset: Offset(
+                      offset:
+                      Offset(
                         shake,
                         0,
                       ),
@@ -2590,12 +2982,15 @@ class _GiftRedemptionAnimationState
                               bottom: 0,
                               child:
                               Container(
-                                width: 155,
-                                height: 105,
+                                width:
+                                155,
+                                height:
+                                105,
                                 decoration:
                                 BoxDecoration(
                                   color:
-                                  AppColors.blueInfo,
+                                  AppColors
+                                      .blueInfo,
                                   borderRadius:
                                   const BorderRadius
                                       .vertical(
@@ -2626,9 +3021,12 @@ class _GiftRedemptionAnimationState
                                 Stack(
                                   children: [
                                     Positioned(
-                                      left: 63,
-                                      top: 0,
-                                      bottom: 0,
+                                      left:
+                                      63,
+                                      top:
+                                      0,
+                                      bottom:
+                                      0,
                                       child:
                                       Container(
                                         width:
@@ -2639,9 +3037,12 @@ class _GiftRedemptionAnimationState
                                       ),
                                     ),
                                     Positioned(
-                                      left: 0,
-                                      right: 0,
-                                      top: 40,
+                                      left:
+                                      0,
+                                      right:
+                                      0,
+                                      top:
+                                      40,
                                       child:
                                       Container(
                                         height:
@@ -2667,9 +3068,9 @@ class _GiftRedemptionAnimationState
                                 ),
                               ),
                             ),
-
                             Positioned(
-                              bottom: 98,
+                              bottom:
+                              98,
                               child:
                               Transform
                                   .translate(
@@ -2680,8 +3081,10 @@ class _GiftRedemptionAnimationState
                                 ),
                                 child:
                                 Container(
-                                  width: 175,
-                                  height: 40,
+                                  width:
+                                  175,
+                                  height:
+                                  40,
                                   decoration:
                                   BoxDecoration(
                                     color:
@@ -2699,7 +3102,8 @@ class _GiftRedemptionAnimationState
                                       Positioned(
                                         left:
                                         73,
-                                        top: 0,
+                                        top:
+                                        0,
                                         bottom:
                                         0,
                                         child:
@@ -2716,10 +3120,10 @@ class _GiftRedemptionAnimationState
                                 ),
                               ),
                             ),
-
                             Positioned(
                               bottom:
-                              130 + lidY,
+                              130 +
+                                  lidY,
                               child:
                               Row(
                                 children: [
@@ -2729,7 +3133,8 @@ class _GiftRedemptionAnimationState
                                     -0.45,
                                     child:
                                     Container(
-                                      width: 42,
+                                      width:
+                                      42,
                                       height:
                                       30,
                                       decoration:
@@ -2746,7 +3151,8 @@ class _GiftRedemptionAnimationState
                                     ),
                                   ),
                                   Container(
-                                    width: 22,
+                                    width:
+                                    22,
                                     height:
                                     22,
                                     decoration:
@@ -2765,7 +3171,8 @@ class _GiftRedemptionAnimationState
                                     0.45,
                                     child:
                                     Container(
-                                      width: 42,
+                                      width:
+                                      42,
                                       height:
                                       30,
                                       decoration:
@@ -2806,7 +3213,8 @@ class _GiftRedemptionAnimationState
                         height: 64,
                         decoration:
                         const BoxDecoration(
-                          color: AppColors
+                          color:
+                          AppColors
                               .trailGreen,
                           shape:
                           BoxShape.circle,
@@ -2826,7 +3234,8 @@ class _GiftRedemptionAnimationState
                     bottom: 0,
                     left: 20,
                     right: 20,
-                    child: Opacity(
+                    child:
+                    Opacity(
                       opacity:
                       textOpacity,
                       child:
@@ -2838,9 +3247,11 @@ class _GiftRedemptionAnimationState
                         TextStyle(
                           color:
                           Colors.white,
-                          fontSize: 20,
+                          fontSize:
+                          20,
                           fontWeight:
-                          FontWeight.w800,
+                          FontWeight
+                              .w800,
                         ),
                       ),
                     ),
@@ -2882,9 +3293,11 @@ class _CategoryChip
       const Duration(
         milliseconds: 220,
       ),
-      curve: Curves.easeOut,
+      curve:
+      Curves.easeOut,
       child: Material(
-        color: Colors.transparent,
+        color:
+        Colors.transparent,
         child: InkWell(
           onTap: onTap,
           borderRadius:
@@ -2901,7 +3314,8 @@ class _CategoryChip
             decoration:
             BoxDecoration(
               color: selected
-                  ? AppColors.blueInfo
+                  ? AppColors
+                  .blueInfo
                   : AppColors.card,
               borderRadius:
               BorderRadius.circular(
@@ -2910,18 +3324,21 @@ class _CategoryChip
               border:
               Border.all(
                 color: selected
-                    ? AppColors.blueInfo
+                    ? AppColors
+                    .blueInfo
                     : AppColors
                     .cardBorder,
               ),
               boxShadow: selected
                   ? [
                 BoxShadow(
-                  color: AppColors.blueInfo
+                  color: AppColors
+                      .blueInfo
                       .withOpacity(
                     0.18,
                   ),
-                  blurRadius: 8,
+                  blurRadius:
+                  8,
                   offset:
                   const Offset(
                     0,
@@ -3042,7 +3459,8 @@ class _RewardCard
       BuildContext context,
       ) {
     return Material(
-      color: Colors.transparent,
+      color:
+      Colors.transparent,
       child: InkWell(
         onTap: isHistory
             ? onHistoryTap
@@ -3075,7 +3493,8 @@ class _RewardCard
                     .withOpacity(
                   0.05,
                 ),
-                blurRadius: 12,
+                blurRadius:
+                12,
                 offset:
                 const Offset(
                   0,
@@ -3100,22 +3519,27 @@ class _RewardCard
                   decoration:
                   BoxDecoration(
                     color:
-                    AppColors.blueInfo,
+                    AppColors
+                        .blueInfo,
                     borderRadius:
-                    BorderRadius.circular(
+                    BorderRadius
+                        .circular(
                       12,
                     ),
                   ),
-                  child: ClipRRect(
+                  child:
+                  ClipRRect(
                     borderRadius:
-                    BorderRadius.circular(
+                    BorderRadius
+                        .circular(
                       12,
                     ),
-                    child:
-                    imgUrl.isNotEmpty
+                    child: imgUrl
+                        .isNotEmpty
                         ? Image.network(
                       imgUrl,
-                      fit: BoxFit.cover,
+                      fit:
+                      BoxFit.cover,
                       errorBuilder:
                           (
                           _,
@@ -3125,7 +3549,8 @@ class _RewardCard
                         return Icon(
                           _categoryIcon(),
                           color:
-                          AppColors.blueInfo,
+                          AppColors
+                              .blueInfo,
                           size:
                           26,
                         );
@@ -3134,7 +3559,8 @@ class _RewardCard
                         : Icon(
                       _categoryIcon(),
                       color:
-                      AppColors.blueInfo,
+                      AppColors
+                          .blueInfo,
                       size: 26,
                     ),
                   ),
@@ -3169,12 +3595,13 @@ class _RewardCard
                       const TextStyle(
                         fontWeight:
                         FontWeight.w700,
-                        fontSize: 13,
-                        color: AppColors
+                        fontSize:
+                        13,
+                        color:
+                        AppColors
                             .textDark,
                       ),
                     ),
-
                     Text(
                       'at ${item['provider']?.toString() ?? 'Local Partner'}',
                       maxLines: 1,
@@ -3183,12 +3610,13 @@ class _RewardCard
                           .ellipsis,
                       style:
                       const TextStyle(
-                        color: AppColors
+                        color:
+                        AppColors
                             .textGray,
-                        fontSize: 11,
+                        fontSize:
+                        11,
                       ),
                     ),
-
                     if (isHistory)
                       Padding(
                         padding:
@@ -3223,11 +3651,9 @@ class _RewardCard
                           ],
                         ),
                       ),
-
                     const SizedBox(
                       height: 5,
                     ),
-
                     Row(
                       children: [
                         Flexible(
@@ -3236,8 +3662,10 @@ class _RewardCard
                             padding:
                             const EdgeInsets
                                 .symmetric(
-                              horizontal: 7,
-                              vertical: 3,
+                              horizontal:
+                              7,
+                              vertical:
+                              3,
                             ),
                             decoration:
                             BoxDecoration(
@@ -3280,13 +3708,15 @@ class _RewardCard
                             padding:
                             const EdgeInsets
                                 .symmetric(
-                              horizontal: 7,
-                              vertical: 3,
+                              horizontal:
+                              7,
+                              vertical:
+                              3,
                             ),
                             decoration:
                             BoxDecoration(
-                              color:
-                              AppColors.blueInfoSoft,
+                              color: AppColors
+                                  .blueInfoSoft,
                               borderRadius:
                               BorderRadius
                                   .circular(
@@ -3304,7 +3734,8 @@ class _RewardCard
                               style:
                               const TextStyle(
                                 color:
-                                AppColors.blueInfo,
+                                AppColors
+                                    .blueInfo,
                                 fontWeight:
                                 FontWeight
                                     .w600,
@@ -3334,13 +3765,16 @@ class _RewardCard
                   child:
                   ElevatedButton(
                     style:
-                    ElevatedButton.styleFrom(
+                    ElevatedButton
+                        .styleFrom(
                       backgroundColor:
-                      AppColors.blueInfo,
+                      AppColors
+                          .blueInfo,
                       foregroundColor:
                       Colors.white,
                       disabledBackgroundColor:
-                      AppColors.blueInfo
+                      AppColors
+                          .blueInfo
                           .withOpacity(
                         0.5,
                       ),
@@ -3375,8 +3809,8 @@ class _RewardCard
                       CircularProgressIndicator(
                         strokeWidth:
                         2,
-                        color: Colors
-                            .white,
+                        color:
+                        Colors.white,
                       ),
                     )
                         : const Text(
@@ -3406,7 +3840,8 @@ class _RewardCard
                     color: AppColors
                         .trailGreenSoft,
                     borderRadius:
-                    BorderRadius.circular(
+                    BorderRadius
+                        .circular(
                       10,
                     ),
                   ),
@@ -3414,8 +3849,7 @@ class _RewardCard
                   const Icon(
                     Icons
                         .history_rounded,
-                    color:
-                    AppColors
+                    color: AppColors
                         .trailGreen,
                     size: 18,
                   ),
@@ -3458,7 +3892,10 @@ class QrCodePainter
     _drawFinderPattern(
       canvas,
       paint,
-      const Offset(0, 0),
+      const Offset(
+        0,
+        0,
+      ),
       tileSize * 5,
     );
 
@@ -3495,9 +3932,12 @@ class QrCodePainter
       for (int c = 0;
       c < 15;
       c++) {
-        if ((r < 5 && c < 5) ||
-            (r < 5 && c >= 10) ||
-            (r >= 10 && c < 5)) {
+        if ((r < 5 &&
+            c < 5) ||
+            (r < 5 &&
+                c >= 10) ||
+            (r >= 10 &&
+                c < 5)) {
           continue;
         }
 
@@ -3506,14 +3946,13 @@ class QrCodePainter
                 c +
                 bytes[
                 r %
-                    bytes
-                        .length] +
+                    bytes.length] +
                 bytes[
                 c %
-                    bytes
-                        .length];
+                    bytes.length];
 
-        if (hashVal % 2 == 0) {
+        if (hashVal % 2 ==
+            0) {
           canvas.drawRect(
             Rect.fromLTWH(
               c * tileSize,
@@ -3545,7 +3984,8 @@ class QrCodePainter
     );
 
     final whitePaint = Paint()
-      ..color = Colors.white;
+      ..color =
+          Colors.white;
 
     final double innerMargin =
         size * 0.2;
@@ -3584,7 +4024,8 @@ class QrCodePainter
 
   @override
   bool shouldRepaint(
-      covariant CustomPainter oldDelegate,
+      covariant CustomPainter
+      oldDelegate,
       ) {
     return false;
   }

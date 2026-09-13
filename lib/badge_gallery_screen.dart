@@ -21,6 +21,22 @@ class BadgeGalleryScreen extends StatefulWidget {
 class _BadgeGalleryScreenState extends State<BadgeGalleryScreen> {
   static const String _bucketName = 'Badges';
 
+  // =============================================================
+  // BADGE IMAGE SIZE
+  // Original badge artwork:
+  // Width  = 204 px
+  // Height = 279 px
+  //
+  // Keep this ratio throughout the admin interface so the badge
+  // is displayed without stretching or cropping.
+  // =============================================================
+
+  static const double _badgeWidth = 204;
+  static const double _badgeHeight = 279;
+
+  static const double _badgeAspectRatio =
+      _badgeWidth / _badgeHeight;
+
   final ImagePicker _imagePicker = ImagePicker();
 
   bool _loading = true;
@@ -50,15 +66,24 @@ class _BadgeGalleryScreenState extends State<BadgeGalleryScreen> {
           .select(
         'id, name, description, icon_name, created_at, image_url, xp_required',
       )
-          .order('xp_required', ascending: true);
+          .order(
+        'xp_required',
+        ascending: true,
+      );
 
       final List<Map<String, dynamic>> loadedBadges =
       List<Map<String, dynamic>>.from(response);
 
-      debugPrint('==========================================');
+      debugPrint(
+        '==========================================',
+      );
       debugPrint('ADMIN BADGE MANAGEMENT');
-      debugPrint('Badges loaded: ${loadedBadges.length}');
-      debugPrint('==========================================');
+      debugPrint(
+        'Badges loaded: ${loadedBadges.length}',
+      );
+      debugPrint(
+        '==========================================',
+      );
 
       if (!mounted) return;
 
@@ -67,11 +92,15 @@ class _BadgeGalleryScreenState extends State<BadgeGalleryScreen> {
         _loading = false;
       });
     } catch (e, stackTrace) {
-      debugPrint('==========================================');
+      debugPrint(
+        '==========================================',
+      );
       debugPrint('ERROR LOADING BADGES');
       debugPrint('$e');
       debugPrint('$stackTrace');
-      debugPrint('==========================================');
+      debugPrint(
+        '==========================================',
+      );
 
       if (!mounted) return;
 
@@ -98,7 +127,9 @@ class _BadgeGalleryScreenState extends State<BadgeGalleryScreen> {
         imageQuality: 90,
       );
     } catch (e) {
-      debugPrint('Image picker error: $e');
+      debugPrint(
+        'Image picker error: $e',
+      );
 
       _showMessage(
         'Unable to select image.',
@@ -117,18 +148,28 @@ class _BadgeGalleryScreenState extends State<BadgeGalleryScreen> {
       XFile image,
       String badgeId,
       ) async {
-    final Uint8List bytes = await image.readAsBytes();
+    final Uint8List bytes =
+    await image.readAsBytes();
 
     final String originalName = image.name;
 
-    final String extension = originalName.contains('.')
-        ? originalName.split('.').last.toLowerCase()
+    final String extension =
+    originalName.contains('.')
+        ? originalName
+        .split('.')
+        .last
+        .toLowerCase()
         : 'jpg';
 
-    final String fileName = 'badge_$badgeId.$extension';
+    final String fileName =
+        'badge_$badgeId.$extension';
 
-    debugPrint('Uploading badge image...');
-    debugPrint('File: $fileName');
+    debugPrint(
+      'Uploading badge image...',
+    );
+    debugPrint(
+      'File: $fileName',
+    );
 
     await DatabaseLink.client.storage
         .from(_bucketName)
@@ -137,12 +178,17 @@ class _BadgeGalleryScreenState extends State<BadgeGalleryScreen> {
       bytes,
     );
 
-    final String publicUrl = DatabaseLink.client.storage
+    final String publicUrl =
+    DatabaseLink.client.storage
         .from(_bucketName)
         .getPublicUrl(fileName);
 
-    debugPrint('Badge image uploaded.');
-    debugPrint('URL: $publicUrl');
+    debugPrint(
+      'Badge image uploaded.',
+    );
+    debugPrint(
+      'URL: $publicUrl',
+    );
 
     return publicUrl;
   }
@@ -154,19 +200,22 @@ class _BadgeGalleryScreenState extends State<BadgeGalleryScreen> {
   Future<void> _deleteStorageImage(
       String? imageUrl,
       ) async {
-    if (imageUrl == null || imageUrl.trim().isEmpty) {
+    if (imageUrl == null ||
+        imageUrl.trim().isEmpty) {
       return;
     }
 
     try {
-      final Uri uri = Uri.parse(imageUrl);
+      final Uri uri =
+      Uri.parse(imageUrl);
 
       final String path = uri.path;
 
       const String marker =
           '/storage/v1/object/public/Badges/';
 
-      final int markerIndex = path.indexOf(marker);
+      final int markerIndex =
+      path.indexOf(marker);
 
       if (markerIndex == -1) {
         debugPrint(
@@ -175,7 +224,8 @@ class _BadgeGalleryScreenState extends State<BadgeGalleryScreen> {
         return;
       }
 
-      final String fileName = Uri.decodeComponent(
+      final String fileName =
+      Uri.decodeComponent(
         path.substring(
           markerIndex + marker.length,
         ),
@@ -193,7 +243,9 @@ class _BadgeGalleryScreenState extends State<BadgeGalleryScreen> {
           .from(_bucketName)
           .remove([fileName]);
 
-      debugPrint('Storage image deleted.');
+      debugPrint(
+        'Storage image deleted.',
+      );
     } catch (e) {
       debugPrint(
         'Storage image deletion failed: $e',
@@ -206,17 +258,25 @@ class _BadgeGalleryScreenState extends State<BadgeGalleryScreen> {
   // =============================================================
 
   Future<void> _createBadge() async {
-    final result = await _showBadgeForm();
+    final result =
+    await _showBadgeForm();
 
     if (result == null) {
       return;
     }
 
     try {
-      final String name = result['name'];
-      final String description = result['description'];
-      final int xpRequired = result['xp_required'];
-      final XFile? image = result['image'];
+      final String name =
+      result['name'];
+
+      final String description =
+      result['description'];
+
+      final int xpRequired =
+      result['xp_required'];
+
+      final XFile? image =
+      result['image'];
 
       if (name.trim().isEmpty) {
         _showMessage(
@@ -238,24 +298,28 @@ class _BadgeGalleryScreenState extends State<BadgeGalleryScreen> {
       // Create database record first
       // ---------------------------------------------------------
 
-      final inserted = await DatabaseLink.client
+      final inserted =
+      await DatabaseLink.client
           .from('badges')
           .insert({
         'name': name.trim(),
-        'description': description.trim(),
+        'description':
+        description.trim(),
         'icon_name': 'medal',
         'xp_required': xpRequired,
       })
           .select()
           .single();
 
-      final String badgeId = inserted['id'].toString();
+      final String badgeId =
+      inserted['id'].toString();
 
       // ---------------------------------------------------------
       // Upload image
       // ---------------------------------------------------------
 
-      final String imageUrl = await _uploadBadgeImage(
+      final String imageUrl =
+      await _uploadBadgeImage(
         image,
         badgeId,
       );
@@ -269,7 +333,10 @@ class _BadgeGalleryScreenState extends State<BadgeGalleryScreen> {
           .update({
         'image_url': imageUrl,
       })
-          .eq('id', badgeId);
+          .eq(
+        'id',
+        badgeId,
+      );
 
       _showMessage(
         'Badge created successfully.',
@@ -277,11 +344,17 @@ class _BadgeGalleryScreenState extends State<BadgeGalleryScreen> {
 
       await _loadBadges();
     } catch (e, stackTrace) {
-      debugPrint('==========================================');
-      debugPrint('CREATE BADGE ERROR');
+      debugPrint(
+        '==========================================',
+      );
+      debugPrint(
+        'CREATE BADGE ERROR',
+      );
       debugPrint('$e');
       debugPrint('$stackTrace');
-      debugPrint('==========================================');
+      debugPrint(
+        '==========================================',
+      );
 
       _showMessage(
         'Failed to create badge: $e',
@@ -297,7 +370,8 @@ class _BadgeGalleryScreenState extends State<BadgeGalleryScreen> {
   Future<void> _updateBadge(
       Map<String, dynamic> badge,
       ) async {
-    final result = await _showBadgeForm(
+    final result =
+    await _showBadgeForm(
       badge: badge,
     );
 
@@ -306,12 +380,20 @@ class _BadgeGalleryScreenState extends State<BadgeGalleryScreen> {
     }
 
     try {
-      final String badgeId = badge['id'].toString();
+      final String badgeId =
+      badge['id'].toString();
 
-      final String name = result['name'];
-      final String description = result['description'];
-      final int xpRequired = result['xp_required'];
-      final XFile? newImage = result['image'];
+      final String name =
+      result['name'];
+
+      final String description =
+      result['description'];
+
+      final int xpRequired =
+      result['xp_required'];
+
+      final XFile? newImage =
+      result['image'];
 
       if (name.trim().isEmpty) {
         _showMessage(
@@ -321,16 +403,20 @@ class _BadgeGalleryScreenState extends State<BadgeGalleryScreen> {
         return;
       }
 
-      String? imageUrl = badge['image_url']?.toString();
+      String? imageUrl =
+      badge['image_url']?.toString();
 
       // ---------------------------------------------------------
       // Replace image if a new image was selected
       // ---------------------------------------------------------
 
       if (newImage != null) {
-        await _deleteStorageImage(imageUrl);
+        await _deleteStorageImage(
+          imageUrl,
+        );
 
-        imageUrl = await _uploadBadgeImage(
+        imageUrl =
+        await _uploadBadgeImage(
           newImage,
           badgeId,
         );
@@ -344,11 +430,15 @@ class _BadgeGalleryScreenState extends State<BadgeGalleryScreen> {
           .from('badges')
           .update({
         'name': name.trim(),
-        'description': description.trim(),
+        'description':
+        description.trim(),
         'xp_required': xpRequired,
         'image_url': imageUrl,
       })
-          .eq('id', badgeId);
+          .eq(
+        'id',
+        badgeId,
+      );
 
       _showMessage(
         'Badge updated successfully.',
@@ -356,11 +446,17 @@ class _BadgeGalleryScreenState extends State<BadgeGalleryScreen> {
 
       await _loadBadges();
     } catch (e, stackTrace) {
-      debugPrint('==========================================');
-      debugPrint('UPDATE BADGE ERROR');
+      debugPrint(
+        '==========================================',
+      );
+      debugPrint(
+        'UPDATE BADGE ERROR',
+      );
       debugPrint('$e');
       debugPrint('$stackTrace');
-      debugPrint('==========================================');
+      debugPrint(
+        '==========================================',
+      );
 
       _showMessage(
         'Failed to update badge: $e',
@@ -377,9 +473,11 @@ class _BadgeGalleryScreenState extends State<BadgeGalleryScreen> {
       Map<String, dynamic> badge,
       ) async {
     final String badgeName =
-        badge['name']?.toString() ?? 'this badge';
+        badge['name']?.toString() ??
+            'this badge';
 
-    final bool? confirmed = await showDialog<bool>(
+    final bool? confirmed =
+    await showDialog<bool>(
       context: context,
       builder: (context) {
         return AlertDialog(
@@ -387,24 +485,34 @@ class _BadgeGalleryScreenState extends State<BadgeGalleryScreen> {
             'Delete Badge',
           ),
           content: Text(
-            'Are you sure you want to delete "$badgeName"?\n\n'
-                'The badge record and its image will be permanently deleted.',
+            'Are you sure you want to delete '
+                '"$badgeName"?\n\n'
+                'The badge record and its image '
+                'will be permanently deleted.',
           ),
           actions: [
             TextButton(
               onPressed: () {
-                Navigator.pop(context, false);
+                Navigator.pop(
+                  context,
+                  false,
+                );
               },
               child: const Text(
                 'Cancel',
               ),
             ),
             FilledButton(
-              style: FilledButton.styleFrom(
-                backgroundColor: Colors.red,
+              style:
+              FilledButton.styleFrom(
+                backgroundColor:
+                Colors.red,
               ),
               onPressed: () {
-                Navigator.pop(context, true);
+                Navigator.pop(
+                  context,
+                  true,
+                );
               },
               child: const Text(
                 'Delete',
@@ -441,7 +549,10 @@ class _BadgeGalleryScreenState extends State<BadgeGalleryScreen> {
       await DatabaseLink.client
           .from('badges')
           .delete()
-          .eq('id', badgeId);
+          .eq(
+        'id',
+        badgeId,
+      );
 
       _showMessage(
         'Badge deleted successfully.',
@@ -449,11 +560,17 @@ class _BadgeGalleryScreenState extends State<BadgeGalleryScreen> {
 
       await _loadBadges();
     } catch (e, stackTrace) {
-      debugPrint('==========================================');
-      debugPrint('DELETE BADGE ERROR');
+      debugPrint(
+        '==========================================',
+      );
+      debugPrint(
+        'DELETE BADGE ERROR',
+      );
       debugPrint('$e');
       debugPrint('$stackTrace');
-      debugPrint('==========================================');
+      debugPrint(
+        '==========================================',
+      );
 
       _showMessage(
         'Failed to delete badge: $e',
@@ -469,26 +586,39 @@ class _BadgeGalleryScreenState extends State<BadgeGalleryScreen> {
   Future<Map<String, dynamic>?> _showBadgeForm({
     Map<String, dynamic>? badge,
   }) async {
-    final bool isEditing = badge != null;
+    final bool isEditing =
+        badge != null;
 
-    final TextEditingController nameController =
+    final TextEditingController
+    nameController =
     TextEditingController(
-      text: badge?['name']?.toString() ?? '',
+      text:
+      badge?['name']?.toString() ??
+          '',
     );
 
-    final TextEditingController descriptionController =
+    final TextEditingController
+    descriptionController =
     TextEditingController(
-      text: badge?['description']?.toString() ?? '',
+      text: badge?['description']
+          ?.toString() ??
+          '',
     );
 
-    final TextEditingController xpController =
+    final TextEditingController
+    xpController =
     TextEditingController(
-      text: badge?['xp_required']?.toString() ?? '0',
+      text:
+      badge?['xp_required']
+          ?.toString() ??
+          '0',
     );
 
     XFile? selectedImage;
 
-    final result = await showDialog<Map<String, dynamic>>(
+    final result =
+    await showDialog<
+        Map<String, dynamic>>(
       context: context,
       barrierDismissible: false,
       builder: (dialogContext) {
@@ -498,24 +628,30 @@ class _BadgeGalleryScreenState extends State<BadgeGalleryScreen> {
               setDialogState,
               ) {
             final String? currentImage =
-            badge?['image_url']?.toString();
+            badge?['image_url']
+                ?.toString();
 
             return AlertDialog(
               title: Text(
                 isEditing
                     ? 'Edit Badge'
                     : 'Add New Badge',
-                style: const TextStyle(
-                  fontWeight: FontWeight.bold,
+                style:
+                const TextStyle(
+                  fontWeight:
+                  FontWeight.bold,
                 ),
               ),
               content: SizedBox(
                 width: 500,
-                child: SingleChildScrollView(
+                child:
+                SingleChildScrollView(
                   child: Column(
-                    mainAxisSize: MainAxisSize.min,
+                    mainAxisSize:
+                    MainAxisSize.min,
                     crossAxisAlignment:
-                    CrossAxisAlignment.start,
+                    CrossAxisAlignment
+                        .start,
                     children: [
                       // =========================================
                       // IMAGE
@@ -523,148 +659,228 @@ class _BadgeGalleryScreenState extends State<BadgeGalleryScreen> {
 
                       const Text(
                         'Badge Image',
-                        style: TextStyle(
-                          fontWeight: FontWeight.w600,
+                        style:
+                        TextStyle(
+                          fontWeight:
+                          FontWeight
+                              .w600,
                         ),
                       ),
 
-                      const SizedBox(height: 10),
+                      const SizedBox(
+                        height: 10,
+                      ),
 
-                      Container(
-                        width: double.infinity,
-                        height: 180,
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFF4F5F9),
-                          borderRadius:
-                          BorderRadius.circular(14),
-                          border: Border.all(
-                            color: const Color(0xFFE1E4EA),
-                          ),
-                        ),
-                        child: selectedImage != null
-                            ? ClipRRect(
-                          borderRadius:
-                          BorderRadius.circular(14),
-                          child:
-                          FutureBuilder<Uint8List>(
-                            future:
-                            selectedImage!
-                                .readAsBytes(),
-                            builder: (
-                                context,
-                                snapshot,
-                                ) {
-                              if (!snapshot.hasData) {
-                                return const Center(
-                                  child:
-                                  CircularProgressIndicator(),
-                                );
-                              }
+                      // ------------------------------------------------
+                      // PORTRAIT BADGE PREVIEW
+                      //
+                      // Original = 204 x 279
+                      // Preview = approximately 132 x 180
+                      // Same aspect ratio.
+                      // ------------------------------------------------
 
-                              return Image.memory(
-                                snapshot.data!,
-                                fit: BoxFit.contain,
-                              );
-                            },
-                          ),
-                        )
-                            : currentImage != null &&
-                            currentImage.isNotEmpty
-                            ? ClipRRect(
-                          borderRadius:
-                          BorderRadius.circular(
-                            14,
-                          ),
-                          child: Image.network(
-                            currentImage,
-                            fit: BoxFit.contain,
-                            errorBuilder: (
-                                context,
-                                error,
-                                stackTrace,
-                                ) {
-                              return const Center(
-                                child: Icon(
-                                  Icons
-                                      .image_not_supported_outlined,
-                                  size: 45,
-                                  color: Colors.grey,
-                                ),
-                              );
-                            },
-                          ),
-                        )
-                            : const Center(
-                          child: Column(
-                            mainAxisAlignment:
-                            MainAxisAlignment.center,
-                            children: [
-                              Icon(
-                                Icons
-                                    .add_photo_alternate_outlined,
-                                size: 45,
-                                color: Colors.grey,
+                      Center(
+                        child: SizedBox(
+                          width:
+                          _badgeHeight *
+                              _badgeAspectRatio,
+                          height: 180,
+                          child: Container(
+                            decoration:
+                            BoxDecoration(
+                              color:
+                              const Color(
+                                0xFFF4F5F9,
                               ),
-                              SizedBox(
-                                height: 8,
+                              borderRadius:
+                              BorderRadius
+                                  .circular(
+                                14,
                               ),
-                              Text(
-                                'No image selected',
-                                style: TextStyle(
-                                  color: Colors.grey,
+                              border:
+                              Border.all(
+                                color:
+                                const Color(
+                                  0xFFE1E4EA,
                                 ),
                               ),
-                            ],
+                            ),
+                            child:
+                            selectedImage !=
+                                null
+                                ? ClipRRect(
+                              borderRadius:
+                              BorderRadius.circular(
+                                14,
+                              ),
+                              child:
+                              FutureBuilder<
+                                  Uint8List>(
+                                future:
+                                selectedImage!
+                                    .readAsBytes(),
+                                builder:
+                                    (
+                                    context,
+                                    snapshot,
+                                    ) {
+                                  if (!snapshot
+                                      .hasData) {
+                                    return const Center(
+                                      child:
+                                      CircularProgressIndicator(),
+                                    );
+                                  }
+
+                                  return Image
+                                      .memory(
+                                    snapshot
+                                        .data!,
+                                    fit: BoxFit
+                                        .contain,
+                                  );
+                                },
+                              ),
+                            )
+                                : currentImage !=
+                                null &&
+                                currentImage
+                                    .isNotEmpty
+                                ? ClipRRect(
+                              borderRadius:
+                              BorderRadius.circular(
+                                14,
+                              ),
+                              child:
+                              Image.network(
+                                currentImage,
+                                fit: BoxFit
+                                    .contain,
+                                errorBuilder:
+                                    (
+                                    context,
+                                    error,
+                                    stackTrace,
+                                    ) {
+                                  return const Center(
+                                    child:
+                                    Icon(
+                                      Icons
+                                          .image_not_supported_outlined,
+                                      size:
+                                      45,
+                                      color:
+                                      Colors.grey,
+                                    ),
+                                  );
+                                },
+                              ),
+                            )
+                                : const Center(
+                              child:
+                              Column(
+                                mainAxisAlignment:
+                                MainAxisAlignment
+                                    .center,
+                                children: [
+                                  Icon(
+                                    Icons
+                                        .add_photo_alternate_outlined,
+                                    size:
+                                    45,
+                                    color:
+                                    Colors.grey,
+                                  ),
+                                  SizedBox(
+                                    height:
+                                    8,
+                                  ),
+                                  Text(
+                                    'No image selected',
+                                    style:
+                                    TextStyle(
+                                      color:
+                                      Colors.grey,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
                           ),
                         ),
                       ),
 
-                      const SizedBox(height: 10),
+                      const SizedBox(
+                        height: 10,
+                      ),
 
                       SizedBox(
-                        width: double.infinity,
-                        child: OutlinedButton.icon(
-                          onPressed: () async {
-                            final XFile? image =
+                        width:
+                        double.infinity,
+                        child:
+                        OutlinedButton
+                            .icon(
+                          onPressed:
+                              () async {
+                            final XFile?
+                            image =
                             await _pickImage();
 
-                            if (image != null) {
-                              setDialogState(() {
-                                selectedImage = image;
-                              });
+                            if (image !=
+                                null) {
+                              setDialogState(
+                                    () {
+                                  selectedImage =
+                                      image;
+                                },
+                              );
                             }
                           },
-                          icon: const Icon(
-                            Icons.photo_library_outlined,
+                          icon:
+                          const Icon(
+                            Icons
+                                .photo_library_outlined,
                           ),
                           label: Text(
-                            selectedImage == null
+                            selectedImage ==
+                                null
                                 ? 'Choose Image'
                                 : 'Change Image',
                           ),
                         ),
                       ),
 
-                      const SizedBox(height: 18),
+                      const SizedBox(
+                        height: 18,
+                      ),
 
                       // =========================================
                       // NAME
                       // =========================================
 
                       TextField(
-                        controller: nameController,
-                        decoration: InputDecoration(
-                          labelText: 'Badge Name',
+                        controller:
+                        nameController,
+                        decoration:
+                        InputDecoration(
+                          labelText:
+                          'Badge Name',
                           hintText:
                           'e.g. Heritage Master',
-                          border: OutlineInputBorder(
+                          border:
+                          OutlineInputBorder(
                             borderRadius:
-                            BorderRadius.circular(10),
+                            BorderRadius
+                                .circular(
+                              10,
+                            ),
                           ),
                         ),
                       ),
 
-                      const SizedBox(height: 14),
+                      const SizedBox(
+                        height: 14,
+                      ),
 
                       // =========================================
                       // DESCRIPTION
@@ -674,33 +890,50 @@ class _BadgeGalleryScreenState extends State<BadgeGalleryScreen> {
                         controller:
                         descriptionController,
                         maxLines: 3,
-                        decoration: InputDecoration(
-                          labelText: 'Description',
+                        decoration:
+                        InputDecoration(
+                          labelText:
+                          'Description',
                           hintText:
                           'Describe how this badge is earned',
-                          border: OutlineInputBorder(
+                          border:
+                          OutlineInputBorder(
                             borderRadius:
-                            BorderRadius.circular(10),
+                            BorderRadius
+                                .circular(
+                              10,
+                            ),
                           ),
                         ),
                       ),
 
-                      const SizedBox(height: 14),
+                      const SizedBox(
+                        height: 14,
+                      ),
 
                       // =========================================
                       // XP
                       // =========================================
 
                       TextField(
-                        controller: xpController,
+                        controller:
+                        xpController,
                         keyboardType:
-                        TextInputType.number,
-                        decoration: InputDecoration(
-                          labelText: 'XP Required',
-                          hintText: 'e.g. 300',
-                          border: OutlineInputBorder(
+                        TextInputType
+                            .number,
+                        decoration:
+                        InputDecoration(
+                          labelText:
+                          'XP Required',
+                          hintText:
+                          'e.g. 300',
+                          border:
+                          OutlineInputBorder(
                             borderRadius:
-                            BorderRadius.circular(10),
+                            BorderRadius
+                                .circular(
+                              10,
+                            ),
                           ),
                         ),
                       ),
@@ -715,30 +948,40 @@ class _BadgeGalleryScreenState extends State<BadgeGalleryScreen> {
                       dialogContext,
                     );
                   },
-                  child: const Text(
+                  child:
+                  const Text(
                     'Cancel',
                   ),
                 ),
                 FilledButton(
-                  style: FilledButton.styleFrom(
+                  style:
+                  FilledButton.styleFrom(
                     backgroundColor:
-                    const Color(0xFF8E5BD9),
+                    const Color(
+                      0xFF8E5BD9,
+                    ),
                   ),
                   onPressed: () {
                     final int xp =
                         int.tryParse(
-                          xpController.text.trim(),
+                          xpController.text
+                              .trim(),
                         ) ??
                             0;
 
                     Navigator.pop(
                       dialogContext,
                       {
-                        'name': nameController.text,
+                        'name':
+                        nameController
+                            .text,
                         'description':
-                        descriptionController.text,
-                        'xp_required': xp,
-                        'image': selectedImage,
+                        descriptionController
+                            .text,
+                        'xp_required':
+                        xp,
+                        'image':
+                        selectedImage,
                       },
                     );
                   },
@@ -776,9 +1019,13 @@ class _BadgeGalleryScreenState extends State<BadgeGalleryScreen> {
       ..hideCurrentSnackBar()
       ..showSnackBar(
         SnackBar(
-          content: Text(message),
+          content: Text(
+            message,
+          ),
           backgroundColor:
-          isError ? Colors.red : null,
+          isError
+              ? Colors.red
+              : null,
           behavior:
           SnackBarBehavior.floating,
         ),
@@ -790,10 +1037,12 @@ class _BadgeGalleryScreenState extends State<BadgeGalleryScreen> {
   // =============================================================
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(
+      BuildContext context,
+      ) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF8F9FD),
-
+      backgroundColor:
+      const Color(0xFFF8F9FD),
 
       // =========================================================
       // BODY
@@ -801,21 +1050,29 @@ class _BadgeGalleryScreenState extends State<BadgeGalleryScreen> {
 
       body: _loading
           ? const Center(
-        child: CircularProgressIndicator(
-          color: Color(0xFF8E5BD9),
+        child:
+        CircularProgressIndicator(
+          color:
+          Color(0xFF8E5BD9),
         ),
       )
           : RefreshIndicator(
-        onRefresh: _loadBadges,
+        onRefresh:
+        _loadBadges,
         child: _badges.isEmpty
             ? _buildEmptyState()
             : SingleChildScrollView(
           physics:
           const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.all(20),
+          padding:
+          const EdgeInsets
+              .all(
+            20,
+          ),
           child: Column(
             crossAxisAlignment:
-            CrossAxisAlignment.start,
+            CrossAxisAlignment
+                .start,
             children: [
               // ===================================
               // HEADER
@@ -828,30 +1085,41 @@ class _BadgeGalleryScreenState extends State<BadgeGalleryScreen> {
                 children: [
                   Column(
                     crossAxisAlignment:
-                    CrossAxisAlignment.start,
+                    CrossAxisAlignment
+                        .start,
                     children: [
                       const Text(
                         'All Badges',
-                        style: TextStyle(
-                          fontSize: 22,
+                        style:
+                        TextStyle(
+                          fontSize:
+                          22,
                           fontWeight:
-                          FontWeight.bold,
+                          FontWeight
+                              .bold,
                           color:
-                          Color(0xFF102257),
+                          Color(
+                            0xFF102257,
+                          ),
                         ),
                       ),
-                      const SizedBox(height: 4),
+                      const SizedBox(
+                        height: 4,
+                      ),
                       Text(
                         '${_badges.length} badges',
                         style:
                         const TextStyle(
                           color:
-                          Color(0xFF7A8499),
+                          Color(
+                            0xFF7A8499,
+                          ),
                         ),
                       ),
                     ],
                   ),
-                  FilledButton.icon(
+                  FilledButton
+                      .icon(
                     onPressed:
                     _createBadge,
                     style:
@@ -863,42 +1131,69 @@ class _BadgeGalleryScreenState extends State<BadgeGalleryScreen> {
                       padding:
                       const EdgeInsets
                           .symmetric(
-                        horizontal: 16,
-                        vertical: 12,
+                        horizontal:
+                        16,
+                        vertical:
+                        12,
                       ),
                     ),
-                    icon: const Icon(
+                    icon:
+                    const Icon(
                       Icons.add,
                     ),
-                    label: const Text(
+                    label:
+                    const Text(
                       'Add Badge',
                     ),
                   ),
                 ],
               ),
 
-              const SizedBox(height: 20),
+              const SizedBox(
+                height: 20,
+              ),
 
               // ===================================
               // BADGE GRID
               // ===================================
 
               GridView.builder(
-                shrinkWrap: true,
+                shrinkWrap:
+                true,
                 physics:
                 const NeverScrollableScrollPhysics(),
                 gridDelegate:
                 const SliverGridDelegateWithMaxCrossAxisExtent(
-                  maxCrossAxisExtent: 300,
-                  crossAxisSpacing: 16,
-                  mainAxisSpacing: 16,
-                  childAspectRatio: 0.78,
+                  maxCrossAxisExtent:
+                  300,
+                  crossAxisSpacing:
+                  16,
+                  mainAxisSpacing:
+                  16,
+
+                  // =================================================
+                  // IMPORTANT:
+                  // Badge artwork is 204 x 279.
+                  //
+                  // 204 / 279 = approximately 0.731
+                  //
+                  // This prevents the portrait badge from being
+                  // displayed as a square or being cropped.
+                  // =================================================
+
+                  childAspectRatio:
+                  _badgeAspectRatio,
                 ),
-                itemCount: _badges.length,
+                itemCount:
+                _badges.length,
                 itemBuilder:
-                    (context, index) {
+                    (
+                    context,
+                    index,
+                    ) {
                   return _buildBadgeCard(
-                    _badges[index],
+                    _badges[
+                    index],
                   );
                 },
               ),
@@ -915,53 +1210,74 @@ class _BadgeGalleryScreenState extends State<BadgeGalleryScreen> {
 
   Widget _buildEmptyState() {
     return RefreshIndicator(
-      onRefresh: _loadBadges,
+      onRefresh:
+      _loadBadges,
       child: ListView(
         physics:
         const AlwaysScrollableScrollPhysics(),
         children: [
           SizedBox(
             height:
-            MediaQuery.of(context).size.height *
+            MediaQuery.of(context)
+                .size
+                .height *
                 0.30,
           ),
           const Icon(
             Icons.military_tech_outlined,
             size: 70,
-            color: Color(0xFF8E5BD9),
+            color: Color(
+              0xFF8E5BD9,
+            ),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(
+            height: 16,
+          ),
           const Center(
             child: Text(
               'No badges found',
               style: TextStyle(
                 fontSize: 20,
-                fontWeight: FontWeight.bold,
-                color: Color(0xFF102257),
+                fontWeight:
+                FontWeight.bold,
+                color: Color(
+                  0xFF102257,
+                ),
               ),
             ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(
+            height: 8,
+          ),
           const Center(
             child: Text(
               'Create your first badge to get started.',
               style: TextStyle(
-                color: Color(0xFF7A8499),
+                color: Color(
+                  0xFF7A8499,
+                ),
               ),
             ),
           ),
-          const SizedBox(height: 20),
+          const SizedBox(
+            height: 20,
+          ),
           Center(
             child: FilledButton.icon(
-              onPressed: _createBadge,
-              style: FilledButton.styleFrom(
+              onPressed:
+              _createBadge,
+              style:
+              FilledButton.styleFrom(
                 backgroundColor:
-                const Color(0xFF8E5BD9),
+                const Color(
+                  0xFF8E5BD9,
+                ),
               ),
               icon: const Icon(
                 Icons.add,
               ),
-              label: const Text(
+              label:
+              const Text(
                 'Add Badge',
               ),
             ),
@@ -983,11 +1299,13 @@ class _BadgeGalleryScreenState extends State<BadgeGalleryScreen> {
             'Unnamed Badge';
 
     final String description =
-        badge['description']?.toString() ??
+        badge['description']
+            ?.toString() ??
             '';
 
     final String imageUrl =
-        badge['image_url']?.toString() ??
+        badge['image_url']
+            ?.toString() ??
             '';
 
     final int xpRequired =
@@ -996,25 +1314,40 @@ class _BadgeGalleryScreenState extends State<BadgeGalleryScreen> {
     );
 
     return Container(
-      decoration: BoxDecoration(
+      decoration:
+      BoxDecoration(
         color: Colors.white,
         borderRadius:
-        BorderRadius.circular(18),
-        border: Border.all(
-          color: const Color(0xFFE7EBF1),
+        BorderRadius.circular(
+          18,
+        ),
+        border:
+        Border.all(
+          color:
+          const Color(
+            0xFFE7EBF1,
+          ),
         ),
         boxShadow: [
           BoxShadow(
             color:
-            Colors.black.withOpacity(0.04),
+            Colors.black
+                .withOpacity(
+              0.04,
+            ),
             blurRadius: 8,
-            offset: const Offset(0, 3),
+            offset:
+            const Offset(
+              0,
+              3,
+            ),
           ),
         ],
       ),
       child: Column(
         crossAxisAlignment:
-        CrossAxisAlignment.start,
+        CrossAxisAlignment
+            .start,
         children: [
           // =======================================================
           // IMAGE
@@ -1022,55 +1355,81 @@ class _BadgeGalleryScreenState extends State<BadgeGalleryScreen> {
 
           Expanded(
             child: Container(
-              width: double.infinity,
+              width:
+              double.infinity,
               margin:
-              const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                color:
-                const Color(0xFFF7F8FC),
-                borderRadius:
-                BorderRadius.circular(14),
+              const EdgeInsets
+                  .all(
+                10,
               ),
-              child: imageUrl.isNotEmpty
-                  ? ClipRRect(
+              decoration:
+              BoxDecoration(
+                color:
+                const Color(
+                  0xFFF7F8FC,
+                ),
                 borderRadius:
-                BorderRadius.circular(
+                BorderRadius
+                    .circular(
                   14,
                 ),
-                child: Image.network(
+              ),
+              child: imageUrl
+                  .isNotEmpty
+                  ? ClipRRect(
+                borderRadius:
+                BorderRadius
+                    .circular(
+                  14,
+                ),
+                child:
+                Image.network(
                   imageUrl,
-                  fit: BoxFit.contain,
-                  width: double.infinity,
-                  height: double.infinity,
-                  loadingBuilder: (
+                  // Keep the whole badge visible.
+                  fit: BoxFit
+                      .contain,
+                  width:
+                  double.infinity,
+                  height:
+                  double.infinity,
+                  loadingBuilder:
+                      (
                       context,
                       child,
                       progress,
                       ) {
-                    if (progress == null) {
+                    if (progress ==
+                        null) {
                       return child;
                     }
 
                     return const Center(
                       child:
                       CircularProgressIndicator(
-                        strokeWidth: 2,
+                        strokeWidth:
+                        2,
                         color:
-                        Color(0xFF8E5BD9),
+                        Color(
+                          0xFF8E5BD9,
+                        ),
                       ),
                     );
                   },
-                  errorBuilder: (
+                  errorBuilder:
+                      (
                       context,
                       error,
                       stackTrace,
                       ) {
                     return const Center(
-                      child: Icon(
+                      child:
+                      Icon(
                         Icons
                             .image_not_supported_outlined,
                         size: 45,
-                        color: Colors.grey,
+                        color:
+                        Colors
+                            .grey,
                       ),
                     );
                   },
@@ -1081,7 +1440,8 @@ class _BadgeGalleryScreenState extends State<BadgeGalleryScreen> {
                   Icons
                       .military_tech_outlined,
                   size: 50,
-                  color: Colors.grey,
+                  color:
+                  Colors.grey,
                 ),
               ),
             ),
@@ -1093,42 +1453,57 @@ class _BadgeGalleryScreenState extends State<BadgeGalleryScreen> {
 
           Padding(
             padding:
-            const EdgeInsets.symmetric(
+            const EdgeInsets
+                .symmetric(
               horizontal: 14,
             ),
             child: Column(
               crossAxisAlignment:
-              CrossAxisAlignment.start,
+              CrossAxisAlignment
+                  .start,
               children: [
                 Text(
                   name,
                   maxLines: 1,
                   overflow:
-                  TextOverflow.ellipsis,
-                  style: const TextStyle(
+                  TextOverflow
+                      .ellipsis,
+                  style:
+                  const TextStyle(
                     fontSize: 16,
                     fontWeight:
-                    FontWeight.bold,
+                    FontWeight
+                        .bold,
                     color:
-                    Color(0xFF102257),
+                    Color(
+                      0xFF102257,
+                    ),
                   ),
                 ),
 
-                const SizedBox(height: 5),
+                const SizedBox(
+                  height: 5,
+                ),
 
                 Text(
                   description,
                   maxLines: 2,
                   overflow:
-                  TextOverflow.ellipsis,
-                  style: const TextStyle(
+                  TextOverflow
+                      .ellipsis,
+                  style:
+                  const TextStyle(
                     fontSize: 12,
                     color:
-                    Color(0xFF7A8499),
+                    Color(
+                      0xFF7A8499,
+                    ),
                   ),
                 ),
 
-                const SizedBox(height: 8),
+                const SizedBox(
+                  height: 8,
+                ),
 
                 Row(
                   children: [
@@ -1141,11 +1516,13 @@ class _BadgeGalleryScreenState extends State<BadgeGalleryScreen> {
                       ),
                       decoration:
                       BoxDecoration(
-                        color: const Color(
+                        color:
+                        const Color(
                           0xFFF4EDFF,
                         ),
                         borderRadius:
-                        BorderRadius.circular(
+                        BorderRadius
+                            .circular(
                           10,
                         ),
                       ),
@@ -1155,9 +1532,12 @@ class _BadgeGalleryScreenState extends State<BadgeGalleryScreen> {
                         const TextStyle(
                           fontSize: 11,
                           fontWeight:
-                          FontWeight.bold,
+                          FontWeight
+                              .bold,
                           color:
-                          Color(0xFF8E5BD9),
+                          Color(
+                            0xFF8E5BD9,
+                          ),
                         ),
                       ),
                     ),
@@ -1167,7 +1547,9 @@ class _BadgeGalleryScreenState extends State<BadgeGalleryScreen> {
             ),
           ),
 
-          const SizedBox(height: 8),
+          const SizedBox(
+            height: 8,
+          ),
 
           // =======================================================
           // ACTIONS
@@ -1175,7 +1557,8 @@ class _BadgeGalleryScreenState extends State<BadgeGalleryScreen> {
 
           Padding(
             padding:
-            const EdgeInsets.fromLTRB(
+            const EdgeInsets
+                .fromLTRB(
               10,
               0,
               10,
@@ -1185,20 +1568,25 @@ class _BadgeGalleryScreenState extends State<BadgeGalleryScreen> {
               children: [
                 Expanded(
                   child:
-                  OutlinedButton.icon(
+                  OutlinedButton
+                      .icon(
                     onPressed: () =>
                         _updateBadge(
                           badge,
                         ),
-                    icon: const Icon(
-                      Icons.edit_outlined,
+                    icon:
+                    const Icon(
+                      Icons
+                          .edit_outlined,
                       size: 17,
                     ),
-                    label: const Text(
+                    label:
+                    const Text(
                       'Edit',
                     ),
                     style:
-                    OutlinedButton.styleFrom(
+                    OutlinedButton
+                        .styleFrom(
                       foregroundColor:
                       const Color(
                         0xFF8E5BD9,
@@ -1206,7 +1594,9 @@ class _BadgeGalleryScreenState extends State<BadgeGalleryScreen> {
                       side:
                       const BorderSide(
                         color:
-                        Color(0xFF8E5BD9),
+                        Color(
+                          0xFF8E5BD9,
+                        ),
                       ),
                       padding:
                       const EdgeInsets
@@ -1217,10 +1607,13 @@ class _BadgeGalleryScreenState extends State<BadgeGalleryScreen> {
                   ),
                 ),
 
-                const SizedBox(width: 8),
+                const SizedBox(
+                  width: 8,
+                ),
 
                 IconButton(
-                  tooltip: 'Delete Badge',
+                  tooltip:
+                  'Delete Badge',
                   onPressed: () =>
                       _deleteBadge(
                         badge,
@@ -1234,8 +1627,10 @@ class _BadgeGalleryScreenState extends State<BadgeGalleryScreen> {
                       0xFFFFF1F1,
                     ),
                   ),
-                  icon: const Icon(
-                    Icons.delete_outline,
+                  icon:
+                  const Icon(
+                    Icons
+                        .delete_outline,
                     size: 20,
                   ),
                 ),
@@ -1251,7 +1646,9 @@ class _BadgeGalleryScreenState extends State<BadgeGalleryScreen> {
   // PARSE INTEGER
   // =============================================================
 
-  int _parseInt(dynamic value) {
+  int _parseInt(
+      dynamic value,
+      ) {
     if (value is int) {
       return value;
     }
