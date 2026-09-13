@@ -1,91 +1,81 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:flutter_dotenv/flutter_dotenv.dart';
 
 import 'database/database_link.dart';
 import 'auth_gate.dart';
-import 'reset_password_page.dart';
 
-final GlobalKey<NavigatorState> navigatorKey =
-GlobalKey<NavigatorState>();
+// App routes
+import 'utils/app_routes.dart';
+
+// Pages used by named routes
+import 'views/ar_heritage_home_page.dart';
+import 'views/community_home_page.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
+  // ============================================================
+  // LOAD .env FIRST
+  // ============================================================
+
+  await dotenv.load(
+    fileName: '.env',
+  );
+
+  // ============================================================
+  // INITIALIZE SUPABASE
+  // ============================================================
+
   await DatabaseLink.initialize();
+
+  // ============================================================
+  // START APP
+  // ============================================================
 
   runApp(
     const MalaysiaGoApp(),
   );
 }
 
-class MalaysiaGoApp extends StatefulWidget {
+class MalaysiaGoApp extends StatelessWidget {
   const MalaysiaGoApp({
     super.key,
   });
 
   @override
-  State<MalaysiaGoApp> createState() =>
-      _MalaysiaGoAppState();
-}
-
-class _MalaysiaGoAppState
-    extends State<MalaysiaGoApp> {
-  StreamSubscription<AuthState>? _authSubscription;
-
-  @override
-  void initState() {
-    super.initState();
-
-    _authSubscription =
-        Supabase.instance.client.auth.onAuthStateChange.listen(
-              (data) {
-            final event = data.event;
-
-            if (event == AuthChangeEvent.passwordRecovery) {
-              WidgetsBinding.instance.addPostFrameCallback((_) {
-                navigatorKey.currentState?.push(
-                  MaterialPageRoute(
-                    builder: (_) =>
-                    const ResetPasswordPage(),
-                  ),
-                );
-              });
-            }
-          },
-        );
-  }
-
-  @override
-  void dispose() {
-    _authSubscription?.cancel();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      navigatorKey: navigatorKey,
-
       debugShowCheckedModeBanner: false,
 
       title: 'Malaysia GO',
 
       theme: ThemeData(
         useMaterial3: true,
-
-        scaffoldBackgroundColor:
-        Colors.white,
-
+        scaffoldBackgroundColor: Colors.white,
         fontFamily: 'Arial',
 
-        colorScheme:
-        ColorScheme.fromSeed(
-          seedColor:
-          const Color(0xFF064A86),
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: const Color(
+            0xFF064A86,
+          ),
         ),
       ),
+
+      // =========================================================
+      // NAMED ROUTES
+      // =========================================================
+
+      routes: {
+        AppRoutes.arHeritage: (context) =>
+        const ARHeritageHomePage(),
+
+        AppRoutes.community: (context) =>
+        const CommunityHomePage(),
+      },
+
+      // =========================================================
+      // AUTH GATE
+      // =========================================================
 
       home: const AuthGate(),
     );
