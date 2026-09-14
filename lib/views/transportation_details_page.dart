@@ -18,7 +18,7 @@ class TransportationDetailsPage extends StatefulWidget {
   final double destinationLatitude;
   final double destinationLongitude;
 
-  final Future<void> Function(TransportRecommendationModel) onSave;
+  final Future<void> Function(TransportRecommendationModel)? onSave;
 
   final bool simpleRouteMode;
 
@@ -31,7 +31,7 @@ class TransportationDetailsPage extends StatefulWidget {
     required this.originLongitude,
     required this.destinationLatitude,
     required this.destinationLongitude,
-    required this.onSave,
+    this.onSave,
     this.simpleRouteMode = false,
   });
 
@@ -50,6 +50,17 @@ class _TransportationDetailsPageState extends State<TransportationDetailsPage> {
     _controller = TransportationDetailsController();
 
     _controller.addListener(_refresh);
+
+    if (widget.simpleRouteMode) {
+      _controller.loadSimpleRoute(
+        originLatitude: widget.originLatitude,
+        originLongitude: widget.originLongitude,
+        destinationLatitude: widget.destinationLatitude,
+        destinationLongitude: widget.destinationLongitude,
+      );
+
+      return;
+    }
 
     _controller.loadRoute(
       route: widget.route,
@@ -89,8 +100,19 @@ class _TransportationDetailsPageState extends State<TransportationDetailsPage> {
   }
 
   Future<void> _saveRoute() async {
+    if (widget.simpleRouteMode) {
+      return;
+    }
+
+    final Future<void> Function(TransportRecommendationModel)? onSave =
+        widget.onSave;
+
+    if (onSave == null) {
+      return;
+    }
+
     try {
-      await _controller.saveRoute(route: widget.route, onSave: widget.onSave);
+      await _controller.saveRoute(route: widget.route, onSave: onSave);
 
       if (!mounted) {
         return;
@@ -137,6 +159,7 @@ class _TransportationDetailsPageState extends State<TransportationDetailsPage> {
         backgroundColor: Colors.white,
         surfaceTintColor: Colors.white,
         elevation: 0,
+        scrolledUnderElevation: 0,
         leading: IconButton(
           onPressed: () {
             Navigator.pop(context);
@@ -163,12 +186,15 @@ class _TransportationDetailsPageState extends State<TransportationDetailsPage> {
 
           const double minHeight = 165;
 
+          final double maximumFactor = widget.simpleRouteMode ? 0.55 : 0.70;
+
           final double maxHeight = math.max(
             minHeight,
-            math.min(totalHeight * 0.70, totalHeight - 245),
+            math.min(totalHeight * maximumFactor, totalHeight - 245),
           );
 
-          final double defaultHeight = totalHeight * 0.43;
+          final double defaultHeight =
+              totalHeight * (widget.simpleRouteMode ? 0.34 : 0.43);
 
           final double detailsHeight =
               (_controller.detailsHeight ?? defaultHeight)
@@ -184,9 +210,9 @@ class _TransportationDetailsPageState extends State<TransportationDetailsPage> {
             mapHeight: mapHeight,
             detailsHeight: detailsHeight,
             controller: _controller,
+            simpleRouteMode: widget.simpleRouteMode,
             onCurrentLocation: _goToCurrentLocation,
             onSave: _saveRoute,
-            simpleRouteMode: widget.simpleRouteMode,
             onDragUpdate: (double delta) {
               _controller.updateDetailsHeight(
                 dragDelta: delta,

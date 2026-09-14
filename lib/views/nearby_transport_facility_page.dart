@@ -5,7 +5,6 @@ import 'package:latlong2/latlong.dart';
 import '../controllers/nearby_transport_facility_controller.dart';
 import '../models/nearby_transport_facility_model.dart';
 import '../models/transport_recommendation_model.dart';
-import '../services/transport_recommendation_service.dart';
 import '../utils/transport_module_colors.dart';
 import '../widgets/nearby_transport_facility_widget.dart';
 import 'transportation_details_page.dart';
@@ -23,9 +22,6 @@ class _NearbyTransportFacilityPageState
   late final NearbyTransportFacilityController controller;
 
   final MapController _mapController = MapController();
-
-  final TransportRecommendationService _recommendationService =
-      TransportRecommendationService();
 
   bool _mapReady = false;
 
@@ -174,6 +170,28 @@ class _NearbyTransportFacilityPageState
     );
   }
 
+  TransportRecommendationModel _createSimpleRoutePlaceholder(
+    NearbyTransportFacilityModel facility,
+  ) {
+    return TransportRecommendationModel(
+      id: 'nearby_${facility.id}',
+      mode: TransportRecommendationMode.walking,
+      title: 'Route',
+      routeSummary: 'Shortest route to destination',
+      totalDurationMinutes: 0,
+      totalWaitingMinutes: 0,
+      totalDistanceKm: 0,
+      busDistanceKm: 0,
+      walkingDistanceKm: 0,
+      cyclingDistanceKm: 0,
+      estimatedCost: null,
+      transferCount: 0,
+      estimatedArrival: DateTime.now(),
+      rankingScore: 0,
+      segments: const [],
+    );
+  }
+
   Future<void> _viewRoute(NearbyTransportFacilityModel facility) async {
     if (_openingRouteId != null) {
       return;
@@ -194,53 +212,21 @@ class _NearbyTransportFacilityPageState
     });
 
     try {
-      final List<TransportRecommendationModel> recommendations =
-          await _recommendationService.getRecommendations(
-            originLatitude: originLatitude,
-            originLongitude: originLongitude,
-            destinationLatitude: facility.latitude,
-            destinationLongitude: facility.longitude,
-          );
-
-      if (!mounted) {
-        return;
-      }
-
-      if (recommendations.isEmpty) {
-        _showMessage('No route is available to this facility.');
-
-        return;
-      }
-
-      final TransportRecommendationModel bestRecommendation =
-          recommendations.first;
-
-      setState(() {
-        _openingRouteId = null;
-      });
+      final TransportRecommendationModel placeholder =
+          _createSimpleRoutePlaceholder(facility);
 
       await Navigator.push(
         context,
         MaterialPageRoute(
           builder: (_) => TransportationDetailsPage(
-            route: bestRecommendation,
+            route: placeholder,
             originName: 'Current Location',
             originLatitude: originLatitude,
             originLongitude: originLongitude,
             destinationName: facility.name,
             destinationLatitude: facility.latitude,
             destinationLongitude: facility.longitude,
-            onSave: (TransportRecommendationModel recommendation) async {
-              await _recommendationService.saveRecommendation(
-                recommendation: recommendation,
-                originName: 'Current Location',
-                originLatitude: originLatitude,
-                originLongitude: originLongitude,
-                destinationName: facility.name,
-                destinationLatitude: facility.latitude,
-                destinationLongitude: facility.longitude,
-              );
-            },
+            simpleRouteMode: true,
           ),
         ),
       );
@@ -251,7 +237,7 @@ class _NearbyTransportFacilityPageState
 
       _showMessage('Unable to prepare a route to this facility.');
     } finally {
-      if (mounted && _openingRouteId != null) {
+      if (mounted) {
         setState(() {
           _openingRouteId = null;
         });
