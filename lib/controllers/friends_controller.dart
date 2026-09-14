@@ -28,6 +28,71 @@ class FriendsController {
   }
 
   // =========================================================
+  // NOTIFICATION HELPER
+  // =========================================================
+
+  Future<String> _getUserDisplayName(
+      String userId,
+      ) async {
+    final profile =
+    await supabase
+        .from('profiles')
+        .select(
+      'full_name',
+    )
+        .eq(
+      'id',
+      userId,
+    )
+        .maybeSingle();
+
+    final name =
+    profile?['full_name']
+        ?.toString()
+        .trim();
+
+    if (name == null ||
+        name.isEmpty) {
+      return 'A tourist';
+    }
+
+    return name;
+  }
+
+  Future<void> _createNotification({
+    required String recipientUserId,
+    required String actorUserId,
+    required String notificationType,
+    required String title,
+    required String message,
+    String? referenceId,
+  }) async {
+    if (recipientUserId ==
+        actorUserId) {
+      return;
+    }
+
+    await supabase
+        .from('notifications')
+        .insert({
+      'recipient_user_id':
+      recipientUserId,
+      'actor_user_id':
+      actorUserId,
+      'notification_type':
+      notificationType,
+      'title':
+      title,
+      'message':
+      message,
+      'reference_id':
+      referenceId,
+      'is_read':
+      false,
+    });
+  }
+
+  // =========================================================
   // GET MY FRIENDS
   // =========================================================
 
@@ -204,6 +269,26 @@ class FriendsController {
         .eq(
       'receiver_id',
       currentUserId,
+    );
+
+    final accepterName =
+    await _getUserDisplayName(
+      currentUserId,
+    );
+
+    await _createNotification(
+      recipientUserId:
+      senderId,
+      actorUserId:
+      currentUserId,
+      notificationType:
+      'friend_accepted',
+      title:
+      'Friend Request Accepted',
+      message:
+      '$accepterName accepted your friend request.',
+      referenceId:
+      requestId,
     );
   }
 
@@ -914,13 +999,42 @@ class FriendsController {
       );
     }
 
+    final insertedRequest =
     await supabase
         .from('friend_requests')
         .insert({
-      'sender_id': senderId,
-      'receiver_id': receiverId,
-      'status': 'pending',
-    });
+      'sender_id':
+      senderId,
+      'receiver_id':
+      receiverId,
+      'status':
+      'pending',
+    })
+        .select(
+      'id',
+    )
+        .single();
+
+    final senderName =
+    await _getUserDisplayName(
+      senderId,
+    );
+
+    await _createNotification(
+      recipientUserId:
+      receiverId,
+      actorUserId:
+      senderId,
+      notificationType:
+      'friend_request',
+      title:
+      'New Friend Request',
+      message:
+      '$senderName sent you a friend request.',
+      referenceId:
+      insertedRequest['id']
+          ?.toString(),
+    );
   }
 
   // =========================================================

@@ -1,6 +1,3 @@
-
-
-
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
@@ -16,6 +13,7 @@ import '../services/place_explore_service.dart';
 import '../upcoming_trips_page.dart';
 import '../ongoing_trips_page_complete.dart';
 import '../ai_travel_plan.dart';
+import '../views/notifications_page.dart';
 
 class MainHomepageContent extends StatefulWidget {
   final MainHomeController controller;
@@ -40,10 +38,13 @@ class _MainHomepageContentState
   String? _avatarUrl;
   bool _profileLoading = true;
 
+  int _unreadNotificationCount = 0;
+
   @override
   void initState() {
     super.initState();
     _loadHomepageProfile();
+    _loadUnreadNotificationCount();
   }
 
   // =========================================================
@@ -570,17 +571,97 @@ class _MainHomepageContentState
   // NOTIFICATION
   // =========================================================
 
+  Future<void> _loadUnreadNotificationCount() async {
+    final User? user =
+        Supabase.instance.client.auth.currentUser;
+
+    if (user == null) {
+      if (!mounted) {
+        return;
+      }
+
+      setState(() {
+        _unreadNotificationCount = 0;
+      });
+
+      return;
+    }
+
+    try {
+      final List<dynamic> rows =
+      await Supabase.instance.client
+          .from('notifications')
+          .select(
+        'id',
+      )
+          .eq(
+        'recipient_user_id',
+        user.id,
+      )
+          .eq(
+        'is_read',
+        false,
+      );
+
+      if (!mounted) {
+        return;
+      }
+
+      setState(() {
+        _unreadNotificationCount =
+            rows.length;
+      });
+    } on PostgrestException catch (e) {
+      debugPrint(
+        'Homepage notification database error: ${e.message}',
+      );
+
+      if (!mounted) {
+        return;
+      }
+
+      setState(() {
+        _unreadNotificationCount = 0;
+      });
+    } catch (e) {
+      debugPrint(
+        'Homepage notification error: $e',
+      );
+
+      if (!mounted) {
+        return;
+      }
+
+      setState(() {
+        _unreadNotificationCount = 0;
+      });
+    }
+  }
+
+  Future<void> _openNotifications() async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) =>
+        const NotificationsPage(),
+      ),
+    );
+
+    if (!mounted) {
+      return;
+    }
+
+    await _loadUnreadNotificationCount();
+  }
+
   Widget _notificationButton() {
     return Stack(
       clipBehavior:
       Clip.none,
       children: [
         IconButton(
-          onPressed: () {
-            widget.onComingSoon(
-              'Notifications',
-            );
-          },
+          onPressed:
+          _openNotifications,
           icon:
           const Icon(
             Icons
@@ -592,41 +673,52 @@ class _MainHomepageContentState
           ),
         ),
 
-        Positioned(
-          right: 1,
-          top: 0,
-          child:
-          Container(
-            width: 19,
-            height: 19,
-            alignment:
-            Alignment.center,
-            decoration:
-            const BoxDecoration(
-              color:
-              Color(
-                0xFFFF4048,
-              ),
-              shape:
-              BoxShape.circle,
-            ),
+        if (_unreadNotificationCount > 0)
+          Positioned(
+            right: 1,
+            top: 0,
             child:
-            const Text(
-              '2',
-              style:
-              TextStyle(
+            Container(
+              constraints:
+              const BoxConstraints(
+                minWidth: 19,
+                minHeight: 19,
+              ),
+              padding:
+              const EdgeInsets.symmetric(
+                horizontal: 5,
+              ),
+              alignment:
+              Alignment.center,
+              decoration:
+              const BoxDecoration(
                 color:
-                Colors.white,
-                fontSize: 10,
-                fontWeight:
-                FontWeight.w800,
+                Color(
+                  0xFFFF4048,
+                ),
+                shape:
+                BoxShape.circle,
+              ),
+              child:
+              Text(
+                _unreadNotificationCount > 99
+                    ? '99+'
+                    : '$_unreadNotificationCount',
+                style:
+                const TextStyle(
+                  color:
+                  Colors.white,
+                  fontSize: 10,
+                  fontWeight:
+                  FontWeight.w800,
+                ),
               ),
             ),
           ),
-        ),
       ],
     );
   }
+
 
   // =========================================================
   // TRIP CARD
@@ -2785,5 +2877,3 @@ class _MainHomepageContentState
     return null;
   }
 }
-
-

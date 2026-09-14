@@ -26,6 +26,71 @@ class PostDetailController {
   }
 
   // =========================================================
+  // NOTIFICATION HELPER
+  // =========================================================
+
+  Future<String> _getUserDisplayName(
+      String userId,
+      ) async {
+    final profile =
+    await supabase
+        .from('profiles')
+        .select(
+      'full_name',
+    )
+        .eq(
+      'id',
+      userId,
+    )
+        .maybeSingle();
+
+    final name =
+    profile?['full_name']
+        ?.toString()
+        .trim();
+
+    if (name == null ||
+        name.isEmpty) {
+      return 'A tourist';
+    }
+
+    return name;
+  }
+
+  Future<void> _createNotification({
+    required String recipientUserId,
+    required String actorUserId,
+    required String notificationType,
+    required String title,
+    required String message,
+    String? referenceId,
+  }) async {
+    if (recipientUserId ==
+        actorUserId) {
+      return;
+    }
+
+    await supabase
+        .from('notifications')
+        .insert({
+      'recipient_user_id':
+      recipientUserId,
+      'actor_user_id':
+      actorUserId,
+      'notification_type':
+      notificationType,
+      'title':
+      title,
+      'message':
+      message,
+      'reference_id':
+      referenceId,
+      'is_read':
+      false,
+    });
+  }
+
+  // =========================================================
   // GET CURRENT USER PROFILE
   // =========================================================
 
@@ -78,7 +143,6 @@ class PostDetailController {
       '''
           id,
           user_id,
-          title,
           content,
           visibility,
           status,
@@ -86,8 +150,6 @@ class PostDetailController {
           updated_at,
           allow_comments,
           allow_sharing,
-          is_deleted,
-          deleted_at,
           profiles(
             full_name,
             avatar_url
@@ -106,10 +168,6 @@ class PostDetailController {
         .eq(
       'id',
       postId,
-    )
-        .eq(
-      'is_deleted',
-      false,
     )
         .single();
 
@@ -352,6 +410,8 @@ class PostDetailController {
         .select(
       '''
           id,
+          user_id,
+          title,
           allow_comments,
           status,
           is_deleted
@@ -405,6 +465,49 @@ class PostDetailController {
         comment,
       },
     );
+
+    // ---------------------------------------------------------
+    // CREATE NOTIFICATION FOR POST OWNER
+    // ---------------------------------------------------------
+
+    final postOwnerId =
+    post['user_id']
+        ?.toString();
+
+    if (postOwnerId != null &&
+        postOwnerId.isNotEmpty &&
+        postOwnerId != userId) {
+      final commenterName =
+      await _getUserDisplayName(
+        userId,
+      );
+
+      final postTitle =
+      post['title']
+          ?.toString()
+          .trim();
+
+      final notificationMessage =
+      postTitle != null &&
+          postTitle.isNotEmpty
+          ? '$commenterName commented on your post "$postTitle".'
+          : '$commenterName commented on your post.';
+
+      await _createNotification(
+        recipientUserId:
+        postOwnerId,
+        actorUserId:
+        userId,
+        notificationType:
+        'post_comment',
+        title:
+        'New Comment',
+        message:
+        notificationMessage,
+        referenceId:
+        postId,
+      );
+    }
   }
 
   // =========================================================
@@ -441,21 +544,6 @@ class PostDetailController {
     final userId =
     _requireUserId();
 
-    final activePost =
-    await supabase
-        .from('posts')
-        .select('id')
-        .eq('id', postId)
-        .eq('status', 'published')
-        .eq('is_deleted', false)
-        .maybeSingle();
-
-    if (activePost == null) {
-      throw Exception(
-        'This post is no longer available.',
-      );
-    }
-
     // ---------------------------------------------------------
     // CHECK EXISTING LIKE
     // ---------------------------------------------------------
@@ -477,37 +565,156 @@ class PostDetailController {
         .maybeSingle();
 
     // ---------------------------------------------------------
-    // ADD LIKE
+    // UNLIKE
+    // No notification is created or removed.
     // ---------------------------------------------------------
 
-    if (existing == null) {
+    if (existing != null) {
       await supabase
           .from('post_likes')
-          .insert(
-        {
-          'post_id':
-          postId,
-          'user_id':
-          userId,
-        },
+          .delete()
+          .eq(
+        'id',
+        existing['id'],
       );
 
-      return true;
+      return false;
     }
 
     // ---------------------------------------------------------
-    // REMOVE LIKE
+    // GET POST OWNER / TITLE
+    // ---------------------------------------------------------
+
+    final post =
+    await supabase
+        .from('posts')
+        .select(
+      '''
+          id,
+          user_id,
+          title,
+          status,
+          is_deleted
+          ''',
+    )
+        .eq(
+      'id',
+      postId,
+    )
+        .eq(
+      'is_deleted',
+      false,
+    )
+        .single();
+
+    final status =
+        post['status']
+            ?.toString() ??
+            'published';
+
+    if (status !=
+        'published') {
+      throw Exception(
+        'This post is no longer available.',
+      );
+    }
+
+    final postOwnerId =
+    post['user_id']
+        ?.toString();
+
+    // ---------------------------------------------------------
+    // ADD LIKE
     // ---------------------------------------------------------
 
     await supabase
         .from('post_likes')
-        .delete()
-        .eq(
-      'id',
-      existing['id'],
+        .insert(
+      {
+        'post_id':
+        postId,
+        'user_id':
+        userId,
+      },
     );
 
-    return false;
+    // ---------------------------------------------------------
+    // CREATE LIKE NOTIFICATION
+    //
+    // Rules:
+    // - no notification for liking own post
+    // - unlike does not notify
+    // - like -> unlike -> like again does not create duplicate
+    // ---------------------------------------------------------
+
+    if (postOwnerId != null &&
+        postOwnerId.isNotEmpty &&
+        postOwnerId != userId) {
+      final existingNotification =
+      await supabase
+          .from('notifications')
+          .select(
+        'id',
+      )
+          .eq(
+        'recipient_user_id',
+        postOwnerId,
+      )
+          .eq(
+        'actor_user_id',
+        userId,
+      )
+          .eq(
+        'notification_type',
+        'post_like',
+      )
+          .eq(
+        'reference_id',
+        postId,
+      )
+          .maybeSingle();
+
+      if (existingNotification ==
+          null) {
+        final likerName =
+        await _getUserDisplayName(
+          userId,
+        );
+
+        final postTitle =
+        post['title']
+            ?.toString()
+            .trim();
+
+        final message =
+        postTitle != null &&
+            postTitle.isNotEmpty
+            ? '$likerName liked your post "$postTitle".'
+            : '$likerName liked your post.';
+
+        await _createNotification(
+          recipientUserId:
+          postOwnerId,
+
+          actorUserId:
+          userId,
+
+          notificationType:
+          'post_like',
+
+          title:
+          'New Like',
+
+          message:
+          message,
+
+          referenceId:
+          postId,
+        );
+      }
+    }
+
+    return true;
   }
 
   // =========================================================
@@ -697,8 +904,8 @@ class PostDetailController {
     post['id']
         ?.toString();
 
-    final title =
-        post['title']
+    final content =
+        post['content']
             ?.toString() ??
             '';
 
@@ -713,12 +920,6 @@ class PostDetailController {
     // CHECK SHARE SETTING
     // ---------------------------------------------------------
 
-    if (post['is_deleted'] == true) {
-      throw Exception(
-        'This post is no longer available.',
-      );
-    }
-
     final allowSharing =
     post['allow_sharing'];
 
@@ -731,7 +932,7 @@ class PostDetailController {
 
     final shareText =
         'Check out this travel post on Malaysia GO!\n\n'
-        '$title\n\n'
+        '$content\n\n'
         'malaysiago://post/$postId';
 
     // ---------------------------------------------------------
