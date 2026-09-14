@@ -12,6 +12,7 @@ import 'package:share_plus/share_plus.dart';
 import 'database/database_link.dart';
 import 'event_model.dart';
 import 'event_check_in_page.dart';
+import 'event_rating_page.dart';
 
 class KyEventDetailsPage extends StatefulWidget {
   final KyEventModel event;
@@ -39,6 +40,17 @@ class _KyEventDetailsPageState extends State<KyEventDetailsPage> {
   Timer? _checkInVisibilityTimer;
 
   Duration? _selectedReminderBefore;
+
+  // ============================================================
+  // EVENT REVIEWS
+  // ============================================================
+
+  bool _reviewsLoading = false;
+  bool _reviewSaving = false;
+  String? _reviewError;
+
+  List<_KyEventReviewItem> _reviews = [];
+  _KyEventReviewItem? _myReview;
 
   KyEventModel get event => widget.event;
 
@@ -78,6 +90,10 @@ class _KyEventDetailsPageState extends State<KyEventDetailsPage> {
     super.initState();
 
     _loadWishlistState();
+
+    if (event.reviewable) {
+      _loadEventReviews();
+    }
 
     _updateCheckInVisibility();
 
@@ -260,6 +276,1497 @@ class _KyEventDetailsPageState extends State<KyEventDetailsPage> {
     }
   }
 
+
+
+  // ============================================================
+  // EVENT REVIEWS
+  // ============================================================
+
+  Future<void> _loadEventReviews() async {
+    if (!event.reviewable) {
+      return;
+    }
+
+    if (mounted) {
+      setState(() {
+        _reviewsLoading = true;
+        _reviewError = null;
+      });
+    }
+
+    try {
+      final List<dynamic> rawReviews =
+      await DatabaseLink.client
+          .from('event_reviews')
+          .select(
+        'id, event_id, user_id, rating, comment, created_at, updated_at',
+      )
+          .eq('event_id', event.id)
+          .order(
+        'created_at',
+        ascending: false,
+      );
+
+      final List<Map<String, dynamic>> reviewRows =
+      rawReviews
+          .whereType<Map>()
+          .map(
+            (row) =>
+        Map<String, dynamic>.from(row),
+      )
+          .toList();
+
+      final Set<String> userIds =
+      reviewRows
+          .map(
+            (row) =>
+        row['user_id']?.toString() ?? '',
+      )
+          .where(
+            (id) => id.isNotEmpty,
+      )
+          .toSet();
+
+      final Map<String, String> userNames = {};
+
+      if (userIds.isNotEmpty) {
+        final List<dynamic> rawProfiles =
+        await DatabaseLink.client
+            .from('profiles')
+            .select('id, full_name')
+            .inFilter(
+          'id',
+          userIds.toList(),
+        );
+
+        for (final dynamic rawProfile
+        in rawProfiles) {
+          if (rawProfile is! Map) {
+            continue;
+          }
+
+          final Map<String, dynamic> profile =
+          Map<String, dynamic>.from(
+            rawProfile,
+          );
+
+          final String id =
+              profile['id']
+                  ?.toString() ??
+                  '';
+
+          final String fullName =
+              profile['full_name']
+                  ?.toString()
+                  .trim() ??
+                  '';
+
+          if (id.isNotEmpty) {
+            userNames[id] =
+            fullName.isEmpty
+                ? 'Malaysia Go User'
+                : fullName;
+          }
+        }
+      }
+
+      final List<_KyEventReviewItem> loaded =
+      reviewRows
+          .map(
+            (row) {
+          final String userId =
+              row['user_id']
+                  ?.toString() ??
+                  '';
+
+          return _KyEventReviewItem(
+            id:
+            row['id']
+                ?.toString() ??
+                '',
+            eventId:
+            row['event_id']
+                ?.toString() ??
+                '',
+            userId:
+            userId,
+            fullName:
+            userNames[userId] ??
+                'Malaysia Go User',
+            rating:
+            (row['rating'] as num?)
+                ?.toInt() ??
+                0,
+            comment:
+            row['comment']
+                ?.toString()
+                .trim() ??
+                '',
+            createdAt:
+            DateTime.tryParse(
+              row['created_at']
+                  ?.toString() ??
+                  '',
+            )?.toLocal(),
+          );
+        },
+      )
+          .toList();
+
+      final String? currentUserId =
+          DatabaseLink
+              .client
+              .auth
+              .currentUser
+              ?.id;
+
+      _KyEventReviewItem? ownReview;
+
+      if (currentUserId != null) {
+        for (final _KyEventReviewItem item
+        in loaded) {
+          if (item.userId == currentUserId) {
+            ownReview = item;
+            break;
+          }
+        }
+      }
+
+      if (!mounted) {
+        return;
+      }
+
+      setState(() {
+        _reviews = loaded;
+        _myReview = ownReview;
+        _reviewsLoading = false;
+        _reviewError = null;
+      });
+    } catch (e, stackTrace) {
+      debugPrint(
+        'LOAD EVENT REVIEWS ERROR: $e',
+      );
+      debugPrint(
+        'LOAD EVENT REVIEWS STACK: $stackTrace',
+      );
+
+      if (!mounted) {
+        return;
+      }
+
+      setState(() {
+        _reviewsLoading = false;
+        _reviewError =
+        'Unable to load reviews right now.';
+      });
+    }
+  }
+
+  double get _averageRating {
+    if (_reviews.isEmpty) {
+      return 0;
+    }
+
+    final int total =
+    _reviews.fold<int>(
+      0,
+          (
+          sum,
+          review,
+          ) =>
+      sum + review.rating,
+    );
+
+    return total /
+        _reviews.length;
+  }
+
+  Future<void> _openEventRatingPage() async {
+    final bool? reviewChanged =
+    await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => EventRatingPage(
+          event: event,
+        ),
+      ),
+    );
+
+    // EventRatingPage returns true after a successful submit/update.
+    // Refresh immediately so the new review is visible on this page.
+    if (reviewChanged == true && mounted) {
+      await _loadEventReviews();
+    }
+  }
+
+  Future<void> _showWriteReviewDialog() async {
+    final user =
+        DatabaseLink.client.auth.currentUser;
+
+    if (user == null) {
+      _showMessage(
+        'Please sign in to write a review.',
+      );
+      return;
+    }
+
+    int selectedRating =
+        _myReview?.rating ?? 0;
+
+    final TextEditingController commentController =
+    TextEditingController(
+      text:
+      _myReview?.comment ?? '',
+    );
+
+    final bool? shouldSave =
+    await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      barrierColor:
+      Colors.black.withValues(
+        alpha: 0.58,
+      ),
+      builder: (
+          dialogContext,
+          ) {
+        return StatefulBuilder(
+          builder: (
+              context,
+              setDialogState,
+              ) {
+            return Dialog(
+              backgroundColor:
+              Colors.transparent,
+              elevation: 0,
+              insetPadding:
+              const EdgeInsets.symmetric(
+                horizontal: 24,
+                vertical: 24,
+              ),
+              child: Container(
+                width:
+                double.infinity,
+                constraints:
+                const BoxConstraints(
+                  maxWidth: 430,
+                ),
+                padding:
+                const EdgeInsets.fromLTRB(
+                  22,
+                  22,
+                  22,
+                  20,
+                ),
+                decoration:
+                BoxDecoration(
+                  color:
+                  Colors.white,
+                  borderRadius:
+                  BorderRadius.circular(
+                    26,
+                  ),
+                  boxShadow:
+                  const [
+                    BoxShadow(
+                      color:
+                      Color(
+                        0x30000000,
+                      ),
+                      blurRadius:
+                      26,
+                      offset:
+                      Offset(
+                        0,
+                        12,
+                      ),
+                    ),
+                  ],
+                ),
+                child: Column(
+                  mainAxisSize:
+                  MainAxisSize.min,
+                  children: [
+                    Row(
+                      children: [
+                        Container(
+                          width: 42,
+                          height: 42,
+                          decoration:
+                          const BoxDecoration(
+                            color:
+                            Color(
+                              0xFFFFF3D8,
+                            ),
+                            shape:
+                            BoxShape.circle,
+                          ),
+                          child:
+                          const Icon(
+                            Icons
+                                .rate_review_rounded,
+                            color:
+                            Color(
+                              0xFFF1A900,
+                            ),
+                            size: 22,
+                          ),
+                        ),
+                        const SizedBox(
+                          width: 11,
+                        ),
+                        Expanded(
+                          child: Text(
+                            _myReview == null
+                                ? 'Write a Review'
+                                : 'Edit Your Review',
+                            style:
+                            const TextStyle(
+                              fontFamily:
+                              'Poppins',
+                              color:
+                              navy,
+                              fontSize:
+                              18,
+                              fontWeight:
+                              FontWeight.w800,
+                            ),
+                          ),
+                        ),
+                        IconButton(
+                          onPressed: () {
+                            Navigator.pop(
+                              dialogContext,
+                              false,
+                            );
+                          },
+                          icon:
+                          const Icon(
+                            Icons.close_rounded,
+                          ),
+                          color:
+                          const Color(
+                            0xFF7C8AA8,
+                          ),
+                        ),
+                      ],
+                    ),
+
+                    const SizedBox(
+                      height: 18,
+                    ),
+
+                    const Text(
+                      'How was your experience?',
+                      textAlign:
+                      TextAlign.center,
+                      style:
+                      TextStyle(
+                        fontFamily:
+                        'Poppins',
+                        color:
+                        Color(
+                          0xFF334979,
+                        ),
+                        fontSize:
+                        12.5,
+                        fontWeight:
+                        FontWeight.w600,
+                      ),
+                    ),
+
+                    const SizedBox(
+                      height: 10,
+                    ),
+
+                    Row(
+                      mainAxisAlignment:
+                      MainAxisAlignment.center,
+                      children:
+                      List.generate(
+                        5,
+                            (index) {
+                          final int star =
+                              index + 1;
+
+                          final bool selected =
+                              star <=
+                                  selectedRating;
+
+                          return IconButton(
+                            onPressed: () {
+                              setDialogState(
+                                    () {
+                                  selectedRating =
+                                      star;
+                                },
+                              );
+                            },
+                            padding:
+                            const EdgeInsets.symmetric(
+                              horizontal: 4,
+                            ),
+                            constraints:
+                            const BoxConstraints(),
+                            icon:
+                            Icon(
+                              selected
+                                  ? Icons.star_rounded
+                                  : Icons
+                                  .star_border_rounded,
+                              color:
+                              const Color(
+                                0xFFFFB800,
+                              ),
+                              size: 36,
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+
+                    const SizedBox(
+                      height: 17,
+                    ),
+
+                    TextField(
+                      controller:
+                      commentController,
+                      maxLength: 30,
+                      maxLines: 3,
+                      minLines: 2,
+                      decoration:
+                      InputDecoration(
+                        hintText:
+                        'Share a short comment...',
+                        hintStyle:
+                        const TextStyle(
+                          fontFamily:
+                          'Poppins',
+                          color:
+                          Color(
+                            0xFFA0A9BC,
+                          ),
+                          fontSize:
+                          11.5,
+                        ),
+                        filled: true,
+                        fillColor:
+                        const Color(
+                          0xFFF7F9FD,
+                        ),
+                        counterStyle:
+                        const TextStyle(
+                          fontFamily:
+                          'Poppins',
+                          fontSize:
+                          9.5,
+                          color:
+                          Color(
+                            0xFF8B96AD,
+                          ),
+                        ),
+                        contentPadding:
+                        const EdgeInsets.all(
+                          14,
+                        ),
+                        border:
+                        OutlineInputBorder(
+                          borderRadius:
+                          BorderRadius.circular(
+                            15,
+                          ),
+                          borderSide:
+                          const BorderSide(
+                            color:
+                            Color(
+                              0xFFE0E6F0,
+                            ),
+                          ),
+                        ),
+                        enabledBorder:
+                        OutlineInputBorder(
+                          borderRadius:
+                          BorderRadius.circular(
+                            15,
+                          ),
+                          borderSide:
+                          const BorderSide(
+                            color:
+                            Color(
+                              0xFFE0E6F0,
+                            ),
+                          ),
+                        ),
+                        focusedBorder:
+                        OutlineInputBorder(
+                          borderRadius:
+                          BorderRadius.circular(
+                            15,
+                          ),
+                          borderSide:
+                          const BorderSide(
+                            color: blue,
+                            width: 1.5,
+                          ),
+                        ),
+                      ),
+                    ),
+
+                    const SizedBox(
+                      height: 14,
+                    ),
+
+                    SizedBox(
+                      width:
+                      double.infinity,
+                      height: 50,
+                      child:
+                      ElevatedButton(
+                        onPressed:
+                        selectedRating == 0
+                            ? null
+                            : () {
+                          Navigator.pop(
+                            dialogContext,
+                            true,
+                          );
+                        },
+                        style:
+                        ElevatedButton.styleFrom(
+                          elevation: 0,
+                          backgroundColor:
+                          blue,
+                          disabledBackgroundColor:
+                          const Color(
+                            0xFFD4DDF2,
+                          ),
+                          foregroundColor:
+                          Colors.white,
+                          shape:
+                          RoundedRectangleBorder(
+                            borderRadius:
+                            BorderRadius.circular(
+                              15,
+                            ),
+                          ),
+                        ),
+                        child:
+                        Text(
+                          _myReview == null
+                              ? 'Submit Review'
+                              : 'Save Changes',
+                          style:
+                          const TextStyle(
+                            fontFamily:
+                            'Poppins',
+                            fontSize:
+                            13,
+                            fontWeight:
+                            FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+
+    if (shouldSave != true) {
+      commentController.dispose();
+      return;
+    }
+
+    final String comment =
+    commentController.text.trim();
+
+    commentController.dispose();
+
+    await _saveReview(
+      rating: selectedRating,
+      comment: comment,
+    );
+  }
+
+  Future<void> _saveReview({
+    required int rating,
+    required String comment,
+  }) async {
+    if (_reviewSaving) {
+      return;
+    }
+
+    final user =
+        DatabaseLink.client.auth.currentUser;
+
+    if (user == null) {
+      _showMessage(
+        'Please sign in to write a review.',
+      );
+      return;
+    }
+
+    setState(() {
+      _reviewSaving = true;
+    });
+
+    try {
+      await DatabaseLink.client
+          .from('event_reviews')
+          .upsert(
+        {
+          'event_id':
+          event.id,
+          'user_id':
+          user.id,
+          'rating':
+          rating,
+          'comment':
+          comment.isEmpty
+              ? null
+              : comment,
+          'updated_at':
+          DateTime.now()
+              .toUtc()
+              .toIso8601String(),
+        },
+        onConflict:
+        'event_id,user_id',
+      );
+
+      if (!mounted) {
+        return;
+      }
+
+      await _loadEventReviews();
+
+      if (!mounted) {
+        return;
+      }
+
+      _showMessage(
+        _myReview == null
+            ? 'Review submitted.'
+            : 'Review saved.',
+      );
+    } catch (e, stackTrace) {
+      debugPrint(
+        'SAVE EVENT REVIEW ERROR: $e',
+      );
+      debugPrint(
+        'SAVE EVENT REVIEW STACK: $stackTrace',
+      );
+
+      if (mounted) {
+        _showMessage(
+          'Unable to save your review right now.',
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _reviewSaving = false;
+        });
+      }
+    }
+  }
+
+  Future<void> _showAllReviews() async {
+    if (_reviews.isEmpty) {
+      return;
+    }
+
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor:
+      Colors.white,
+      isScrollControlled:
+      true,
+      shape:
+      const RoundedRectangleBorder(
+        borderRadius:
+        BorderRadius.vertical(
+          top:
+          Radius.circular(
+            26,
+          ),
+        ),
+      ),
+      builder: (
+          sheetContext,
+          ) {
+        return SafeArea(
+          child: DraggableScrollableSheet(
+            expand: false,
+            initialChildSize: 0.72,
+            minChildSize: 0.45,
+            maxChildSize: 0.92,
+            builder: (
+                context,
+                scrollController,
+                ) {
+              return Column(
+                children: [
+                  Container(
+                    width: 44,
+                    height: 4,
+                    margin:
+                    const EdgeInsets.only(
+                      top: 10,
+                      bottom: 13,
+                    ),
+                    decoration:
+                    BoxDecoration(
+                      color:
+                      const Color(
+                        0xFFD6DBE7,
+                      ),
+                      borderRadius:
+                      BorderRadius.circular(
+                        99,
+                      ),
+                    ),
+                  ),
+                  Padding(
+                    padding:
+                    const EdgeInsets.fromLTRB(
+                      20,
+                      0,
+                      12,
+                      12,
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child:
+                          Text(
+                            'All Reviews (${_reviews.length})',
+                            style:
+                            const TextStyle(
+                              fontFamily:
+                              'Poppins',
+                              color:
+                              navy,
+                              fontSize:
+                              18,
+                              fontWeight:
+                              FontWeight.w800,
+                            ),
+                          ),
+                        ),
+                        IconButton(
+                          onPressed: () {
+                            Navigator.pop(
+                              sheetContext,
+                            );
+                          },
+                          icon:
+                          const Icon(
+                            Icons.close_rounded,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const Divider(
+                    height: 1,
+                    color:
+                    Color(
+                      0xFFE7EBF3,
+                    ),
+                  ),
+                  Expanded(
+                    child:
+                    ListView.separated(
+                      controller:
+                      scrollController,
+                      padding:
+                      const EdgeInsets.fromLTRB(
+                        20,
+                        16,
+                        20,
+                        24,
+                      ),
+                      itemCount:
+                      _reviews.length,
+                      separatorBuilder:
+                          (
+                          context,
+                          index,
+                          ) =>
+                      const SizedBox(
+                        height: 12,
+                      ),
+                      itemBuilder:
+                          (
+                          context,
+                          index,
+                          ) =>
+                          _buildReviewCard(
+                            _reviews[index],
+                          ),
+                    ),
+                  ),
+                ],
+              );
+            },
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildReviewsSection() {
+    if (_reviewsLoading) {
+      return Container(
+        width:
+        double.infinity,
+        padding:
+        const EdgeInsets.symmetric(
+          vertical: 26,
+        ),
+        alignment:
+        Alignment.center,
+        child:
+        const CircularProgressIndicator(
+          strokeWidth: 2.4,
+          color: blue,
+        ),
+      );
+    }
+
+    if (_reviewError != null) {
+      return Container(
+        width:
+        double.infinity,
+        padding:
+        const EdgeInsets.all(
+          16,
+        ),
+        decoration:
+        BoxDecoration(
+          color:
+          const Color(
+            0xFFFFF7F7,
+          ),
+          borderRadius:
+          BorderRadius.circular(
+            16,
+          ),
+          border:
+          Border.all(
+            color:
+            const Color(
+              0xFFFFD9D9,
+            ),
+          ),
+        ),
+        child: Column(
+          children: [
+            Text(
+              _reviewError!,
+              textAlign:
+              TextAlign.center,
+              style:
+              const TextStyle(
+                fontFamily:
+                'Poppins',
+                color:
+                Color(
+                  0xFFB63D3D,
+                ),
+                fontSize:
+                11.5,
+                fontWeight:
+                FontWeight.w500,
+              ),
+            ),
+            const SizedBox(
+              height: 8,
+            ),
+            TextButton(
+              onPressed:
+              _loadEventReviews,
+              child:
+              const Text(
+                'Try Again',
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    final List<_KyEventReviewItem> preview =
+    _reviews.take(3).toList();
+
+    return Column(
+      crossAxisAlignment:
+      CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            const Expanded(
+              child:
+              Text(
+                'Reviews',
+                style:
+                TextStyle(
+                  fontFamily:
+                  'Poppins',
+                  color:
+                  navy,
+                  fontSize:
+                  15,
+                  fontWeight:
+                  FontWeight.w700,
+                ),
+              ),
+            ),
+            if (_reviews.isNotEmpty)
+              Row(
+                mainAxisSize:
+                MainAxisSize.min,
+                children: [
+                  const Icon(
+                    Icons.star_rounded,
+                    color:
+                    Color(
+                      0xFFFFB800,
+                    ),
+                    size: 19,
+                  ),
+                  const SizedBox(
+                    width: 4,
+                  ),
+                  Text(
+                    _averageRating
+                        .toStringAsFixed(1),
+                    style:
+                    const TextStyle(
+                      fontFamily:
+                      'Poppins',
+                      color:
+                      navy,
+                      fontSize:
+                      13,
+                      fontWeight:
+                      FontWeight.w800,
+                    ),
+                  ),
+                  const SizedBox(
+                    width: 5,
+                  ),
+                  Text(
+                    '(${_reviews.length})',
+                    style:
+                    const TextStyle(
+                      fontFamily:
+                      'Poppins',
+                      color:
+                      Color(
+                        0xFF7C8AA8,
+                      ),
+                      fontSize:
+                      10.5,
+                      fontWeight:
+                      FontWeight.w500,
+                    ),
+                  ),
+                ],
+              ),
+          ],
+        ),
+
+        const SizedBox(
+          height: 11,
+        ),
+
+        if (_reviews.isEmpty)
+          Container(
+            width:
+            double.infinity,
+            padding:
+            const EdgeInsets.fromLTRB(
+              16,
+              20,
+              16,
+              20,
+            ),
+            decoration:
+            BoxDecoration(
+              color:
+              const Color(
+                0xFFF7F9FD,
+              ),
+              borderRadius:
+              BorderRadius.circular(
+                16,
+              ),
+              border:
+              Border.all(
+                color:
+                const Color(
+                  0xFFE3E8F2,
+                ),
+              ),
+            ),
+            child:
+            const Column(
+              children: [
+                Icon(
+                  Icons
+                      .rate_review_outlined,
+                  color:
+                  Color(
+                    0xFF8290AF,
+                  ),
+                  size: 27,
+                ),
+                SizedBox(
+                  height: 8,
+                ),
+                Text(
+                  'No reviews yet. Be the first to share your experience.',
+                  textAlign:
+                  TextAlign.center,
+                  style:
+                  TextStyle(
+                    fontFamily:
+                    'Poppins',
+                    color:
+                    Color(
+                      0xFF65769E,
+                    ),
+                    fontSize:
+                    10.8,
+                    height: 1.4,
+                    fontWeight:
+                    FontWeight.w500,
+                  ),
+                ),
+              ],
+            ),
+          )
+        else
+          ...preview.map(
+                (review) =>
+                Padding(
+                  padding:
+                  const EdgeInsets.only(
+                    bottom: 10,
+                  ),
+                  child:
+                  _buildReviewCard(
+                    review,
+                  ),
+                ),
+          ),
+
+        if (_reviews.length > 3) ...[
+          const SizedBox(
+            height: 1,
+          ),
+          SizedBox(
+            width:
+            double.infinity,
+            child:
+            OutlinedButton(
+              onPressed:
+              _showAllReviews,
+              style:
+              OutlinedButton.styleFrom(
+                foregroundColor:
+                blue,
+                side:
+                const BorderSide(
+                  color:
+                  Color(
+                    0xFFC9D8FF,
+                  ),
+                ),
+                shape:
+                RoundedRectangleBorder(
+                  borderRadius:
+                  BorderRadius.circular(
+                    14,
+                  ),
+                ),
+              ),
+              child:
+              Text(
+                'Show All ${_reviews.length} Reviews',
+                style:
+                const TextStyle(
+                  fontFamily:
+                  'Poppins',
+                  fontSize:
+                  11.5,
+                  fontWeight:
+                  FontWeight.w700,
+                ),
+              ),
+            ),
+          ),
+        ],
+
+        const SizedBox(
+          height: 10,
+        ),
+
+        _buildReviewActionButton(),
+      ],
+    );
+  }
+
+  Widget _buildReviewActionButton() {
+    final bool isEditing =
+        _myReview != null;
+
+    final String title =
+    _reviewSaving
+        ? 'Saving...'
+        : isEditing
+        ? 'Edit Your Review'
+        : 'Write a Review';
+
+    final String subtitle =
+    _reviewSaving
+        ? 'Please wait while we save your review.'
+        : isEditing
+        ? 'Update your rating and comment, explorer.'
+        : 'Share your experience with other explorers.';
+
+    return SizedBox(
+      width: double.infinity,
+      height: 72,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: _reviewSaving
+              ? null
+              : _openEventRatingPage,
+          borderRadius:
+          BorderRadius.circular(18),
+          child: Ink(
+            decoration: BoxDecoration(
+              color: _reviewSaving
+                  ? const Color(0xFFEEDDA6)
+                  : const Color(0xFFFFB800),
+              borderRadius:
+              BorderRadius.circular(18),
+              border: Border.all(
+                color: const Color(0xFFE5A800),
+                width: 1.2,
+              ),
+              boxShadow: const [
+                BoxShadow(
+                  color: Color(0x1F000000),
+                  blurRadius: 10,
+                  offset: Offset(0, 4),
+                ),
+              ],
+            ),
+            child: Row(
+              children: [
+                const SizedBox(width: 8),
+
+                SizedBox(
+                  width: 64,
+                  child: IgnorePointer(
+                    child: Image.asset(
+                      'assets/images/ky/tiger_tip_1.png',
+                      fit: BoxFit.contain,
+                    ),
+                  ),
+                ),
+
+                const SizedBox(width: 8),
+
+                Expanded(
+                  child: Column(
+                    mainAxisAlignment:
+                    MainAxisAlignment.center,
+                    crossAxisAlignment:
+                    CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title,
+                        maxLines: 1,
+                        overflow:
+                        TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontFamily:
+                          'Poppins',
+                          fontSize: 14,
+                          fontWeight:
+                          FontWeight.w800,
+                          color: Color(0xFF4B3500),
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        subtitle,
+                        maxLines: 2,
+                        overflow:
+                        TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontFamily:
+                          'Poppins',
+                          fontSize: 10,
+                          height: 1.25,
+                          fontWeight:
+                          FontWeight.w600,
+                          color: Color(0xFF775700),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+
+                const SizedBox(width: 8),
+
+                if (_reviewSaving)
+                  const SizedBox(
+                    width: 20,
+                    height: 20,
+                    child:
+                    CircularProgressIndicator(
+                      strokeWidth: 2.2,
+                      color:
+                      Color(0xFF4B3500),
+                    ),
+                  )
+                else
+                  Icon(
+                    isEditing
+                        ? Icons.edit_rounded
+                        : Icons.rate_review_rounded,
+                    size: 21,
+                    color: const Color(0xFF4B3500),
+                  ),
+
+                const SizedBox(width: 14),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildReviewCard(
+      _KyEventReviewItem review,
+      ) {
+    final String initial =
+    review.fullName
+        .trim()
+        .isEmpty
+        ? '?'
+        : review.fullName
+        .trim()
+        .substring(
+      0,
+      1,
+    )
+        .toUpperCase();
+
+    return Container(
+      width:
+      double.infinity,
+      padding:
+      const EdgeInsets.all(
+        13,
+      ),
+      decoration:
+      BoxDecoration(
+        color:
+        const Color(
+          0xFFF8FAFD,
+        ),
+        borderRadius:
+        BorderRadius.circular(
+          15,
+        ),
+        border:
+        Border.all(
+          color:
+          const Color(
+            0xFFE3E8F2,
+          ),
+        ),
+      ),
+      child: Row(
+        crossAxisAlignment:
+        CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: 36,
+            height: 36,
+            alignment:
+            Alignment.center,
+            decoration:
+            const BoxDecoration(
+              color:
+              Color(
+                0xFFE9EFFF,
+              ),
+              shape:
+              BoxShape.circle,
+            ),
+            child:
+            Text(
+              initial,
+              style:
+              const TextStyle(
+                fontFamily:
+                'Poppins',
+                color:
+                blue,
+                fontSize:
+                14,
+                fontWeight:
+                FontWeight.w800,
+              ),
+            ),
+          ),
+
+          const SizedBox(
+            width: 10,
+          ),
+
+          Expanded(
+            child: Column(
+              crossAxisAlignment:
+              CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child:
+                      Text(
+                        review.fullName,
+                        maxLines: 1,
+                        overflow:
+                        TextOverflow.ellipsis,
+                        style:
+                        const TextStyle(
+                          fontFamily:
+                          'Poppins',
+                          color:
+                          navy,
+                          fontSize:
+                          11.8,
+                          fontWeight:
+                          FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                    if (review.userId ==
+                        DatabaseLink
+                            .client
+                            .auth
+                            .currentUser
+                            ?.id)
+                      Container(
+                        margin:
+                        const EdgeInsets.only(
+                          left: 6,
+                        ),
+                        padding:
+                        const EdgeInsets.symmetric(
+                          horizontal: 7,
+                          vertical: 3,
+                        ),
+                        decoration:
+                        BoxDecoration(
+                          color:
+                          const Color(
+                            0xFFE9EFFF,
+                          ),
+                          borderRadius:
+                          BorderRadius.circular(
+                            99,
+                          ),
+                        ),
+                        child:
+                        const Text(
+                          'You',
+                          style:
+                          TextStyle(
+                            fontFamily:
+                            'Poppins',
+                            color:
+                            blue,
+                            fontSize:
+                            8.5,
+                            fontWeight:
+                            FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+
+                const SizedBox(
+                  height: 3,
+                ),
+
+                Row(
+                  children:
+                  List.generate(
+                    5,
+                        (index) =>
+                        Icon(
+                          index <
+                              review.rating
+                              ? Icons
+                              .star_rounded
+                              : Icons
+                              .star_border_rounded,
+                          color:
+                          const Color(
+                            0xFFFFB800,
+                          ),
+                          size: 16,
+                        ),
+                  ),
+                ),
+
+                if (review.comment
+                    .isNotEmpty) ...[
+                  const SizedBox(
+                    height: 5,
+                  ),
+                  Text(
+                    review.comment,
+                    style:
+                    const TextStyle(
+                      fontFamily:
+                      'Poppins',
+                      color:
+                      Color(
+                        0xFF4C5F87,
+                      ),
+                      fontSize:
+                      10.5,
+                      height: 1.4,
+                      fontWeight:
+                      FontWeight.w500,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 
   // ============================================================
   // REMINDER + CALENDAR
@@ -2238,7 +3745,19 @@ $mapsLink
                           ),
                         ),
 
-                        const SizedBox(height: 21),
+                        if (event.reviewable) ...[
+                          const SizedBox(height: 22),
+
+                          // =========================================
+                          // REVIEWS
+                          // Only events with reviewable = true
+                          // will display this section.
+                          // =========================================
+                          _buildReviewsSection(),
+
+                          const SizedBox(height: 23),
+                        ] else
+                          const SizedBox(height: 21),
 
                         // =========================================
                         // GET DIRECTIONS
@@ -2331,6 +3850,31 @@ $mapsLink
       ),
     );
   }
+}
+
+
+// =============================================================
+// EVENT REVIEW ITEM
+// =============================================================
+
+class _KyEventReviewItem {
+  final String id;
+  final String eventId;
+  final String userId;
+  final String fullName;
+  final int rating;
+  final String comment;
+  final DateTime? createdAt;
+
+  const _KyEventReviewItem({
+    required this.id,
+    required this.eventId,
+    required this.userId,
+    required this.fullName,
+    required this.rating,
+    required this.comment,
+    required this.createdAt,
+  });
 }
 
 

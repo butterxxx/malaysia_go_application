@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:confetti/confetti.dart';
 
+import 'database/database_link.dart';
+
 class QuizResultPage extends StatefulWidget {
   final int correctAnswers;
   final int totalSeconds;
@@ -22,6 +24,25 @@ class _QuizResultPageState extends State<QuizResultPage>
   late final ConfettiController _confettiController;
 
   // ============================================================
+  // DAILY QUIZ POINT REWARD STATE
+  //
+  // The database is the source of truth.
+  // A user can attempt the quiz unlimited times, but can receive
+  // at most 100 quiz points per Malaysia calendar day.
+  //
+  // Example:
+  // attempt 1 -> 3/10  = reward tier 30  -> +30
+  // attempt 2 -> 5/10  = reward tier 50  -> +20
+  // attempt 3 -> 10/10 = reward tier 100 -> +50
+  // total quiz points received today = 100
+  // ============================================================
+  bool _isSavingQuizPoints = true;
+  int _pointsAddedThisAttempt = 0;
+  int _todayQuizPoints = 0;
+  int? _profilePoints;
+  String? _quizPointError;
+
+  // ============================================================
   // CALCULATE POINTS
   // ============================================================
   int get earnedPoints {
@@ -33,6 +54,77 @@ class _QuizResultPageState extends State<QuizResultPage>
       return 50;
     } else {
       return 100;
+    }
+  }
+
+  // ============================================================
+  // SAVE QUIZ POINTS
+  //
+  // IMPORTANT:
+  // Do not read profile.points in Flutter and then write
+  // profile.points + x here. The RPC handles the whole operation
+  // atomically in PostgreSQL so repeated attempts cannot push the
+  // daily quiz reward above 100 points.
+  // ============================================================
+
+  Future<void> _saveQuizPoints() async {
+    try {
+      final dynamic response =
+      await DatabaseLink.client.rpc(
+        'award_quiz_points',
+        params: {
+          'p_correct_answers': widget.correctAnswers,
+        },
+      );
+
+      Map<String, dynamic>? row;
+
+      if (response is List && response.isNotEmpty) {
+        final dynamic first = response.first;
+
+        if (first is Map) {
+          row = Map<String, dynamic>.from(first);
+        }
+      } else if (response is Map) {
+        row = Map<String, dynamic>.from(response);
+      }
+
+      if (row == null) {
+        throw Exception(
+          'award_quiz_points returned no result.',
+        );
+      }
+
+      if (!mounted) {
+        return;
+      }
+
+      setState(() {
+        _pointsAddedThisAttempt =
+            (row!['points_added'] as num?)?.toInt() ?? 0;
+
+        _todayQuizPoints =
+            (row['daily_total'] as num?)?.toInt() ?? 0;
+
+        _profilePoints =
+            (row['profile_points'] as num?)?.toInt();
+
+        _isSavingQuizPoints = false;
+        _quizPointError = null;
+      });
+    } catch (e, stackTrace) {
+      debugPrint('QUIZ POINT SAVE ERROR: $e');
+      debugPrint('QUIZ POINT SAVE STACK: $stackTrace');
+
+      if (!mounted) {
+        return;
+      }
+
+      setState(() {
+        _isSavingQuizPoints = false;
+        _quizPointError =
+        'Unable to save quiz points.';
+      });
     }
   }
 
@@ -67,6 +159,8 @@ class _QuizResultPageState extends State<QuizResultPage>
   @override
   void initState() {
     super.initState();
+
+    _saveQuizPoints();
 
     _controller = AnimationController(
       vsync: this,
@@ -593,7 +687,31 @@ class _QuizResultPageState extends State<QuizResultPage>
                               ),
 
                               SizedBox(
-                                height: s(12),
+                                height: s(7),
+                              ),
+
+                              // ========================================
+                              // QUIZ REWARD PILLS
+                              // ========================================
+                              SizedBox(
+                                width: double.infinity,
+                                height: s(32),
+                                child: Center(
+                                  child: _QuizRewardPills(
+                                    scale: scale,
+                                    isSaving: _isSavingQuizPoints,
+                                    pointsAdded:
+                                    _pointsAddedThisAttempt,
+                                    todayPoints:
+                                    _todayQuizPoints,
+                                    errorMessage:
+                                    _quizPointError,
+                                  ),
+                                ),
+                              ),
+
+                              SizedBox(
+                                height: s(7),
                               ),
 
                               // ========================================
@@ -971,6 +1089,175 @@ class _QuizResultPageState extends State<QuizResultPage>
                 ),
               ),
             ),
+        ],
+      ),
+    );
+  }
+}
+
+// ============================================================================
+// QUIZ REWARD PILLS
+// ============================================================================
+
+class _QuizRewardPills extends StatelessWidget {
+  final double scale;
+  final bool isSaving;
+  final int pointsAdded;
+  final int todayPoints;
+  final String? errorMessage;
+
+  const _QuizRewardPills({
+    required this.scale,
+    required this.isSaving,
+    required this.pointsAdded,
+    required this.todayPoints,
+    required this.errorMessage,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    if (errorMessage != null) {
+      return Container(
+        padding: EdgeInsets.symmetric(
+          horizontal: 10 * scale,
+          vertical: 5 * scale,
+        ),
+        decoration: BoxDecoration(
+          color: const Color(0xFFFFEEEE),
+          borderRadius: BorderRadius.circular(999),
+          border: Border.all(
+            color: const Color(0xFFF3A4A4),
+            width: 1.2 * scale,
+          ),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              Icons.error_outline_rounded,
+              size: 15 * scale,
+              color: const Color(0xFFD63A2F),
+            ),
+            SizedBox(width: 5 * scale),
+            Text(
+              'Unable to save quiz points',
+              style: TextStyle(
+                color: const Color(0xFFA52D26),
+                fontSize: 10.5 * scale,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    final String rewardText;
+
+    if (isSaving) {
+      rewardText = 'Saving...';
+    } else if (pointsAdded > 0) {
+      rewardText = '+$pointsAdded points earned';
+    } else if (todayPoints >= 100) {
+      rewardText = 'Daily reward complete';
+    } else {
+      rewardText = 'No extra points';
+    }
+
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          // GOLD REWARD PILL
+          Container(
+            padding: EdgeInsets.symmetric(
+              horizontal: 8 * scale,
+              vertical: 4 * scale,
+            ),
+            decoration: BoxDecoration(
+              color: const Color(0xFFFFF4C6),
+              borderRadius: BorderRadius.circular(999),
+              border: Border.all(
+                color: const Color(0xFFFFC94A),
+                width: 1.2 * scale,
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: const Color(0x22000000),
+                  blurRadius: 3 * scale,
+                  offset: Offset(0, 1.5 * scale),
+                ),
+              ],
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (isSaving)
+                  SizedBox(
+                    width: 17 * scale,
+                    height: 17 * scale,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 1.8 * scale,
+                      color: const Color(0xFFD18A00),
+                    ),
+                  )
+                else
+                  Image.asset(
+                    'assets/images/ky/coin_icon.png',
+                    width: 21 * scale,
+                    height: 21 * scale,
+                    fit: BoxFit.contain,
+                  ),
+                SizedBox(width: 5 * scale),
+                Text(
+                  rewardText,
+                  style: TextStyle(
+                    color: const Color(0xFF6B3A00),
+                    fontSize: 10.5 * scale,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+              ],
+            ),
+          ),
+
+          SizedBox(width: 7 * scale),
+
+          // BLUE DAILY LIMIT PILL
+          Container(
+            padding: EdgeInsets.symmetric(
+              horizontal: 9 * scale,
+              vertical: 5 * scale,
+            ),
+            decoration: BoxDecoration(
+              color: const Color(0xFFF1F6FF),
+              borderRadius: BorderRadius.circular(999),
+              border: Border.all(
+                color: const Color(0xFFB9D2FF),
+                width: 1.2 * scale,
+              ),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  Icons.today_rounded,
+                  size: 13.5 * scale,
+                  color: const Color(0xFF0A67D8),
+                ),
+                SizedBox(width: 4 * scale),
+                Text(
+                  '$todayPoints/100 today',
+                  style: TextStyle(
+                    color: const Color(0xFF06458D),
+                    fontSize: 10 * scale,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ],
+            ),
+          ),
         ],
       ),
     );

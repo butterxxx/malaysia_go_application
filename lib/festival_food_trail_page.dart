@@ -2197,9 +2197,9 @@ class _FestivalFoodTrailPageState
                               .longitude,
                         ),
                         width: compactPhone
-                            ? _rw(context, 112)
-                            : _rw(context, 122),
-                        height: _rh(context, 82),
+                            ? _rw(context, 124)
+                            : _rw(context, 136),
+                        height: _rh(context, 108),
                         child:
                         GestureDetector(
                           onTap: () {
@@ -2218,6 +2218,9 @@ class _FestivalFoodTrailPageState
                             color:
                             _selectedFestival
                                 .themeColor,
+                            assetPath:
+                            item.restaurant
+                                .mapIconAsset,
                             selected:
                             _selectedRecommendationId ==
                                 item.id,
@@ -3351,61 +3354,144 @@ class FestivalFoodMapMarker
     super.key,
     required this.label,
     required this.color,
+    this.assetPath,
     this.selected = false,
   });
 
   final String label;
   final Color color;
+  final String? assetPath;
   final bool selected;
 
   @override
   Widget build(BuildContext context) {
+    final bool hasBuildingAsset =
+        assetPath != null &&
+            assetPath!.trim().isNotEmpty;
+
     return SizedBox(
-      width: _rw(context, 122),
-      height: _rh(context, 82),
+      width: _rw(context, 136),
+      height: _rh(context, 108),
       child: Column(
         mainAxisSize:
         MainAxisSize.min,
         children: [
-          AnimatedContainer(
+          AnimatedScale(
             duration:
             const Duration(
               milliseconds: 180,
             ),
-            width: _rw(context, selected ? 46 : 42),
-            height: _rw(context, selected ? 46 : 42),
-            decoration: BoxDecoration(
-              color: color,
-              shape: BoxShape.circle,
-              border: Border.all(
-                color: Colors.white,
-                width: selected ? 4 : 3,
+            scale:
+            selected ? 1.10 : 1.0,
+            child: SizedBox(
+              width:
+              _rw(
+                context,
+                hasBuildingAsset ? 68 : 46,
               ),
-              boxShadow: [
-                BoxShadow(
-                  color:
-                  Colors.black.withOpacity(
-                    0.22,
+              height:
+              _rw(
+                context,
+                hasBuildingAsset ? 68 : 46,
+              ),
+              child:
+              hasBuildingAsset
+                  ? Stack(
+                alignment:
+                Alignment.center,
+                clipBehavior:
+                Clip.none,
+                children: [
+                  if (selected)
+                    Container(
+                      width:
+                      _rw(
+                        context,
+                        62,
+                      ),
+                      height:
+                      _rw(
+                        context,
+                        62,
+                      ),
+                      decoration:
+                      BoxDecoration(
+                        shape:
+                        BoxShape.circle,
+                        color:
+                        color.withOpacity(
+                          0.16,
+                        ),
+                        boxShadow: [
+                          BoxShadow(
+                            color:
+                            color.withOpacity(
+                              0.34,
+                            ),
+                            blurRadius:
+                            18,
+                            spreadRadius:
+                            2,
+                          ),
+                        ],
+                      ),
+                    ),
+
+                  Image.asset(
+                    assetPath!,
+                    width:
+                    _rw(
+                      context,
+                      selected
+                          ? 68
+                          : 64,
+                    ),
+                    height:
+                    _rw(
+                      context,
+                      selected
+                          ? 68
+                          : 64,
+                    ),
+                    fit:
+                    BoxFit.contain,
+                    filterQuality:
+                    FilterQuality.high,
+                    errorBuilder:
+                        (
+                        _,
+                        __,
+                        ___,
+                        ) {
+                      return _FallbackFoodMarker(
+                        color:
+                        color,
+                        selected:
+                        selected,
+                      );
+                    },
                   ),
-                  blurRadius: 8,
-                  offset:
-                  const Offset(0, 4),
-                ),
-              ],
-            ),
-            child: Icon(
-              Icons.restaurant_rounded,
-              color: Colors.white,
-              size: _rf(context, 21),
+                ],
+              )
+                  : _FallbackFoodMarker(
+                color:
+                color,
+                selected:
+                selected,
+              ),
             ),
           ),
+
           Transform.translate(
             offset:
-            const Offset(0, -3),
+            const Offset(
+              0,
+              -2,
+            ),
             child: Container(
               constraints:
               const BoxConstraints(
-                maxWidth: 118,
+                maxWidth: 132,
               ),
               padding:
               const EdgeInsets.symmetric(
@@ -3414,23 +3500,38 @@ class FestivalFoodMapMarker
               ),
               decoration:
               BoxDecoration(
-                color: Colors.white,
+                color:
+                Colors.white,
                 borderRadius:
                 BorderRadius.circular(
                   999,
                 ),
-                border: Border.all(
+                border:
+                Border.all(
                   color:
-                  color.withOpacity(0.30),
+                  selected
+                      ? color.withOpacity(
+                    0.55,
+                  )
+                      : color.withOpacity(
+                    0.28,
+                  ),
+                  width:
+                  selected ? 1.5 : 1,
                 ),
                 boxShadow: [
                   BoxShadow(
                     color:
                     Colors.black
                         .withOpacity(
-                      0.10,
+                      0.12,
                     ),
-                    blurRadius: 5,
+                    blurRadius: 6,
+                    offset:
+                    const Offset(
+                      0,
+                      2,
+                    ),
                   ),
                 ],
               ),
@@ -3439,18 +3540,98 @@ class FestivalFoodMapMarker
                 maxLines: 1,
                 overflow:
                 TextOverflow.ellipsis,
-                textAlign: TextAlign.center,
+                textAlign:
+                TextAlign.center,
                 style: TextStyle(
-                  fontFamily: 'Poppins',
-                  fontSize: _rf(context, 8.2),
+                  fontFamily:
+                  'Poppins',
+                  fontSize:
+                  _rf(
+                    context,
+                    8.3,
+                  ),
                   fontWeight:
-                  FontWeight.w700,
-                  color: color,
+                  selected
+                      ? FontWeight.w800
+                      : FontWeight.w700,
+                  color:
+                  selected
+                      ? color
+                      : const Color(
+                    0xFF07156A,
+                  ),
                 ),
               ),
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _FallbackFoodMarker
+    extends StatelessWidget {
+  const _FallbackFoodMarker({
+    required this.color,
+    required this.selected,
+  });
+
+  final Color color;
+  final bool selected;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width:
+      _rw(
+        context,
+        selected ? 46 : 42,
+      ),
+      height:
+      _rw(
+        context,
+        selected ? 46 : 42,
+      ),
+      decoration:
+      BoxDecoration(
+        color:
+        color,
+        shape:
+        BoxShape.circle,
+        border:
+        Border.all(
+          color:
+          Colors.white,
+          width:
+          selected ? 4 : 3,
+        ),
+        boxShadow: [
+          BoxShadow(
+            color:
+            Colors.black.withOpacity(
+              0.22,
+            ),
+            blurRadius:
+            8,
+            offset:
+            const Offset(
+              0,
+              4,
+            ),
+          ),
+        ],
+      ),
+      child:
+      Icon(
+        Icons.restaurant_rounded,
+        color:
+        Colors.white,
+        size:
+        _rf(
+          context,
+          21,
+        ),
       ),
     );
   }

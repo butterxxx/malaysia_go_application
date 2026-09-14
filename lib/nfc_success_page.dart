@@ -5,12 +5,16 @@ class KyNfcScanSuccessPage extends StatefulWidget {
   final String placeName;
   final String objectName;
   final int reward;
+  final int totalPoints;
+  final String badgeImageUrl;
 
   const KyNfcScanSuccessPage({
     super.key,
     required this.placeName,
     required this.objectName,
     required this.reward,
+    required this.totalPoints,
+    required this.badgeImageUrl,
   });
 
   @override
@@ -186,7 +190,7 @@ class _KyNfcScanSuccessPageState extends State<KyNfcScanSuccessPage> {
                             ),
                             boxShadow: [
                               BoxShadow(
-                                color: Colors.black.withOpacity(0.13),
+                                color: Colors.black.withValues(alpha: 0.13),
                                 blurRadius: 22,
                                 offset: const Offset(0, 9),
                               ),
@@ -195,64 +199,143 @@ class _KyNfcScanSuccessPageState extends State<KyNfcScanSuccessPage> {
                           child: Column(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              // Success check badge
+                              // Unlocked checkpoint badge from Supabase
                               Stack(
                                 clipBehavior: Clip.none,
                                 alignment: Alignment.center,
                                 children: [
                                   Container(
-                                    width: 132,
-                                    height: 132,
+                                    width: 146,
+                                    height: 146,
                                     decoration: BoxDecoration(
-                                      color: const Color(0xFFEAF9FF),
+                                      color: Colors.white,
                                       shape: BoxShape.circle,
                                       border: Border.all(
-                                        color: const Color(0xFFB8EAFF),
-                                        width: 12,
-                                      ),
-                                    ),
-                                  ),
-                                  Container(
-                                    width: 92,
-                                    height: 92,
-                                    decoration: BoxDecoration(
-                                      color: const Color(0xFF20B83A),
-                                      shape: BoxShape.circle,
-                                      border: Border.all(
-                                        color: Colors.white,
-                                        width: 5,
+                                        color:
+                                        const Color(
+                                          0xFFB8EAFF,
+                                        ),
+                                        width: 8,
                                       ),
                                       boxShadow: [
                                         BoxShadow(
-                                          color: const Color(0xFF20B83A)
-                                              .withOpacity(0.26),
-                                          blurRadius: 10,
-                                          offset: const Offset(0, 5),
+                                          color:
+                                          Colors.black
+                                              .withOpacity(
+                                            0.10,
+                                          ),
+                                          blurRadius: 14,
+                                          offset:
+                                          const Offset(
+                                            0,
+                                            6,
+                                          ),
                                         ),
                                       ],
                                     ),
-                                    child: const Icon(
-                                      Icons.check_rounded,
-                                      color: Colors.white,
-                                      size: 58,
+                                    child: ClipOval(
+                                      child:
+                                      widget.badgeImageUrl
+                                          .trim()
+                                          .isNotEmpty
+                                          ? Padding(
+                                        padding:
+                                        const EdgeInsets
+                                            .all(
+                                          8,
+                                        ),
+                                        child:
+                                        Image.network(
+                                          widget
+                                              .badgeImageUrl,
+                                          fit:
+                                          BoxFit.contain,
+                                          errorBuilder:
+                                              (
+                                              _,
+                                              __,
+                                              ___,
+                                              ) {
+                                            return const Icon(
+                                              Icons
+                                                  .workspace_premium_rounded,
+                                              color:
+                                              Color(
+                                                0xFF1155F5,
+                                              ),
+                                              size:
+                                              78,
+                                            );
+                                          },
+                                        ),
+                                      )
+                                          : const Icon(
+                                        Icons
+                                            .workspace_premium_rounded,
+                                        color:
+                                        Color(
+                                          0xFF1155F5,
+                                        ),
+                                        size: 78,
+                                      ),
                                     ),
                                   ),
-                                  const Positioned(
-                                    left: -10,
-                                    top: 20,
-                                    child: Icon(
-                                      Icons.auto_awesome_rounded,
-                                      color: Color(0xFFFFC628),
-                                      size: 27,
+
+                                  Positioned(
+                                    right: -2,
+                                    bottom: 4,
+                                    child: Container(
+                                      width: 44,
+                                      height: 44,
+                                      decoration:
+                                      BoxDecoration(
+                                        color:
+                                        const Color(
+                                          0xFF20B83A,
+                                        ),
+                                        shape:
+                                        BoxShape.circle,
+                                        border:
+                                        Border.all(
+                                          color:
+                                          Colors.white,
+                                          width: 4,
+                                        ),
+                                        boxShadow: [
+                                          BoxShadow(
+                                            color:
+                                            const Color(
+                                              0xFF20B83A,
+                                            ).withOpacity(
+                                              0.25,
+                                            ),
+                                            blurRadius:
+                                            8,
+                                          ),
+                                        ],
+                                      ),
+                                      child:
+                                      const Icon(
+                                        Icons
+                                            .check_rounded,
+                                        color:
+                                        Colors.white,
+                                        size: 28,
+                                      ),
                                     ),
                                   ),
+
                                   const Positioned(
-                                    right: -7,
-                                    bottom: 18,
+                                    left: -7,
+                                    top: 17,
                                     child: Icon(
-                                      Icons.auto_awesome_rounded,
-                                      color: Color(0xFF33B9FF),
-                                      size: 22,
+                                      Icons
+                                          .auto_awesome_rounded,
+                                      color:
+                                      Color(
+                                        0xFFFFC628,
+                                      ),
+                                      size: 25,
                                     ),
                                   ),
                                 ],
@@ -274,7 +357,7 @@ class _KyNfcScanSuccessPageState extends State<KyNfcScanSuccessPage> {
                               const SizedBox(height: 8),
 
                               const Text(
-                                'Great job! You found the correct NFC checkpoint.',
+                                'Great job! Your checkpoint badge is now unlocked.',
                                 textAlign: TextAlign.center,
                                 style: TextStyle(
                                   color: Color(0xFF40506B),
@@ -401,13 +484,42 @@ class _KyNfcScanSuccessPageState extends State<KyNfcScanSuccessPage> {
                                         ),
                                       ),
                                     ),
-                                    Text(
-                                      '+${widget.reward} Points',
-                                      style: const TextStyle(
-                                        color: Color(0xFF1264D8),
-                                        fontSize: 17,
-                                        fontWeight: FontWeight.w900,
-                                      ),
+                                    Column(
+                                      crossAxisAlignment:
+                                      CrossAxisAlignment.end,
+                                      children: [
+                                        Text(
+                                          '+${widget.reward} Points',
+                                          style:
+                                          const TextStyle(
+                                            color:
+                                            Color(
+                                              0xFF1264D8,
+                                            ),
+                                            fontSize:
+                                            17,
+                                            fontWeight:
+                                            FontWeight.w900,
+                                          ),
+                                        ),
+                                        const SizedBox(
+                                          height: 2,
+                                        ),
+                                        Text(
+                                          'Total ${widget.totalPoints} pts',
+                                          style:
+                                          const TextStyle(
+                                            color:
+                                            Color(
+                                              0xFF6A7893,
+                                            ),
+                                            fontSize:
+                                            10.5,
+                                            fontWeight:
+                                            FontWeight.w600,
+                                          ),
+                                        ),
+                                      ],
                                     ),
                                   ],
                                 ),
@@ -565,7 +677,7 @@ class _NfcSuccessRibbonHeader extends StatelessWidget {
             ),
             boxShadow: [
               BoxShadow(
-                color: Colors.black.withOpacity(0.18),
+                color: Colors.black.withValues(alpha: 0.18),
                 blurRadius: 8,
                 offset: const Offset(0, 5),
               ),
@@ -630,7 +742,7 @@ class _NfcRoundTopButton extends StatelessWidget {
             ),
             boxShadow: [
               BoxShadow(
-                color: Colors.black.withOpacity(0.16),
+                color: Colors.black.withValues(alpha: 0.16),
                 blurRadius: 8,
                 offset: const Offset(0, 4),
               ),

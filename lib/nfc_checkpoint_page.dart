@@ -8,6 +8,14 @@ enum _CheckpointCategory {
   locked,
 }
 
+enum _CheckpointCity {
+  all,
+  penang,
+  ipoh,
+  melaka,
+  kl,
+}
+
 class NfcCheckpointPage extends StatefulWidget {
   const NfcCheckpointPage({super.key});
 
@@ -26,6 +34,8 @@ class _NfcCheckpointPageState
 
   _CheckpointCategory _selectedCategory =
       _CheckpointCategory.locked;
+
+  _CheckpointCity _selectedCity = _CheckpointCity.all;
 
   bool _isLoading = true;
   String? _loadError;
@@ -53,7 +63,7 @@ class _NfcCheckpointPageState
           .select(
         'id, checkpoint_code, name, short_name, object_name, '
             'where_to_find, cultural_story, reward, latitude, longitude, '
-            'image_url, active, unlock_order',
+            'image_url, badge_image_path, active, unlock_order, city',
       )
           .eq('active', true)
           .order(
@@ -145,10 +155,30 @@ class _NfcCheckpointPageState
             row['image_url']
                 ?.toString() ??
                 '',
+            badgeImagePath:
+            row['badge_image_path']
+                ?.toString() ??
+                '',
+            badgeImageUrl:
+            (row['badge_image_path']
+                ?.toString()
+                .trim()
+                .isNotEmpty ??
+                false)
+                ? DatabaseLink.client.storage
+                .from('Badges')
+                .getPublicUrl(
+              row['badge_image_path']
+                  .toString()
+                  .trim(),
+            )
+                : '',
             unlockOrder:
             (row['unlock_order'] as num?)
                 ?.toInt() ??
                 1,
+            city:
+            row['city']?.toString() ?? '',
             isCompleted:
             completedCheckpointIds.contains(
               row['id']?.toString() ?? '',
@@ -224,15 +254,63 @@ class _NfcCheckpointPageState
 
   List<_NfcCheckpointItem> get _visibleItems {
     return _allCheckpoints.where((item) {
+      final bool matchesStatus;
+
       switch (_selectedCategory) {
         case _CheckpointCategory.unlocked:
-          return item.status ==
-              _NfcCheckpointStatus.unlocked;
+          matchesStatus =
+              item.status == _NfcCheckpointStatus.unlocked;
+          break;
         case _CheckpointCategory.locked:
-          return item.status ==
-              _NfcCheckpointStatus.locked;
+          matchesStatus =
+              item.status == _NfcCheckpointStatus.locked;
+          break;
       }
+
+      if (!matchesStatus) {
+        return false;
+      }
+
+      if (_selectedCity == _CheckpointCity.all) {
+        return true;
+      }
+
+      return item.cityKey == _selectedCity;
     }).toList();
+  }
+
+  String _cityLabel(_CheckpointCity city) {
+    switch (city) {
+      case _CheckpointCity.all:
+        return 'All';
+      case _CheckpointCity.penang:
+        return 'Penang';
+      case _CheckpointCity.ipoh:
+        return 'Ipoh';
+      case _CheckpointCity.melaka:
+        return 'Melaka';
+      case _CheckpointCity.kl:
+        return 'KL';
+    }
+  }
+
+  int _countForCity(_CheckpointCity city) {
+    return _allCheckpoints.where((item) {
+      final bool matchesStatus =
+      _selectedCategory == _CheckpointCategory.unlocked
+          ? item.status == _NfcCheckpointStatus.unlocked
+          : item.status == _NfcCheckpointStatus.locked;
+
+      if (!matchesStatus) {
+        return false;
+      }
+
+      if (city == _CheckpointCity.all) {
+        return true;
+      }
+
+      return item.cityKey == city;
+    }).length;
   }
 
   String get _sectionTitle {
@@ -447,6 +525,105 @@ class _NfcCheckpointPageState
     );
   }
 
+  Widget _buildCityFilter() {
+    const List<_CheckpointCity> cities = [
+      _CheckpointCity.all,
+      _CheckpointCity.penang,
+      _CheckpointCity.ipoh,
+      _CheckpointCity.melaka,
+      _CheckpointCity.kl,
+    ];
+
+    return SizedBox(
+      height: 38,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        physics: const BouncingScrollPhysics(),
+        padding: const EdgeInsets.symmetric(horizontal: 2),
+        itemCount: cities.length,
+        separatorBuilder: (_, __) => const SizedBox(width: 8),
+        itemBuilder: (context, index) {
+          final _CheckpointCity city = cities[index];
+          final bool selected = _selectedCity == city;
+
+          return Material(
+            color: Colors.transparent,
+            child: InkWell(
+              borderRadius: BorderRadius.circular(99),
+              onTap: () {
+                setState(() {
+                  _selectedCity = city;
+                });
+              },
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 180),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 13,
+                  vertical: 8,
+                ),
+                decoration: BoxDecoration(
+                  color: selected ? _blue : Colors.white,
+                  borderRadius: BorderRadius.circular(99),
+                  border: Border.all(
+                    color: selected ? _blue : _border,
+                    width: 1.1,
+                  ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withOpacity(
+                        selected ? 0.07 : 0.025,
+                      ),
+                      blurRadius: 6,
+                      offset: const Offset(0, 2),
+                    ),
+                  ],
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      _cityLabel(city),
+                      style: TextStyle(
+                        fontFamily: 'Poppins',
+                        fontSize: 10,
+                        fontWeight: FontWeight.w700,
+                        color: selected
+                            ? Colors.white
+                            : const Color(0xFF33415F),
+                      ),
+                    ),
+                    const SizedBox(width: 5),
+                    Container(
+                      constraints: const BoxConstraints(minWidth: 20),
+                      height: 20,
+                      padding: const EdgeInsets.symmetric(horizontal: 5),
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: selected
+                            ? Colors.white.withValues(alpha: 0.20)
+                            : _lightBlue,
+                        borderRadius: BorderRadius.circular(99),
+                      ),
+                      child: Text(
+                        '${_countForCity(city)}',
+                        style: TextStyle(
+                          fontFamily: 'Poppins',
+                          fontSize: 8.5,
+                          fontWeight: FontWeight.w700,
+                          color: selected ? Colors.white : _grey,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
   Widget _buildBody() {
     if (_isLoading) {
       return ListView(
@@ -483,7 +660,7 @@ class _NfcCheckpointPageState
                 .cloud_off_rounded,
             size: 52,
             color: _grey
-                .withOpacity(0.75),
+                .withValues(alpha: 0.75),
           ),
           const SizedBox(height: 14),
           const Text(
@@ -560,6 +737,9 @@ class _NfcCheckpointPageState
           ),
         ),
 
+        _buildCityFilter(),
+        const SizedBox(height: 12),
+
         if (items.isEmpty)
           _EmptyCheckpointCard(
             message: _emptyMessage,
@@ -605,8 +785,28 @@ class _NfcCheckpointItem {
   final double latitude;
   final double longitude;
   final String imageUrl;
+  final String badgeImagePath;
+  final String badgeImageUrl;
   final int unlockOrder;
+  final String city;
   final bool isCompleted;
+
+  _CheckpointCity get cityKey {
+    switch (city.trim().toLowerCase()) {
+      case 'penang':
+        return _CheckpointCity.penang;
+      case 'ipoh':
+        return _CheckpointCity.ipoh;
+      case 'melaka':
+      case 'malacca':
+        return _CheckpointCity.melaka;
+      case 'kl':
+      case 'kuala lumpur':
+        return _CheckpointCity.kl;
+      default:
+        return _CheckpointCity.all;
+    }
+  }
 
   _NfcCheckpointStatus status =
       _NfcCheckpointStatus.locked;
@@ -623,7 +823,10 @@ class _NfcCheckpointItem {
     required this.latitude,
     required this.longitude,
     required this.imageUrl,
+    required this.badgeImagePath,
+    required this.badgeImageUrl,
     required this.unlockOrder,
+    required this.city,
     required this.isCompleted,
   });
 }
@@ -866,7 +1069,7 @@ class _CheckpointCard
                 _CheckpointImage(
                   imageUrl:
                   checkpoint
-                      .imageUrl,
+                      .badgeImageUrl,
                 ),
               ),
 
@@ -1002,16 +1205,34 @@ class _CheckpointImage
     Widget image;
 
     if (imageUrl.trim().isNotEmpty) {
-      image = Image.network(
-        imageUrl,
-        fit: BoxFit.cover,
-        errorBuilder: (
-            context,
-            error,
-            stackTrace,
-            ) {
-          return _placeholder();
-        },
+      image = Container(
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [
+              Color(0xFFD7ECFF),
+              Color(0xFFF2F8FF),
+            ],
+          ),
+        ),
+        alignment: Alignment.center,
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Image.network(
+            imageUrl,
+            width: 82,
+            height: 82,
+            fit: BoxFit.contain,
+            errorBuilder: (
+                context,
+                error,
+                stackTrace,
+                ) {
+              return _placeholder();
+            },
+          ),
+        ),
       );
     } else {
       image = _placeholder();
@@ -1019,8 +1240,7 @@ class _CheckpointImage
 
     return ClipRRect(
       borderRadius:
-      const BorderRadius
-          .horizontal(
+      const BorderRadius.horizontal(
         left: Radius.circular(21),
       ),
       child: SizedBox.expand(
@@ -1045,8 +1265,7 @@ class _CheckpointImage
       ),
       child: const Center(
         child: Icon(
-          Icons
-              .account_balance_rounded,
+          Icons.account_balance_rounded,
           color: Color(0xFF6EA8F8),
           size: 37,
         ),
@@ -1077,7 +1296,7 @@ class _MiniPill
       ),
       decoration: BoxDecoration(
         color:
-        color.withOpacity(0.11),
+        color.withValues(alpha: 0.11),
         borderRadius:
         BorderRadius.circular(99),
       ),

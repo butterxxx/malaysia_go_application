@@ -1,3 +1,4 @@
+
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -44,7 +45,7 @@ Future<void> loadNfcGameCheckpoints() async {
         .select(
       'id, checkpoint_code, name, short_name, object_name, '
           'where_to_find, cultural_story, reward, latitude, longitude, '
-          'image_url, active, unlock_order',
+          'image_url, badge_image_path, active, unlock_order',
     )
         .eq('active', true)
         .order(
@@ -80,6 +81,16 @@ Future<void> loadNfcGameCheckpoints() async {
         'latitude': (row['latitude'] as num?)?.toDouble() ?? 0.0,
         'longitude': (row['longitude'] as num?)?.toDouble() ?? 0.0,
         'imageUrl': row['image_url']?.toString() ?? '',
+        'badgeImagePath':
+        row['badge_image_path']?.toString() ?? '',
+        'badgeImageUrl':
+        (row['badge_image_path']?.toString().trim().isNotEmpty ?? false)
+            ? DatabaseLink.client.storage
+            .from('Badges')
+            .getPublicUrl(
+          row['badge_image_path'].toString().trim(),
+        )
+            : '',
         'active': row['active'] == true,
         'unlockOrder': (row['unlock_order'] as num?)?.toInt() ?? 1,
       };
@@ -118,7 +129,7 @@ void showNfcCheckpointDialog(
     context: context,
     barrierDismissible: true,
     barrierColor:
-    Colors.black.withOpacity(0.35),
+    Colors.black.withValues(alpha: 0.35),
     builder: (dialogContext) {
       final Size screen =
       MediaQuery.sizeOf(dialogContext);
@@ -201,9 +212,12 @@ void showNfcCheckpointDialog(
 
 class NfcGameMapMarker extends StatelessWidget {
   final String placeLabel;
+  final String badgeImageUrl;
 
   const NfcGameMapMarker({
+    super.key,
     required this.placeLabel,
+    required this.badgeImageUrl,
   });
 
   @override
@@ -215,9 +229,12 @@ class NfcGameMapMarker extends StatelessWidget {
       max: 1.12,
     );
 
+    final bool hasBadge =
+        badgeImageUrl.trim().isNotEmpty;
+
     return SizedBox(
-      width: 136 * scale,
-      height: 94 * scale,
+      width: 84 * scale,
+      height: 86 * scale,
       child: Stack(
         alignment: Alignment.topCenter,
         clipBehavior: Clip.none,
@@ -225,38 +242,16 @@ class NfcGameMapMarker extends StatelessWidget {
           Positioned(
             top: 0,
             child: Container(
-              padding:
-              EdgeInsets.symmetric(
-                horizontal: 9 * scale,
-                vertical: 4 * scale,
-              ),
-              decoration:
-              BoxDecoration(
-                gradient:
-                const LinearGradient(
-                  colors: [
-                    Color(0xFFFF3B30),
-                    Color(0xFFFF8A22),
-                  ],
-                ),
-                borderRadius:
-                BorderRadius.circular(
-                  999,
-                ),
-                border:
-                Border.all(
-                  color: Colors.white,
-                  width: 2 * scale,
-                ),
+              width: 58 * scale,
+              height: 58 * scale,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: Colors.white.withValues(alpha: 0.96),
+                shape: BoxShape.circle,
                 boxShadow: [
                   BoxShadow(
-                    color:
-                    Colors.black
-                        .withOpacity(
-                      0.18,
-                    ),
-                    blurRadius:
-                    7 * scale,
+                    color: Colors.black.withValues(alpha: 0.18),
+                    blurRadius: 8 * scale,
                     offset: Offset(
                       0,
                       3 * scale,
@@ -264,199 +259,102 @@ class NfcGameMapMarker extends StatelessWidget {
                   ),
                 ],
               ),
-              child: Row(
-                mainAxisSize:
-                MainAxisSize.min,
-                children: [
-                  Icon(
-                    Icons
-                        .auto_awesome_rounded,
-                    size: 11 * scale,
-                    color: Colors.white,
-                  ),
-                  SizedBox(
-                    width: 4 * scale,
-                  ),
-                  Text(
-                    'NFC GAME',
-                    style: TextStyle(
-                      color:
-                      Colors.white,
-                      fontSize:
-                      9.5 * scale,
-                      fontWeight:
-                      FontWeight
-                          .w900,
-                      letterSpacing:
-                      0.45,
-                    ),
-                  ),
-                ],
+              child: hasBadge
+                  ? Padding(
+                padding: EdgeInsets.all(
+                  3 * scale,
+                ),
+                child: Image.network(
+                  badgeImageUrl,
+                  width: 52 * scale,
+                  height: 52 * scale,
+                  fit: BoxFit.contain,
+                  errorBuilder: (
+                      context,
+                      error,
+                      stackTrace,
+                      ) {
+                    return _buildBadgeFallback(
+                      scale,
+                    );
+                  },
+                ),
+              )
+                  : _buildBadgeFallback(
+                scale,
               ),
             ),
           ),
 
           Positioned(
-            top: 24 * scale,
+            top: 55 * scale,
             child: Container(
-              width: 44 * scale,
-              height: 44 * scale,
-              decoration:
-              BoxDecoration(
-                gradient:
-                const LinearGradient(
-                  begin:
-                  Alignment.topLeft,
-                  end:
-                  Alignment
-                      .bottomRight,
-                  colors: [
-                    Color(0xFFFF4A3C),
-                    Color(0xFFFF8B27),
-                  ],
-                ),
-                shape:
-                BoxShape.circle,
-                border:
-                Border.all(
-                  color: Colors.white,
-                  width: 3 * scale,
+              constraints: BoxConstraints(
+                maxWidth: 82 * scale,
+              ),
+              padding: EdgeInsets.symmetric(
+                horizontal: 7 * scale,
+                vertical: 4 * scale,
+              ),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius:
+                BorderRadius.circular(999),
+                border: Border.all(
+                  color: const Color(
+                    0xFFD8E4FF,
+                  ),
+                  width: 1 * scale,
                 ),
                 boxShadow: [
                   BoxShadow(
                     color:
-                    const Color(
-                      0xFFFF5839,
-                    ).withOpacity(
-                      0.32,
-                    ),
-                    blurRadius:
-                    10 * scale,
-                    spreadRadius:
-                    1 * scale,
+                    Colors.black.withValues(alpha: 0.12),
+                    blurRadius: 5 * scale,
                     offset: Offset(
                       0,
-                      4 * scale,
+                      2 * scale,
                     ),
                   ),
                 ],
               ),
-              child: Stack(
-                alignment:
-                Alignment.center,
-                children: [
-                  Icon(
-                    Icons.nfc_rounded,
-                    color: Colors.white,
-                    size: 25 * scale,
+              child: Text(
+                placeLabel,
+                maxLines: 1,
+                overflow:
+                TextOverflow.ellipsis,
+                textAlign:
+                TextAlign.center,
+                style: TextStyle(
+                  color: const Color(
+                    0xFF07156A,
                   ),
-                  Positioned(
-                    right: 3 * scale,
-                    top: 3 * scale,
-                    child: Icon(
-                      Icons.star_rounded,
-                      color:
-                      const Color(
-                        0xFFFFE778,
-                      ),
-                      size: 12 * scale,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-
-          Positioned(
-            top: 61 * scale,
-            child: Transform.rotate(
-              angle: 0.785398,
-              child: Container(
-                width: 13 * scale,
-                height: 13 * scale,
-                decoration:
-                const BoxDecoration(
-                  color:
-                  Color(
-                    0xFFFF6A30,
-                  ),
-                ),
-              ),
-            ),
-          ),
-
-          Positioned(
-            top: 69 * scale,
-            child: ConstrainedBox(
-              constraints:
-              BoxConstraints(
-                maxWidth:
-                126 * scale,
-              ),
-              child: Container(
-                padding:
-                EdgeInsets.symmetric(
-                  horizontal:
-                  8 * scale,
-                  vertical:
-                  3 * scale,
-                ),
-                decoration:
-                BoxDecoration(
-                  color: Colors.white,
-                  borderRadius:
-                  BorderRadius
-                      .circular(
-                    999,
-                  ),
-                  border:
-                  Border.all(
-                    color:
-                    const Color(
-                      0xFFFFC1AE,
-                    ),
-                    width: 1 * scale,
-                  ),
-                  boxShadow: [
-                    BoxShadow(
-                      color:
-                      Colors.black
-                          .withOpacity(
-                        0.12,
-                      ),
-                      blurRadius:
-                      6 * scale,
-                      offset: Offset(
-                        0,
-                        2 * scale,
-                      ),
-                    ),
-                  ],
-                ),
-                child: Text(
-                  placeLabel,
-                  maxLines: 1,
-                  overflow:
-                  TextOverflow
-                      .ellipsis,
-                  textAlign:
-                  TextAlign.center,
-                  style: TextStyle(
-                    color:
-                    const Color(
-                      0xFF07156A,
-                    ),
-                    fontSize:
-                    8.7 * scale,
-                    fontWeight:
-                    FontWeight
-                        .w800,
-                  ),
+                  fontSize: 8.4 * scale,
+                  fontWeight:
+                  FontWeight.w800,
                 ),
               ),
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildBadgeFallback(
+      double scale,
+      ) {
+    return Container(
+      width: 48 * scale,
+      height: 48 * scale,
+      decoration: const BoxDecoration(
+        color: Color(0xFF1155F5),
+        shape: BoxShape.circle,
+      ),
+      child: Icon(
+        Icons.nfc_rounded,
+        color: Colors.white,
+        size: 27 * scale,
       ),
     );
   }
@@ -646,7 +544,7 @@ class _KyNfcCulturalCheckpointPopup extends StatelessWidget {
               Border.all(
                 color:
                 const Color(
-                  0xFF1E7B74,
+                  0xFF1155F5,
                 ),
                 width: 2 * scale,
               ),
@@ -714,7 +612,7 @@ class _KyNfcCulturalCheckpointPopup extends StatelessWidget {
                     BoxDecoration(
                       color:
                       const Color(
-                        0xFF1E8B80,
+                        0xFF1155F5,
                       ),
                       borderRadius:
                       BorderRadius
@@ -725,7 +623,7 @@ class _KyNfcCulturalCheckpointPopup extends StatelessWidget {
                       Border.all(
                         color:
                         const Color(
-                          0xFF157168,
+                          0xFF0D45C7,
                         ),
                         width:
                         2 * scale,
@@ -734,7 +632,7 @@ class _KyNfcCulturalCheckpointPopup extends StatelessWidget {
                         BoxShadow(
                           color:
                           const Color(
-                            0xFF1E8B80,
+                            0xFF1155F5,
                           ).withOpacity(
                             0.18,
                           ),
@@ -871,7 +769,7 @@ class _KyNfcCulturalCheckpointPopup extends StatelessWidget {
                             .location_on_rounded,
                         color:
                         const Color(
-                          0xFF1E8B80,
+                          0xFF1155F5,
                         ),
                         size:
                         18 * scale,
@@ -889,7 +787,7 @@ class _KyNfcCulturalCheckpointPopup extends StatelessWidget {
                           TextStyle(
                             color:
                             const Color(
-                              0xFF1E8B80,
+                              0xFF1155F5,
                             ),
                             fontSize:
                             14 * scale,
@@ -1045,70 +943,100 @@ class _KyNfcCulturalCheckpointPopup extends StatelessWidget {
                   ),
 
                   SizedBox(
-                    height: 12 * scale,
+                    height: 16 * scale,
                   ),
 
-                  SizedBox(
-                    width:
-                    double.infinity,
-                    height:
-                    58 * scale,
-                    child:
-                    ElevatedButton(
-                      onPressed:
-                      onStartScan,
-                      style:
-                      ElevatedButton
-                          .styleFrom(
-                        backgroundColor:
-                        const Color(
-                          0xFF12B528,
-                        ),
-                        foregroundColor:
-                        Colors.white,
-                        elevation: 0,
-                        shape:
-                        RoundedRectangleBorder(
-                          borderRadius:
-                          BorderRadius
-                              .circular(
-                            21 * scale,
-                          ),
-                        ),
-                      ),
-                      child: Row(
-                        mainAxisAlignment:
-                        MainAxisAlignment
-                            .center,
-                        children: [
-                          Icon(
-                            Icons
-                                .nfc_rounded,
-                            size:
-                            26 * scale,
-                          ),
-                          SizedBox(
-                            width:
-                            10 * scale,
-                          ),
-                          Text(
-                            'Start NFC Scan',
-                            style:
-                            TextStyle(
-                              fontSize:
-                              16 * scale,
-                              fontWeight:
-                              FontWeight
-                                  .w800,
+                  Center(
+                    child: FractionallySizedBox(
+                      widthFactor: 0.88,
+                      child: SizedBox(
+                        height:
+                        68 * scale,
+                        child:
+                        Material(
+                          color:
+                          Colors.transparent,
+                          child:
+                          InkWell(
+                            borderRadius:
+                            BorderRadius.circular(
+                              21 * scale,
+                            ),
+                            onTap:
+                            onStartScan,
+                            child:
+                            ClipRRect(
+                              borderRadius:
+                              BorderRadius.circular(
+                                21 * scale,
+                              ),
+                              child:
+                              Image.asset(
+                                'assets/images/ky/start_NFC.png',
+                                fit:
+                                BoxFit.contain,
+                                errorBuilder: (
+                                    context,
+                                    error,
+                                    stackTrace,
+                                    ) {
+                                  return ElevatedButton(
+                                    onPressed:
+                                    onStartScan,
+                                    style:
+                                    ElevatedButton.styleFrom(
+                                      backgroundColor:
+                                      const Color(
+                                        0xFF1155F5,
+                                      ),
+                                      foregroundColor:
+                                      Colors.white,
+                                      elevation: 0,
+                                      shape:
+                                      RoundedRectangleBorder(
+                                        borderRadius:
+                                        BorderRadius.circular(
+                                          21 * scale,
+                                        ),
+                                      ),
+                                    ),
+                                    child: Row(
+                                      mainAxisAlignment:
+                                      MainAxisAlignment.center,
+                                      children: [
+                                        Icon(
+                                          Icons.nfc_rounded,
+                                          size:
+                                          26 * scale,
+                                        ),
+                                        SizedBox(
+                                          width:
+                                          10 * scale,
+                                        ),
+                                        Text(
+                                          'Start NFC Scan',
+                                          style:
+                                          TextStyle(
+                                            fontSize:
+                                            16 * scale,
+                                            fontWeight:
+                                            FontWeight.w800,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  );
+                                },
+                              ),
                             ),
                           ),
-                        ],
+                        ),
                       ),
                     ),
                   ),
 
                   SizedBox(
-                    height: 12 * scale,
+                    height: 16 * scale,
                   ),
 
                   Text(
@@ -1162,7 +1090,7 @@ class _KyNfcCulturalCheckpointPopup extends StatelessWidget {
                     Border.all(
                       color:
                       const Color(
-                        0xFF1E8B80,
+                        0xFF1155F5,
                       ),
                       width:
                       3 * scale,
@@ -1189,7 +1117,7 @@ class _KyNfcCulturalCheckpointPopup extends StatelessWidget {
                         .close_rounded,
                     color:
                     const Color(
-                      0xFF1C5F64,
+                      0xFF07156A,
                     ),
                     size:
                     31 * scale,
@@ -1233,7 +1161,7 @@ class _KyNfcCheckpointPhoto extends StatelessWidget {
             imageUrl,
             fit: BoxFit.cover,
             errorBuilder:
-                (_, __, ___) {
+                (context, error, stackTrace) {
               return _buildPlaceholder(
                 context,
                 radius,
@@ -1284,7 +1212,7 @@ class _KyNfcCheckpointPhoto extends StatelessWidget {
           Border.all(
             color:
             const Color(
-              0xFF1E8B80,
+              0xFF1155F5,
             ),
             width:
             2 * scale,
@@ -1357,7 +1285,7 @@ class _KyNfcCheckpointPhoto extends StatelessWidget {
                           .photo_rounded,
                       color:
                       const Color(
-                        0xFF1E8B80,
+                        0xFF1155F5,
                       ),
                       size:
                       36 * scale,
@@ -1604,7 +1532,8 @@ class _KyNfcScanPageState extends State<KyNfcScanPage> {
     return null;
   }
 
-  Future<void> _saveCompletedCheckpoint() async {
+  Future<Map<String, dynamic>>
+  _saveCompletedCheckpoint() async {
     final user =
         DatabaseLink.client.auth.currentUser;
 
@@ -1626,54 +1555,87 @@ class _KyNfcScanPageState extends State<KyNfcScanPage> {
       );
     }
 
-    final List<dynamic> existingRows =
-    await DatabaseLink.client
-        .from('user_nfc_progress')
-        .select(
-      'checkpoint_id, completed',
-    )
-        .eq(
-      'user_id',
-      user.id,
-    )
-        .eq(
-      'checkpoint_id',
-      databaseCheckpointId,
-    )
-        .eq(
-      'completed',
-      true,
-    )
-        .limit(1);
+    final dynamic rawResult =
+    await DatabaseLink.client.rpc(
+      'complete_nfc_checkpoint',
+      params: {
+        'p_checkpoint_id':
+        databaseCheckpointId,
+      },
+    );
 
-    // A successful completion already exists, so do not create
-    // another row or grant the checkpoint reward twice.
-    if (existingRows.isNotEmpty) {
-      debugPrint(
-        'NFC CHECKPOINT ALREADY COMPLETED: $checkpointId',
+    Map<String, dynamic> result =
+    <String, dynamic>{};
+
+    if (rawResult is List &&
+        rawResult.isNotEmpty) {
+      result =
+      Map<String, dynamic>.from(
+        rawResult.first as Map,
       );
-      return;
+    } else if (rawResult is Map) {
+      result =
+      Map<String, dynamic>.from(
+        rawResult,
+      );
     }
 
-    await DatabaseLink.client
-        .from('user_nfc_progress')
-        .upsert(
-      {
-        'user_id': user.id,
-        'checkpoint_id': databaseCheckpointId,
-        'completed': true,
-        'completed_at':
-        DateTime.now().toUtc().toIso8601String(),
-        'points_earned': reward,
-      },
-      onConflict: 'user_id,checkpoint_id',
-    );
+    if (result.isEmpty) {
+      throw StateError(
+        'The NFC checkpoint result was empty.',
+      );
+    }
+
+    final bool awarded =
+        result['awarded'] == true;
+
+    final bool alreadyCompleted =
+        result['already_completed'] == true;
+
+    final int pointsAdded =
+        (result['points_added'] as num?)
+            ?.toInt() ??
+            0;
+
+    final int totalPoints =
+        (result['total_points'] as num?)
+            ?.toInt() ??
+            0;
+
+    final String badgeImagePath =
+        result['badge_image_path']
+            ?.toString()
+            .trim() ??
+            '';
+
+    final String badgeImageUrl =
+    badgeImagePath.isNotEmpty
+        ? DatabaseLink.client.storage
+        .from('Badges')
+        .getPublicUrl(
+      badgeImagePath,
+    )
+        : checkpoint?['badgeImageUrl']
+        ?.toString() ??
+        '';
 
     debugPrint(
-      'NFC CHECKPOINT COMPLETED: '
-          '$checkpointId | '
-          'reward=$reward',
+      'NFC COMPLETION RESULT: '
+          'checkpoint=$checkpointId | '
+          'awarded=$awarded | '
+          'alreadyCompleted=$alreadyCompleted | '
+          'pointsAdded=$pointsAdded | '
+          'totalPoints=$totalPoints',
     );
+
+    return <String, dynamic>{
+      'awarded': awarded,
+      'alreadyCompleted':
+      alreadyCompleted,
+      'pointsAdded': pointsAdded,
+      'totalPoints': totalPoints,
+      'badgeImageUrl': badgeImageUrl,
+    };
   }
 
   Future<void> _startNfcScan() async {
@@ -1742,7 +1704,11 @@ class _KyNfcScanPageState extends State<KyNfcScanPage> {
               _scanFinished = true;
               await _stopNfcSession();
 
+              Map<String, dynamic>
+              completionResult;
+
               try {
+                completionResult =
                 await _saveCompletedCheckpoint();
               } catch (e) {
                 _scanFinished = false;
@@ -1750,7 +1716,7 @@ class _KyNfcScanPageState extends State<KyNfcScanPage> {
                 if (mounted) {
                   await _showScanError(
                     'The NFC tag was correct, but your progress '
-                        'could not be saved. Please try again.\n$e',
+                        'could not be saved. Please try again.',
                   );
                 }
                 return;
@@ -1758,30 +1724,92 @@ class _KyNfcScanPageState extends State<KyNfcScanPage> {
 
               if (!mounted) return;
 
+              final bool alreadyCompleted =
+                  completionResult[
+                  'alreadyCompleted'] ==
+                      true;
+
+              if (alreadyCompleted) {
+                final bool? goBackToMap =
+                await showDialog<bool>(
+                  context: context,
+                  barrierDismissible: false,
+                  barrierColor:
+                  Colors.black.withValues(
+                    alpha: 0.58,
+                  ),
+                  builder: (dialogContext) {
+                    return const
+                    _NfcAlreadyCompletedDialog();
+                  },
+                );
+
+                if (!mounted) {
+                  return;
+                }
+
+                if (goBackToMap == true) {
+                  Navigator.of(context).maybePop();
+                  return;
+                }
+
+                _scanFinished = false;
+                return;
+              }
+
+              final int pointsAdded =
+                  (completionResult[
+                  'pointsAdded'] as num?)
+                      ?.toInt() ??
+                      reward;
+
+              final int totalPoints =
+                  (completionResult[
+                  'totalPoints'] as num?)
+                      ?.toInt() ??
+                      0;
+
+              final String badgeImageUrl =
+                  completionResult[
+                  'badgeImageUrl']
+                      ?.toString() ??
+                      '';
+
               Navigator.of(context).pushReplacement(
                 MaterialPageRoute(
-                  builder: (_) => KyNfcScanSuccessPage(
-                    placeName: placeName,
-                    objectName: objectName,
-                    reward: reward,
-                  ),
+                  builder: (_) =>
+                      KyNfcScanSuccessPage(
+                        placeName:
+                        placeName,
+                        objectName:
+                        objectName,
+                        reward:
+                        pointsAdded,
+                        totalPoints:
+                        totalPoints,
+                        badgeImageUrl:
+                        badgeImageUrl,
+                      ),
                 ),
               );
             } else {
-              await _showWrongCheckpoint(
-                scannedText: scannedText,
-                expectedText: expectedText,
-              );
+              await _showWrongCheckpoint();
             }
           } catch (e) {
-            await _showScanError('Could not read this NFC sticker.\n$e');
+            debugPrint('NFC READ ERROR: $e');
+            await _showScanError(
+              'Could not read this NFC sticker. Please try again.',
+            );
           }
         },
       );
     } catch (e) {
       _sessionStarted = false;
       if (mounted) {
-        await _showScanError('Could not start NFC scanning.\n$e');
+        debugPrint('NFC START ERROR: $e');
+        await _showScanError(
+          'Could not start NFC scanning. Please try again.',
+        );
       }
     }
   }
@@ -1824,133 +1852,179 @@ class _KyNfcScanPageState extends State<KyNfcScanPage> {
     }
   }
 
-  Future<void> _showWrongCheckpoint({
-    required String scannedText,
-    required String expectedText,
+
+  Future<void> _showStyledNfcDialog({
+    required String title,
+    required String message,
+    required String buttonText,
+    Widget? illustration,
+    Color buttonColor = const Color(0xFF1155F5),
+    Color buttonTextColor = Colors.white,
   }) async {
     if (!mounted) return;
 
+    final double scale =
+    _nfcResponsiveScale(context);
+
     await showDialog<void>(
       context: context,
+      barrierDismissible: true,
       builder: (dialogContext) {
-        return AlertDialog(
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(22),
+        return Dialog(
+          backgroundColor: Colors.transparent,
+          elevation: 0,
+          insetPadding:
+          EdgeInsets.symmetric(
+            horizontal: 24 * scale,
+            vertical: 24 * scale,
           ),
-          title: const Row(
-            children: [
-              Icon(
-                Icons.warning_amber_rounded,
-                color: Color(0xFFF39A20),
-              ),
-              SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  'Wrong checkpoint',
+          child: Container(
+            padding: EdgeInsets.fromLTRB(
+              24 * scale,
+              22 * scale,
+              24 * scale,
+              24 * scale,
+            ),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius:
+              BorderRadius.circular(30 * scale),
+              boxShadow: const [
+                BoxShadow(
+                  color: Color(0x26000000),
+                  blurRadius: 22,
+                  offset: Offset(0, 10),
+                ),
+              ],
+            ),
+            child: Column(
+              mainAxisSize:
+              MainAxisSize.min,
+              children: [
+                if (illustration != null) ...[
+                  illustration,
+                  SizedBox(height: 14 * scale),
+                ],
+                Text(
+                  title,
+                  textAlign:
+                  TextAlign.center,
                   style: TextStyle(
-                    color: Color(0xFF071E4A),
+                    fontFamily: 'Poppins',
+                    fontSize: 24 * scale,
                     fontWeight: FontWeight.w800,
+                    color: const Color(0xFF082A72),
                   ),
                 ),
-              ),
-            ],
-          ),
-          content: Text(
-            'This sticker belongs to another checkpoint.\n\n'
-                'Scanned: $scannedText\n'
-                'Expected: $expectedText',
-            style: const TextStyle(
-              color: Color(0xFF40506B),
-              height: 1.4,
+                SizedBox(height: 14 * scale),
+                Text(
+                  message,
+                  textAlign:
+                  TextAlign.center,
+                  style: TextStyle(
+                    fontFamily: 'Poppins',
+                    fontSize: 14.5 * scale,
+                    height: 1.5,
+                    fontWeight: FontWeight.w500,
+                    color: const Color(0xFF6A7892),
+                  ),
+                ),
+                SizedBox(height: 18 * scale),
+                SizedBox(
+                  width: double.infinity,
+                  height: 54 * scale,
+                  child: ElevatedButton(
+                    onPressed: () {
+                      Navigator.pop(dialogContext);
+                    },
+                    style: ElevatedButton.styleFrom(
+                      elevation: 0,
+                      backgroundColor: buttonColor,
+                      foregroundColor: buttonTextColor,
+                      shape: RoundedRectangleBorder(
+                        borderRadius:
+                        BorderRadius.circular(
+                          18 * scale,
+                        ),
+                      ),
+                    ),
+                    child: Text(
+                      buttonText,
+                      style: TextStyle(
+                        fontFamily: 'Poppins',
+                        fontSize: 16 * scale,
+                        fontWeight: FontWeight.w800,
+                        color: buttonTextColor,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: const Text(
-                'Try again',
-                style: TextStyle(fontWeight: FontWeight.w800),
-              ),
-            ),
-          ],
         );
+      },
+    );
+  }
+
+  Future<void> _showWrongCheckpoint() async {
+    if (!mounted) {
+      return;
+    }
+
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      barrierColor:
+      Colors.black.withValues(
+        alpha: 0.58,
+      ),
+      builder: (dialogContext) {
+        return const _NfcWrongCheckpointDialog();
       },
     );
   }
 
   Future<void> _showScanError(String message) async {
-    if (!mounted) return;
-
-    await showDialog<void>(
-      context: context,
-      builder: (dialogContext) {
-        return AlertDialog(
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(22),
-          ),
-          title: const Text(
-            'NFC scan problem',
-            style: TextStyle(
-              color: Color(0xFF071E4A),
-              fontWeight: FontWeight.w800,
-            ),
-          ),
-          content: Text(
-            message,
-            style: const TextStyle(
-              color: Color(0xFF40506B),
-              height: 1.4,
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: const Text(
-                'OK',
-                style: TextStyle(fontWeight: FontWeight.w800),
-              ),
-            ),
-          ],
-        );
-      },
+    await _showStyledNfcDialog(
+      title: 'NFC Scan Problem',
+      message: message,
+      buttonText: 'OK',
+      illustration: Container(
+        width: 82 * _nfcResponsiveScale(context),
+        height: 82 * _nfcResponsiveScale(context),
+        decoration: const BoxDecoration(
+          color: Color(0xFFFFF3DA),
+          shape: BoxShape.circle,
+        ),
+        child: const Icon(
+          Icons.nfc_rounded,
+          color: Color(0xFFF39A20),
+          size: 46,
+        ),
+      ),
     );
   }
 
   void _showNfcUnavailableDialog() {
-    if (!mounted) return;
-
-    showDialog<void>(
-      context: context,
-      builder: (dialogContext) {
-        return AlertDialog(
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(22),
-          ),
-          title: const Text(
-            'Turn on NFC',
-            style: TextStyle(
-              color: Color(0xFF071E4A),
-              fontWeight: FontWeight.w800,
-            ),
-          ),
-          content: const Text(
-            'NFC is not enabled on this phone. Turn NFC on, then return to this page and try again.',
-            style: TextStyle(
-              color: Color(0xFF40506B),
-              height: 1.4,
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: const Text(
-                'OK',
-                style: TextStyle(fontWeight: FontWeight.w800),
-              ),
-            ),
-          ],
-        );
-      },
+    _showStyledNfcDialog(
+      title: 'Turn On NFC',
+      message:
+      'NFC is not enabled on this phone. Turn NFC on, then return to this page and try again.',
+      buttonText: 'OK',
+      illustration: Container(
+        width: 82 * _nfcResponsiveScale(context),
+        height: 82 * _nfcResponsiveScale(context),
+        decoration: const BoxDecoration(
+          color: Color(0xFFE9F4FF),
+          shape: BoxShape.circle,
+        ),
+        child: const Icon(
+          Icons.settings_input_antenna_rounded,
+          color: Color(0xFF1155F5),
+          size: 44,
+        ),
+      ),
     );
   }
 
@@ -1958,7 +2032,7 @@ class _KyNfcScanPageState extends State<KyNfcScanPage> {
     showDialog<void>(
       context: context,
       barrierDismissible: true,
-      barrierColor: Colors.black.withOpacity(0.58),
+      barrierColor: Colors.black.withValues(alpha: 0.58),
       builder: (dialogContext) {
         final Size screen =
         MediaQuery.sizeOf(dialogContext);
@@ -2569,7 +2643,7 @@ class _KyNfcScanPageState extends State<KyNfcScanPage> {
                               boxShadow: [
                                 BoxShadow(
                                   color:
-                                  Colors.black.withOpacity(0.13),
+                                  Colors.black.withValues(alpha: 0.13),
                                   blurRadius: 22,
                                   offset:
                                   const Offset(0, 9),
@@ -2649,7 +2723,7 @@ class _KyNfcScanPageState extends State<KyNfcScanPage> {
                                           boxShadow: [
                                             BoxShadow(
                                               color: Colors.black
-                                                  .withOpacity(0.12),
+                                                  .withValues(alpha: 0.12),
                                               blurRadius: 7,
                                               offset:
                                               const Offset(0, 4),
@@ -3159,7 +3233,7 @@ class _NfcRibbonHeader extends StatelessWidget {
             ),
             boxShadow: [
               BoxShadow(
-                color: Colors.black.withOpacity(0.18),
+                color: Colors.black.withValues(alpha: 0.18),
                 blurRadius: 8 * scale,
                 offset: Offset(0, 5 * scale),
               ),
@@ -3233,6 +3307,513 @@ class _NfcCloud extends StatelessWidget {
                 decoration: const BoxDecoration(
                   color: Colors.white,
                   shape: BoxShape.circle,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+
+// =============================================================
+// WRONG NFC CHECKPOINT DIALOG
+// =============================================================
+
+class _NfcWrongCheckpointDialog extends StatelessWidget {
+  const _NfcWrongCheckpointDialog();
+
+  static const Color _navy =
+  Color(0xFF102257);
+
+  static const Color _errorRed =
+  Color(0xFFE53935);
+
+  static const Color _greyText =
+  Color(0xFF61708F);
+
+  @override
+  Widget build(BuildContext context) {
+    return Dialog(
+      backgroundColor:
+      Colors.transparent,
+      elevation: 0,
+      insetPadding:
+      const EdgeInsets.symmetric(
+        horizontal: 28,
+        vertical: 24,
+      ),
+      child: Container(
+        width:
+        double.infinity,
+        constraints:
+        const BoxConstraints(
+          maxWidth: 430,
+        ),
+        padding:
+        const EdgeInsets.fromLTRB(
+          24,
+          26,
+          24,
+          22,
+        ),
+        decoration:
+        BoxDecoration(
+          color:
+          Colors.white,
+          borderRadius:
+          BorderRadius.circular(
+            30,
+          ),
+          boxShadow:
+          const [
+            BoxShadow(
+              color:
+              Color(
+                0x33000000,
+              ),
+              blurRadius:
+              30,
+              offset:
+              Offset(
+                0,
+                14,
+              ),
+            ),
+          ],
+        ),
+        child:
+        Column(
+          mainAxisSize:
+          MainAxisSize.min,
+          children: [
+            // =================================================
+            // ERROR TIGER IMAGE
+            // Actual file:
+            // tiger_with_cross.jpeg
+            // =================================================
+
+            SizedBox(
+              width:
+              142,
+              height:
+              118,
+              child:
+              Image.asset(
+                'assets/images/ky/tiger_with_cross.jpeg',
+                fit:
+                BoxFit.contain,
+                errorBuilder: (
+                    context,
+                    error,
+                    stackTrace,
+                    ) {
+                  return const Icon(
+                    Icons
+                        .cancel_rounded,
+                    size:
+                    86,
+                    color:
+                    _errorRed,
+                  );
+                },
+              ),
+            ),
+
+            const SizedBox(
+              height:
+              16,
+            ),
+
+            // =================================================
+            // TITLE
+            // =================================================
+
+            const Text(
+              'Wrong Checkpoint',
+              textAlign:
+              TextAlign.center,
+              style:
+              TextStyle(
+                fontFamily:
+                'Poppins',
+                color:
+                _navy,
+                fontSize:
+                23,
+                height:
+                1.2,
+                fontWeight:
+                FontWeight.w800,
+              ),
+            ),
+
+            const SizedBox(
+              height:
+              10,
+            ),
+
+            // =================================================
+            // MESSAGE
+            // No scanned value / expected value shown.
+            // =================================================
+
+            const Text(
+              'Oops! You scanned the wrong NFC sticker. '
+                  'Please scan the correct checkpoint sticker and try again.',
+              textAlign:
+              TextAlign.center,
+              style:
+              TextStyle(
+                fontFamily:
+                'Poppins',
+                color:
+                _greyText,
+                fontSize:
+                11.5,
+                height:
+                1.55,
+                fontWeight:
+                FontWeight.w500,
+              ),
+            ),
+
+            const SizedBox(
+              height:
+              22,
+            ),
+
+            // =================================================
+            // TRY AGAIN BUTTON
+            // =================================================
+
+            SizedBox(
+              width:
+              double.infinity,
+              height:
+              52,
+              child:
+              ElevatedButton(
+                onPressed: () {
+                  Navigator.of(
+                    context,
+                  ).pop();
+                },
+                style:
+                ElevatedButton.styleFrom(
+                  backgroundColor:
+                  _errorRed,
+                  foregroundColor:
+                  Colors.white,
+                  elevation:
+                  0,
+                  shape:
+                  RoundedRectangleBorder(
+                    borderRadius:
+                    BorderRadius.circular(
+                      17,
+                    ),
+                  ),
+                ),
+                child:
+                const Text(
+                  'Try Again',
+                  style:
+                  TextStyle(
+                    fontFamily:
+                    'Poppins',
+                    fontSize:
+                    13.5,
+                    fontWeight:
+                    FontWeight.w800,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+
+// =============================================================
+// ALREADY COMPLETED NFC CHECKPOINT DIALOG
+// Same visual language as the Wrong Checkpoint popup.
+// =============================================================
+
+class _NfcAlreadyCompletedDialog extends StatelessWidget {
+  const _NfcAlreadyCompletedDialog();
+
+  static const Color _navy =
+  Color(0xFF102257);
+
+  static const Color _blue =
+  Color(0xFF1155F5);
+
+  static const Color _greyText =
+  Color(0xFF61708F);
+
+  @override
+  Widget build(BuildContext context) {
+    return Dialog(
+      backgroundColor:
+      Colors.transparent,
+      elevation: 0,
+      insetPadding:
+      const EdgeInsets.symmetric(
+        horizontal: 28,
+        vertical: 24,
+      ),
+      child: Container(
+        width:
+        double.infinity,
+        constraints:
+        const BoxConstraints(
+          maxWidth: 430,
+        ),
+        padding:
+        const EdgeInsets.fromLTRB(
+          24,
+          26,
+          24,
+          22,
+        ),
+        decoration:
+        BoxDecoration(
+          color:
+          Colors.white,
+          borderRadius:
+          BorderRadius.circular(
+            30,
+          ),
+          boxShadow:
+          const [
+            BoxShadow(
+              color:
+              Color(
+                0x33000000,
+              ),
+              blurRadius:
+              30,
+              offset:
+              Offset(
+                0,
+                14,
+              ),
+            ),
+          ],
+        ),
+        child:
+        Column(
+          mainAxisSize:
+          MainAxisSize.min,
+          children: [
+            // =================================================
+            // TIGER + COMPLETED ELEMENT
+            // =================================================
+
+            SizedBox(
+              width:
+              150,
+              height:
+              118,
+              child:
+              Stack(
+                alignment:
+                Alignment.center,
+                children: [
+                  Positioned(
+                    left: 3,
+                    top: 29,
+                    child:
+                    Container(
+                      width:
+                      66,
+                      height:
+                      66,
+                      decoration:
+                      const BoxDecoration(
+                        color:
+                        Color(
+                          0xFFE8F9EE,
+                        ),
+                        shape:
+                        BoxShape.circle,
+                      ),
+                      child:
+                      const Icon(
+                        Icons
+                            .check_circle_rounded,
+                        color:
+                        Color(
+                          0xFF20B455,
+                        ),
+                        size:
+                        50,
+                      ),
+                    ),
+                  ),
+
+                  Positioned(
+                    right: 0,
+                    top: 4,
+                    bottom: 0,
+                    child:
+                    Image.asset(
+                      'assets/images/ky/tiger_tip_1.png',
+                      width:
+                      105,
+                      fit:
+                      BoxFit.contain,
+                      errorBuilder: (
+                          context,
+                          error,
+                          stackTrace,
+                          ) {
+                        return const Icon(
+                          Icons
+                              .pets_rounded,
+                          color:
+                          _blue,
+                          size:
+                          76,
+                        );
+                      },
+                    ),
+                  ),
+                ],
+              ),
+            ),
+
+            const SizedBox(
+              height:
+              16,
+            ),
+
+            // =================================================
+            // TITLE
+            // =================================================
+
+            const Text(
+              'Checkpoint Already Completed',
+              textAlign:
+              TextAlign.center,
+              style:
+              TextStyle(
+                fontFamily:
+                'Poppins',
+                color:
+                _navy,
+                fontSize:
+                23,
+                height:
+                1.2,
+                fontWeight:
+                FontWeight.w800,
+              ),
+            ),
+
+            const SizedBox(
+              height:
+              10,
+            ),
+
+            // =================================================
+            // MESSAGE
+            // =================================================
+
+            const Text(
+              'You have already unlocked this NFC checkpoint. '
+                  'Each checkpoint can only award points once, '
+                  'so no extra points were added.',
+              textAlign:
+              TextAlign.center,
+              style:
+              TextStyle(
+                fontFamily:
+                'Poppins',
+                color:
+                _greyText,
+                fontSize:
+                11.5,
+                height:
+                1.55,
+                fontWeight:
+                FontWeight.w500,
+              ),
+            ),
+
+            const SizedBox(
+              height:
+              22,
+            ),
+
+            // =================================================
+            // BACK TO MAP BUTTON
+            // =================================================
+
+            SizedBox(
+              width:
+              double.infinity,
+              height:
+              52,
+              child:
+              ElevatedButton(
+                onPressed: () {
+                  Navigator.of(
+                    context,
+                  ).pop(
+                    true,
+                  );
+                },
+                style:
+                ElevatedButton.styleFrom(
+                  backgroundColor:
+                  _blue,
+                  foregroundColor:
+                  Colors.white,
+                  elevation:
+                  0,
+                  shape:
+                  RoundedRectangleBorder(
+                    borderRadius:
+                    BorderRadius.circular(
+                      17,
+                    ),
+                  ),
+                ),
+                child:
+                const Row(
+                  mainAxisAlignment:
+                  MainAxisAlignment.center,
+                  children: [
+                    Icon(
+                      Icons
+                          .map_rounded,
+                      size:
+                      20,
+                    ),
+                    SizedBox(
+                      width:
+                      8,
+                    ),
+                    Text(
+                      'Back to Map',
+                      style:
+                      TextStyle(
+                        fontFamily:
+                        'Poppins',
+                        fontSize:
+                        13.5,
+                        fontWeight:
+                        FontWeight.w800,
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ),

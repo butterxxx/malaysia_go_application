@@ -21,10 +21,10 @@ class KyEventCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final double imageWidth =
-        expandedMode ? 112 : 96;
+    expandedMode ? 112 : 96;
 
     final double cardHeight =
-        expandedMode ? 134 : 112;
+    expandedMode ? 134 : 112;
 
     return GestureDetector(
       onTap: onTap,
@@ -40,20 +40,20 @@ class KyEventCard extends StatelessWidget {
         decoration: BoxDecoration(
           color: Colors.white,
           borderRadius:
-              BorderRadius.circular(15),
+          BorderRadius.circular(15),
           border: Border.all(
             color:
-                const Color(0xFFE4E7EE),
+            const Color(0xFFE4E7EE),
           ),
           boxShadow: [
             BoxShadow(
               color:
-                  Colors.black.withOpacity(
+              Colors.black.withOpacity(
                 0.035,
               ),
               blurRadius: 8,
               offset:
-                  const Offset(0, 2),
+              const Offset(0, 2),
             ),
           ],
         ),
@@ -66,14 +66,14 @@ class KyEventCard extends StatelessWidget {
 
             ClipRRect(
               borderRadius:
-                  BorderRadius.circular(11),
+              BorderRadius.circular(11),
               child: SizedBox(
                 width: imageWidth,
                 height: double.infinity,
                 child:
-                    _KyEventNetworkImage(
+                _KyEventNetworkImage(
                   imageUrl:
-                      event.image,
+                  event.image,
                 ),
               ),
             ),
@@ -87,9 +87,9 @@ class KyEventCard extends StatelessWidget {
             Expanded(
               child: Column(
                 mainAxisAlignment:
-                    MainAxisAlignment.center,
+                MainAxisAlignment.center,
                 crossAxisAlignment:
-                    CrossAxisAlignment.start,
+                CrossAxisAlignment.start,
                 children: [
                   // =================================================
                   // TITLE + WISHLIST HEART
@@ -97,24 +97,24 @@ class KyEventCard extends StatelessWidget {
 
                   Row(
                     crossAxisAlignment:
-                        CrossAxisAlignment.start,
+                    CrossAxisAlignment.start,
                     children: [
                       Expanded(
                         child: Text(
                           event.title,
                           maxLines: 2,
                           overflow:
-                              TextOverflow.ellipsis,
+                          TextOverflow.ellipsis,
                           style: TextStyle(
                             fontSize:
-                                expandedMode
-                                    ? 13.5
-                                    : 12.5,
+                            expandedMode
+                                ? 13.5
+                                : 12.5,
                             height: 1.2,
                             fontWeight:
-                                FontWeight.w700,
+                            FontWeight.w700,
                             color:
-                                const Color(
+                            const Color(
                               0xFF07156A,
                             ),
                           ),
@@ -125,40 +125,40 @@ class KyEventCard extends StatelessWidget {
 
                       GestureDetector(
                         behavior:
-                            HitTestBehavior.opaque,
+                        HitTestBehavior.opaque,
                         onTap:
-                            onWishlistTap,
+                        onWishlistTap,
                         child: Padding(
                           padding:
-                              const EdgeInsets.all(
+                          const EdgeInsets.all(
                             3,
                           ),
                           child:
-                              AnimatedSwitcher(
+                          AnimatedSwitcher(
                             duration:
-                                const Duration(
+                            const Duration(
                               milliseconds:
-                                  160,
+                              160,
                             ),
                             child: Icon(
                               isWishlisted
                                   ? Icons
-                                      .favorite_rounded
+                                  .favorite_rounded
                                   : Icons
-                                      .favorite_border_rounded,
+                                  .favorite_border_rounded,
                               key:
-                                  ValueKey<bool>(
+                              ValueKey<bool>(
                                 isWishlisted,
                               ),
                               size: 20,
                               color:
-                                  isWishlisted
-                                      ? const Color(
-                                          0xFFE53935,
-                                        )
-                                      : const Color(
-                                          0xFF8490A6,
-                                        ),
+                              isWishlisted
+                                  ? const Color(
+                                0xFFE53935,
+                              )
+                                  : const Color(
+                                0xFF8490A6,
+                              ),
                             ),
                           ),
                         ),
@@ -174,22 +174,22 @@ class KyEventCard extends StatelessWidget {
 
                   Container(
                     constraints:
-                        const BoxConstraints(
+                    const BoxConstraints(
                       maxWidth: 185,
                     ),
                     padding:
-                        const EdgeInsets.symmetric(
+                    const EdgeInsets.symmetric(
                       horizontal: 8,
                       vertical: 3,
                     ),
                     decoration:
-                        BoxDecoration(
+                    BoxDecoration(
                       color:
-                          const Color(
+                      const Color(
                         0xFFE8EFFF,
                       ),
                       borderRadius:
-                          BorderRadius.circular(
+                      BorderRadius.circular(
                         20,
                       ),
                     ),
@@ -197,14 +197,14 @@ class KyEventCard extends StatelessWidget {
                       event.category,
                       maxLines: 1,
                       overflow:
-                          TextOverflow.ellipsis,
+                      TextOverflow.ellipsis,
                       style:
-                          const TextStyle(
+                      const TextStyle(
                         fontSize: 9.5,
                         fontWeight:
-                            FontWeight.w600,
+                        FontWeight.w600,
                         color:
-                            Color(
+                        Color(
                           0xFF1552EE,
                         ),
                       ),
@@ -219,9 +219,9 @@ class KyEventCard extends StatelessWidget {
 
                   _KyEventInfoRow(
                     icon:
-                        Icons.calendar_month_outlined,
+                    Icons.calendar_month_outlined,
                     text:
-                        '${event.date} • ${event.time}',
+                    '${event.date} • ${event.time}',
                   ),
 
                   const SizedBox(height: 4),
@@ -232,9 +232,9 @@ class KyEventCard extends StatelessWidget {
 
                   _KyEventInfoRow(
                     icon:
-                        Icons.location_on_outlined,
+                    Icons.location_on_outlined,
                     text:
-                        event.location,
+                    event.location,
                   ),
                 ],
               ),
@@ -275,10 +275,10 @@ class _KyEventNetworkImage extends StatelessWidget {
       // =========================================================
 
       loadingBuilder: (
-        context,
-        child,
-        loadingProgress,
-      ) {
+          context,
+          child,
+          loadingProgress,
+          ) {
         if (loadingProgress == null) {
           return child;
         }
@@ -315,10 +315,10 @@ class _KyEventNetworkImage extends StatelessWidget {
       // =========================================================
 
       errorBuilder: (
-        context,
-        error,
-        stackTrace,
-      ) {
+          context,
+          error,
+          stackTrace,
+          ) {
         debugPrint(
           'EVENT IMAGE ERROR: $imageUrl',
         );

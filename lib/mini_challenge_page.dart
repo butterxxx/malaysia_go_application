@@ -1,6 +1,8 @@
 import 'dart:io';
+import 'dart:math';
 
 import 'package:flutter/material.dart';
+import 'package:confetti/confetti.dart';
 import 'package:image_picker/image_picker.dart';
 
 import 'database/database_link.dart';
@@ -44,8 +46,17 @@ class _MiniChallengePageState extends State<MiniChallengePage> {
   bool _isLoadingChallenge = true;
   String? _challengeLoadError;
 
+  // Current user's status for the active challenge.
+  // null      = no previous submission / may start
+  // pending   = waiting for admin review
+  // approved  = already completed
+  // rejected  = may try again
+  String? _currentSubmissionStatus;
+  bool _isLoadingSubmissionStatus = false;
+
   Map<String, dynamic>? _activeChallenge;
   String? _activeChallengeImageUrl;
+  String? _activeBadgeImageUrl;
 
   // ============================================================
   // MINI CHALLENGE SUPABASE SETTINGS
@@ -89,7 +100,15 @@ class _MiniChallengePageState extends State<MiniChallengePage> {
   @override
   void initState() {
     super.initState();
+
     _loadActiveChallenge();
+
+    // Safety re-check after the first frame.
+    // Sometimes the page can be created just before Supabase has restored
+    // the signed-in user into auth.currentUser.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _refreshSubmissionStatusAfterEntry();
+    });
   }
 
   // ============================================================
@@ -110,7 +129,7 @@ class _MiniChallengePageState extends State<MiniChallengePage> {
           .from('mini_challenges')
           .select(
         'id, challenge_code, title, location_name, hint, '
-            'description, points, badge_name, image_path, active, created_at',
+            'description, points, badge_name, badge_image_path, image_path, active, created_at',
       )
           .eq('active', true)
           .order(
@@ -128,15 +147,28 @@ class _MiniChallengePageState extends State<MiniChallengePage> {
       }
 
       String? signedUrl;
+      String? badgeSignedUrl;
 
       final String imagePath =
           challenge?['image_path']?.toString() ?? '';
+
+      final String badgeImagePath =
+          challenge?['badge_image_path']?.toString() ?? '';
 
       if (imagePath.isNotEmpty) {
         signedUrl = await DatabaseLink.client.storage
             .from(_referenceBucket)
             .createSignedUrl(
           imagePath,
+          60 * 60,
+        );
+      }
+
+      if (badgeImagePath.isNotEmpty) {
+        badgeSignedUrl = await DatabaseLink.client.storage
+            .from(_referenceBucket)
+            .createSignedUrl(
+          badgeImagePath,
           60 * 60,
         );
       }
@@ -148,8 +180,14 @@ class _MiniChallengePageState extends State<MiniChallengePage> {
       setState(() {
         _activeChallenge = challenge;
         _activeChallengeImageUrl = signedUrl;
+        _activeBadgeImageUrl = badgeSignedUrl;
         _isLoadingChallenge = false;
       });
+
+      // Load the signed-in user's status for this active challenge
+      // so the UI can immediately show Pending / Completed instead
+      // of still looking like another upload is available.
+      await _loadCurrentSubmissionStatus();
     } catch (e) {
       if (!mounted) {
         return;
@@ -158,11 +196,228 @@ class _MiniChallengePageState extends State<MiniChallengePage> {
       setState(() {
         _activeChallenge = null;
         _activeChallengeImageUrl = null;
+        _activeBadgeImageUrl = null;
         _isLoadingChallenge = false;
         _challengeLoadError =
         'Unable to load Mini Challenge: $e';
       });
     }
+  }
+
+  // ============================================================
+  // LOAD CURRENT USER SUBMISSION STATUS
+  // ============================================================
+
+  Future<void> _refreshSubmissionStatusAfterEntry() async {
+    // Give Supabase Auth a short moment to restore the saved session,
+    // then check again. This does not replace the normal first load.
+    for (int attempt = 0; attempt < 6; attempt++) {
+      if (!mounted) {
+        return;
+      }
+
+      if (_hasActiveChallenge &&
+          DatabaseLink.client.auth.currentUser != null) {
+        await _loadCurrentSubmissionStatus();
+        return;
+      }
+
+      await Future<void>.delayed(
+        const Duration(
+          milliseconds: 250,
+        ),
+      );
+    }
+  }
+
+  Future<void> _loadCurrentSubmissionStatus() async {
+    if (!_hasActiveChallenge) {
+      if (mounted) {
+        setState(() {
+          _currentSubmissionStatus = null;
+          _isLoadingSubmissionStatus = false;
+        });
+      }
+      return;
+    }
+
+    if (mounted) {
+      setState(() {
+        _isLoadingSubmissionStatus = true;
+      });
+    }
+
+    try {
+      // --------------------------------------------------------
+      // Wait briefly for Supabase to restore the signed-in user.
+      //
+      // Previously, if currentUser was still null for a moment when
+      // the page first opened, the UI immediately assumed there was
+      // no previous submission and kept showing Start Hunt.
+      // --------------------------------------------------------
+      var user =
+          DatabaseLink.client.auth.currentUser;
+
+      for (int attempt = 0;
+      attempt < 8 && user == null;
+      attempt++) {
+        await Future<void>.delayed(
+          const Duration(
+            milliseconds: 200,
+          ),
+        );
+
+        user =
+            DatabaseLink.client.auth.currentUser;
+      }
+
+      if (user == null) {
+        if (!mounted) {
+          return;
+        }
+
+        setState(() {
+          _currentSubmissionStatus = null;
+          _isLoadingSubmissionStatus = false;
+        });
+
+        debugPrint(
+          'Mini Challenge status check skipped: no signed-in user available.',
+        );
+
+        return;
+      }
+
+      // --------------------------------------------------------
+      // Load every submission for THIS user + THIS active challenge.
+      //
+      // Priority:
+      // approved > pending > rejected > none
+      //
+      // This means an old approved row can never be hidden by a later
+      // rejected row. Once approved, the reward is permanently claimed.
+      // --------------------------------------------------------
+      final List<dynamic> existing =
+      await DatabaseLink.client
+          .from('mini_challenge_submissions')
+          .select(
+        'id, user_id, challenge_id, status, points, created_at',
+      )
+          .eq(
+        'user_id',
+        user.id,
+      )
+          .eq(
+        'challenge_id',
+        _challengeId,
+      )
+          .order(
+        'created_at',
+        ascending: false,
+      );
+
+      debugPrint(
+        'Mini Challenge status rows for ${user.id} / $_challengeId: $existing',
+      );
+
+      bool hasApproved = false;
+      bool hasPending = false;
+      bool hasRejected = false;
+
+      for (final dynamic raw in existing) {
+        final Map<String, dynamic> row =
+        Map<String, dynamic>.from(
+          raw as Map,
+        );
+
+        final String status =
+            row['status']
+                ?.toString()
+                .trim()
+                .toLowerCase() ??
+                '';
+
+        if (status == 'approved') {
+          hasApproved = true;
+        } else if (status == 'pending') {
+          hasPending = true;
+        } else if (status == 'rejected') {
+          hasRejected = true;
+        }
+      }
+
+      String? resolvedStatus;
+
+      if (hasApproved) {
+        resolvedStatus = 'approved';
+      } else if (hasPending) {
+        resolvedStatus = 'pending';
+      } else if (hasRejected) {
+        resolvedStatus = 'rejected';
+      }
+
+      if (!mounted) {
+        return;
+      }
+
+      setState(() {
+        _currentSubmissionStatus = resolvedStatus;
+        _isLoadingSubmissionStatus = false;
+      });
+
+      debugPrint(
+        'Mini Challenge resolved status: $_currentSubmissionStatus',
+      );
+    } catch (e) {
+      debugPrint(
+        'Unable to load Mini Challenge submission status: $e',
+      );
+
+      if (!mounted) {
+        return;
+      }
+
+      setState(() {
+        // UI falls back safely. The original checks inside
+        // _startHunt() and _submitChallengePhoto() remain unchanged
+        // and still prevent duplicate approved/pending submissions.
+        _currentSubmissionStatus = null;
+        _isLoadingSubmissionStatus = false;
+      });
+    }
+  }
+
+  bool get _hasPendingSubmission =>
+      _currentSubmissionStatus == 'pending';
+
+  bool get _hasApprovedSubmission =>
+      _currentSubmissionStatus == 'approved';
+
+  bool get _hasRejectedSubmission =>
+      _currentSubmissionStatus == 'rejected';
+
+  Future<void> _handleChallengeAction() async {
+    if (_isPickingPhoto ||
+        _isLoadingChallenge ||
+        _isLoadingSubmissionStatus ||
+        !_hasActiveChallenge) {
+      return;
+    }
+
+    if (_hasPendingSubmission) {
+      await _showPendingReviewDialog(
+        alreadySubmitted: true,
+      );
+      return;
+    }
+
+    if (_hasApprovedSubmission) {
+      await _showAlreadyCompletedDialog();
+      return;
+    }
+
+    // No submission yet, or the latest result was rejected.
+    await _startHunt();
   }
 
   // ============================================================
@@ -192,6 +447,10 @@ class _MiniChallengePageState extends State<MiniChallengePage> {
 
   static const String _startButtonAsset =
       'assets/images/ky/miniC_startButton.png';
+
+  // Approved Mini Challenge button
+  static const String _rewardClaimedButtonAsset =
+      'assets/images/ky/reward_claimed.png';
 
   // Mini Challenge rule icons
   static const String _ruleFindAsset =
@@ -930,6 +1189,15 @@ class _MiniChallengePageState extends State<MiniChallengePage> {
         );
       },
     );
+
+    if (!mounted) {
+      return;
+    }
+
+    // MiniChallengePage is opened from Game Hub.
+    // After the user dismisses the Pending Review message,
+    // close this page so the user returns to game_hub_page.dart.
+    Navigator.of(context).pop();
   }
 
   void _showMessage(
@@ -953,90 +1221,28 @@ class _MiniChallengePageState extends State<MiniChallengePage> {
   }
 
   Future<void> _showAlreadyCompletedDialog() async {
-    await showDialog<void>(
+    if (!mounted) {
+      return;
+    }
+
+    await showGeneralDialog<void>(
       context: context,
-      builder: (dialogContext) {
-        return AlertDialog(
-          shape:
-          RoundedRectangleBorder(
-            borderRadius:
-            BorderRadius.circular(
-              24,
-            ),
-          ),
-          title: const Row(
-            children: [
-              CircleAvatar(
-                backgroundColor:
-                Color(
-                  0xFFEAF8EF,
-                ),
-                child: Icon(
-                  Icons
-                      .check_circle_rounded,
-                  color:
-                  Color(
-                    0xFF20A451,
-                  ),
-                ),
-              ),
-              SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  'Challenge Completed',
-                  style: TextStyle(
-                    fontFamily:
-                    'Poppins',
-                    fontSize: 17,
-                    fontWeight:
-                    FontWeight.w700,
-                    color: _navy,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          content: Text(
-            _challengeBadgeName.isNotEmpty
-                ? 'You already completed this challenge and unlocked the ${_challengeBadgeName} badge.'
-                : 'You already completed this challenge. You cannot unlock the same challenge twice.',
-            style: const TextStyle(
-              fontFamily:
-              'Poppins',
-              fontSize: 11.5,
-              height: 1.45,
-              color:
-              Color(
-                0xFF42527A,
-              ),
-            ),
-          ),
-          actions: [
-            ElevatedButton(
-              onPressed: () {
-                Navigator.pop(
-                  dialogContext,
-                );
-              },
-              style:
-              ElevatedButton.styleFrom(
-                backgroundColor:
-                _blue,
-                foregroundColor:
-                Colors.white,
-                elevation: 0,
-              ),
-              child: const Text(
-                'Done',
-                style: TextStyle(
-                  fontFamily:
-                  'Poppins',
-                  fontWeight:
-                  FontWeight.w600,
-                ),
-              ),
-            ),
-          ],
+      barrierDismissible: true,
+      barrierLabel: 'Reward',
+      barrierColor: Colors.black.withValues(
+        alpha: 0.72,
+      ),
+      transitionDuration: const Duration(
+        milliseconds: 260,
+      ),
+      pageBuilder: (
+          dialogContext,
+          animation,
+          secondaryAnimation,
+          ) {
+        return _ApprovedRewardDialog(
+          badgeImageUrl: _activeBadgeImageUrl,
+          points: _challengePoints,
         );
       },
     );
@@ -1262,7 +1468,7 @@ class _MiniChallengePageState extends State<MiniChallengePage> {
                           title:
                           '4. WAIT',
                           subtitle:
-                          'Admin will review. Approved = Badge!',
+                          'Admin will review your photo. Once approved, you earn the reward once and must wait for the next Mini Challenge.',
                         ),
 
                         SizedBox(
@@ -1669,39 +1875,7 @@ class _MiniChallengePageState extends State<MiniChallengePage> {
 
                                   const SizedBox(height: 7),
 
-                                  Container(
-                                    width: double.infinity,
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 10,
-                                      vertical: 8,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: Colors.white.withValues(alpha: 0.82),
-                                      borderRadius: BorderRadius.circular(16),
-                                    ),
-                                    child: Row(
-                                      children: [
-                                        const _MiniChallengeLocationIcon(),
-                                        const SizedBox(width: 8),
-                                        Expanded(
-                                          child: Text(
-                                            !_hasActiveChallenge
-                                                ? 'A new Mini Challenge is coming soon.'
-                                                : _challengeLocation.isNotEmpty
-                                                ? '${_challengeHint}\n${_challengeLocation}'
-                                                : _challengeHint,
-                                            style: const TextStyle(
-                                              fontFamily: 'Poppins',
-                                              fontSize: 10.2,
-                                              height: 1.25,
-                                              fontWeight: FontWeight.w700,
-                                              color: Color(0xFF6B3412),
-                                            ),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
+                                  _buildChallengeStatusCard(),
                                 ],
                               ),
                             ),
@@ -1753,7 +1927,14 @@ class _MiniChallengePageState extends State<MiniChallengePage> {
                             ),
                           ),
 
-                          // START HUNT BUTTON
+                          // CHALLENGE ACTION BUTTON
+                          //
+                          // UI now reflects the user's real submission
+                          // status immediately:
+                          // - no submission -> Start Hunt
+                          // - rejected      -> Try Again
+                          // - pending       -> Pending Review
+                          // - approved      -> Reward Claimed image
                           Positioned(
                             left: 38,
                             right: 38,
@@ -1763,46 +1944,26 @@ class _MiniChallengePageState extends State<MiniChallengePage> {
                               onTap:
                               _isPickingPhoto ||
                                   _isLoadingChallenge ||
+                                  _isLoadingSubmissionStatus ||
                                   !_hasActiveChallenge
                                   ? null
-                                  : _startHunt,
-                              behavior: HitTestBehavior.opaque,
+                                  : _handleChallengeAction,
+                              behavior:
+                              HitTestBehavior.opaque,
                               child: AnimatedOpacity(
                                 duration:
-                                const Duration(milliseconds: 150),
+                                const Duration(
+                                  milliseconds: 150,
+                                ),
                                 opacity:
                                 _isPickingPhoto ||
                                     _isLoadingChallenge ||
+                                    _isLoadingSubmissionStatus ||
                                     !_hasActiveChallenge
                                     ? 0.55
                                     : 1.0,
-                                child: Image.asset(
-                                  _startButtonAsset,
-                                  fit: BoxFit.contain,
-                                  errorBuilder: (_, __, ___) {
-                                    return Container(
-                                      alignment: Alignment.center,
-                                      decoration: BoxDecoration(
-                                        color: const Color(0xFFFFB20F),
-                                        borderRadius:
-                                        BorderRadius.circular(30),
-                                        border: Border.all(
-                                          color: const Color(0xFFE48A00),
-                                          width: 3,
-                                        ),
-                                      ),
-                                      child: const Text(
-                                        'Start Hunt  ›',
-                                        style: TextStyle(
-                                          fontFamily: 'Poppins',
-                                          fontSize: 25,
-                                          fontWeight: FontWeight.w800,
-                                          color: Color(0xFF6A3500),
-                                        ),
-                                      ),
-                                    );
-                                  },
-                                ),
+                                child:
+                                _buildChallengeActionButton(),
                               ),
                             ),
                           ),
@@ -1905,6 +2066,655 @@ class _MiniChallengePageState extends State<MiniChallengePage> {
             ),
         ],
       ),
+    );
+  }
+
+  Widget _buildChallengeStatusCard() {
+    // ------------------------------------------------------------
+    // FIRST-SCREEN REWARD STATUS
+    //
+    // The user can immediately see whether the reward for this
+    // active Mini Challenge has already been earned.
+    // ------------------------------------------------------------
+
+    if (_isLoadingSubmissionStatus) {
+      return Container(
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(
+          horizontal: 12,
+          vertical: 10,
+        ),
+        decoration: BoxDecoration(
+          color: Colors.white.withValues(
+            alpha: 0.88,
+          ),
+          borderRadius: BorderRadius.circular(
+            16,
+          ),
+        ),
+        child: const Row(
+          children: [
+            SizedBox(
+              width: 20,
+              height: 20,
+              child: CircularProgressIndicator(
+                strokeWidth: 2.2,
+                color: Color(
+                  0xFF1786E8,
+                ),
+              ),
+            ),
+            SizedBox(
+              width: 10,
+            ),
+            Expanded(
+              child: Text(
+                'Checking your reward status...',
+                style: TextStyle(
+                  fontFamily: 'Poppins',
+                  fontSize: 10.2,
+                  height: 1.25,
+                  fontWeight: FontWeight.w700,
+                  color: Color(
+                    0xFF42527A,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    if (_hasApprovedSubmission) {
+      return Container(
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(
+          horizontal: 11,
+          vertical: 9,
+        ),
+        decoration: BoxDecoration(
+          color: const Color(
+            0xFFEAF8EF,
+          ),
+          borderRadius: BorderRadius.circular(
+            16,
+          ),
+          border: Border.all(
+            color: const Color(
+              0xFFB8E7C7,
+            ),
+          ),
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 34,
+              height: 34,
+              decoration: const BoxDecoration(
+                color: Color(
+                  0xFFD8F4E1,
+                ),
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(
+                Icons.check_rounded,
+                color: Color(
+                  0xFF20A451,
+                ),
+                size: 23,
+              ),
+            ),
+            const SizedBox(
+              width: 9,
+            ),
+            Expanded(
+              child: Column(
+                crossAxisAlignment:
+                CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '$_challengePoints Points Earned!',
+                    style: const TextStyle(
+                      fontFamily: 'Poppins',
+                      fontSize: 12,
+                      fontWeight: FontWeight.w800,
+                      color: Color(
+                        0xFF126B32,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(
+                    height: 1,
+                  ),
+                  const Text(
+                    'You completed this challenge. Wait for the next Mini Challenge.',
+                    style: TextStyle(
+                      fontFamily: 'Poppins',
+                      fontSize: 9.2,
+                      height: 1.25,
+                      fontWeight: FontWeight.w600,
+                      color: Color(
+                        0xFF4D7659,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    if (_hasPendingSubmission) {
+      return Container(
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(
+          horizontal: 11,
+          vertical: 9,
+        ),
+        decoration: BoxDecoration(
+          color: const Color(
+            0xFFFFF6DB,
+          ),
+          borderRadius: BorderRadius.circular(
+            16,
+          ),
+          border: Border.all(
+            color: const Color(
+              0xFFFFD56A,
+            ),
+          ),
+        ),
+        child: Row(
+          children: [
+            const CircleAvatar(
+              radius: 17,
+              backgroundColor: Color(
+                0xFFFFEDB8,
+              ),
+              child: Icon(
+                Icons.hourglass_top_rounded,
+                color: Color(
+                  0xFFE6A100,
+                ),
+                size: 20,
+              ),
+            ),
+            const SizedBox(
+              width: 9,
+            ),
+            Expanded(
+              child: Column(
+                crossAxisAlignment:
+                CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '$_challengePoints Points Pending',
+                    style: const TextStyle(
+                      fontFamily: 'Poppins',
+                      fontSize: 12,
+                      fontWeight: FontWeight.w800,
+                      color: Color(
+                        0xFF805800,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(
+                    height: 1,
+                  ),
+                  const Text(
+                    'Your photo is waiting for admin review.',
+                    style: TextStyle(
+                      fontFamily: 'Poppins',
+                      fontSize: 9.2,
+                      height: 1.25,
+                      fontWeight: FontWeight.w600,
+                      color: Color(
+                        0xFF8A6A1A,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    if (_hasRejectedSubmission) {
+      return Container(
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(
+          horizontal: 11,
+          vertical: 9,
+        ),
+        decoration: BoxDecoration(
+          color: const Color(
+            0xFFFFF1EE,
+          ),
+          borderRadius: BorderRadius.circular(
+            16,
+          ),
+          border: Border.all(
+            color: const Color(
+              0xFFFFC8BE,
+            ),
+          ),
+        ),
+        child: Row(
+          children: [
+            const CircleAvatar(
+              radius: 17,
+              backgroundColor: Color(
+                0xFFFFDED8,
+              ),
+              child: Icon(
+                Icons.refresh_rounded,
+                color: Color(
+                  0xFFE45C48,
+                ),
+                size: 21,
+              ),
+            ),
+            const SizedBox(
+              width: 9,
+            ),
+            Expanded(
+              child: Column(
+                crossAxisAlignment:
+                CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Earn $_challengePoints Points',
+                    style: const TextStyle(
+                      fontFamily: 'Poppins',
+                      fontSize: 12,
+                      fontWeight: FontWeight.w800,
+                      color: Color(
+                        0xFFA23A2B,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(
+                    height: 1,
+                  ),
+                  const Text(
+                    'Previous submission was not approved. You can try again.',
+                    style: TextStyle(
+                      fontFamily: 'Poppins',
+                      fontSize: 9.2,
+                      height: 1.25,
+                      fontWeight: FontWeight.w600,
+                      color: Color(
+                        0xFF9A5A50,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    // No submission yet: show the reward amount together with the
+    // original hint/location so the user knows what they can earn.
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(
+        horizontal: 10,
+        vertical: 8,
+      ),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(
+          alpha: 0.82,
+        ),
+        borderRadius: BorderRadius.circular(
+          16,
+        ),
+      ),
+      child: Row(
+        crossAxisAlignment:
+        CrossAxisAlignment.center,
+        children: [
+          const _MiniChallengeLocationIcon(),
+          const SizedBox(
+            width: 8,
+          ),
+          Expanded(
+            child: Column(
+              crossAxisAlignment:
+              CrossAxisAlignment.start,
+              children: [
+                Text(
+                  !_hasActiveChallenge
+                      ? 'A new Mini Challenge is coming soon.'
+                      : _challengeLocation.isNotEmpty
+                      ? '${_challengeHint}\n${_challengeLocation}'
+                      : _challengeHint,
+                  style: const TextStyle(
+                    fontFamily: 'Poppins',
+                    fontSize: 10.2,
+                    height: 1.25,
+                    fontWeight: FontWeight.w700,
+                    color: Color(
+                      0xFF6B3412,
+                    ),
+                  ),
+                ),
+                if (_hasActiveChallenge) ...[
+                  const SizedBox(
+                    height: 4,
+                  ),
+                  Text(
+                    'Reward: $_challengePoints points',
+                    style: const TextStyle(
+                      fontFamily: 'Poppins',
+                      fontSize: 9.4,
+                      fontWeight: FontWeight.w800,
+                      color: Color(
+                        0xFFE08A00,
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+
+  Widget _buildChallengeActionButton() {
+    if (_isLoadingSubmissionStatus) {
+      return Container(
+        alignment:
+        Alignment.center,
+        decoration:
+        BoxDecoration(
+          color:
+          Colors.white,
+          borderRadius:
+          BorderRadius.circular(
+            30,
+          ),
+          border:
+          Border.all(
+            color:
+            const Color(
+              0xFF9CCAF4,
+            ),
+            width: 2,
+          ),
+        ),
+        child:
+        const SizedBox(
+          width: 24,
+          height: 24,
+          child:
+          CircularProgressIndicator(
+            strokeWidth: 2.5,
+            color:
+            Color(
+              0xFF0D79E8,
+            ),
+          ),
+        ),
+      );
+    }
+
+    if (_hasPendingSubmission) {
+      return Container(
+        alignment:
+        Alignment.center,
+        decoration:
+        BoxDecoration(
+          color:
+          const Color(
+            0xFFFFE7A8,
+          ),
+          borderRadius:
+          BorderRadius.circular(
+            30,
+          ),
+          border:
+          Border.all(
+            color:
+            const Color(
+              0xFFE7A400,
+            ),
+            width: 3,
+          ),
+          boxShadow:
+          const [
+            BoxShadow(
+              color:
+              Color(
+                0x22000000,
+              ),
+              blurRadius: 7,
+              offset:
+              Offset(
+                0,
+                4,
+              ),
+            ),
+          ],
+        ),
+        child:
+        const Row(
+          mainAxisAlignment:
+          MainAxisAlignment.center,
+          children: [
+            Icon(
+              Icons
+                  .hourglass_top_rounded,
+              color:
+              Color(
+                0xFF8A5B00,
+              ),
+              size: 27,
+            ),
+            SizedBox(
+              width: 9,
+            ),
+            Text(
+              'Pending Review',
+              style:
+              TextStyle(
+                fontFamily:
+                'Poppins',
+                fontSize: 20,
+                fontWeight:
+                FontWeight.w800,
+                color:
+                Color(
+                  0xFF7A4D00,
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    if (_hasApprovedSubmission) {
+      return Image.asset(
+        _rewardClaimedButtonAsset,
+        fit: BoxFit.contain,
+        errorBuilder: (_, __, ___) {
+          return Container(
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: const Color(
+                0xFF36D38B,
+              ),
+              borderRadius: BorderRadius.circular(
+                30,
+              ),
+              border: Border.all(
+                color: const Color(
+                  0xFF13824F,
+                ),
+                width: 3,
+              ),
+            ),
+            child: const Row(
+              mainAxisAlignment:
+              MainAxisAlignment.center,
+              children: [
+                Icon(
+                  Icons.check_circle_rounded,
+                  color: Colors.white,
+                  size: 28,
+                ),
+                SizedBox(
+                  width: 9,
+                ),
+                Text(
+                  'Reward Claimed',
+                  style: TextStyle(
+                    fontFamily: 'Poppins',
+                    fontSize: 21,
+                    fontWeight: FontWeight.w800,
+                    color: Colors.white,
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
+      );
+    }
+
+    if (_hasRejectedSubmission) {
+      return Container(
+        alignment:
+        Alignment.center,
+        decoration:
+        BoxDecoration(
+          color:
+          const Color(
+            0xFFFFB20F,
+          ),
+          borderRadius:
+          BorderRadius.circular(
+            30,
+          ),
+          border:
+          Border.all(
+            color:
+            const Color(
+              0xFFE48A00,
+            ),
+            width: 3,
+          ),
+          boxShadow:
+          const [
+            BoxShadow(
+              color:
+              Color(
+                0x22000000,
+              ),
+              blurRadius: 7,
+              offset:
+              Offset(
+                0,
+                4,
+              ),
+            ),
+          ],
+        ),
+        child:
+        const Row(
+          mainAxisAlignment:
+          MainAxisAlignment.center,
+          children: [
+            Icon(
+              Icons
+                  .refresh_rounded,
+              color:
+              Color(
+                0xFF6A3500,
+              ),
+              size: 28,
+            ),
+            SizedBox(
+              width: 8,
+            ),
+            Text(
+              'Try Again  ›',
+              style:
+              TextStyle(
+                fontFamily:
+                'Poppins',
+                fontSize: 22,
+                fontWeight:
+                FontWeight.w800,
+                color:
+                Color(
+                  0xFF6A3500,
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    // Original Start Hunt artwork remains unchanged for users who
+    // have never submitted this active challenge.
+    return Image.asset(
+      _startButtonAsset,
+      fit: BoxFit.contain,
+      errorBuilder:
+          (_, __, ___) {
+        return Container(
+          alignment:
+          Alignment.center,
+          decoration:
+          BoxDecoration(
+            color:
+            const Color(
+              0xFFFFB20F,
+            ),
+            borderRadius:
+            BorderRadius.circular(
+              30,
+            ),
+            border:
+            Border.all(
+              color:
+              const Color(
+                0xFFE48A00,
+              ),
+              width: 3,
+            ),
+          ),
+          child:
+          const Text(
+            'Start Hunt  ›',
+            style:
+            TextStyle(
+              fontFamily:
+              'Poppins',
+              fontSize: 25,
+              fontWeight:
+              FontWeight.w800,
+              color:
+              Color(
+                0xFF6A3500,
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 
@@ -2263,3 +3073,321 @@ class _RuleDivider extends StatelessWidget {
     );
   }
 }
+
+class _ApprovedRewardDialog extends StatefulWidget {
+  const _ApprovedRewardDialog({
+    required this.badgeImageUrl,
+    required this.points,
+  });
+
+  final String? badgeImageUrl;
+  final int points;
+
+  @override
+  State<_ApprovedRewardDialog> createState() =>
+      _ApprovedRewardDialogState();
+}
+
+class _ApprovedRewardDialogState
+    extends State<_ApprovedRewardDialog>
+    with TickerProviderStateMixin {
+  static const Color _blue = Color(0xFF1D8CF8);
+  static const Color _gold = Color(0xFFFFBE2E);
+
+  late final ConfettiController _confettiController;
+  late final AnimationController _entranceController;
+  late final AnimationController _glowController;
+  late final Animation<double> _scaleAnimation;
+  late final Animation<double> _fadeAnimation;
+  late final Animation<double> _glowAnimation;
+
+  @override
+  void initState() {
+    super.initState();
+
+    _confettiController = ConfettiController(
+      duration: const Duration(seconds: 3),
+    );
+
+    _entranceController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 650),
+    );
+
+    _glowController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1300),
+    )..repeat(reverse: true);
+
+    _scaleAnimation = CurvedAnimation(
+      parent: _entranceController,
+      curve: Curves.elasticOut,
+    );
+
+    _fadeAnimation = CurvedAnimation(
+      parent: _entranceController,
+      curve: const Interval(
+        0.0,
+        0.55,
+        curve: Curves.easeOut,
+      ),
+    );
+
+    _glowAnimation = Tween<double>(
+      begin: 0.25,
+      end: 0.62,
+    ).animate(
+      CurvedAnimation(
+        parent: _glowController,
+        curve: Curves.easeInOut,
+      ),
+    );
+
+    _entranceController.forward();
+
+    Future<void>.delayed(
+      const Duration(milliseconds: 160),
+          () {
+        if (mounted) {
+          _confettiController.play();
+        }
+      },
+    );
+  }
+
+  @override
+  void dispose() {
+    _confettiController.dispose();
+    _entranceController.dispose();
+    _glowController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final Size screen = MediaQuery.sizeOf(context);
+
+    final double badgeSize =
+    (screen.width * 0.52).clamp(170.0, 230.0);
+
+    return Material(
+      color: Colors.transparent,
+      child: SafeArea(
+        child: Stack(
+          alignment: Alignment.center,
+          children: [
+            Positioned.fill(
+              child: IgnorePointer(
+                child: Align(
+                  alignment: Alignment.topCenter,
+                  child: ConfettiWidget(
+                    confettiController: _confettiController,
+                    blastDirectionality:
+                    BlastDirectionality.explosive,
+                    emissionFrequency: 0.045,
+                    numberOfParticles: 22,
+                    maxBlastForce: 24,
+                    minBlastForce: 10,
+                    gravity: 0.24,
+                    shouldLoop: false,
+                    colors: const [
+                      Color(0xFFFFC83D),
+                      Color(0xFF1D8CF8),
+                      Color(0xFFFF6E6E),
+                      Color(0xFF44C77D),
+                      Colors.white,
+                    ],
+                  ),
+                ),
+              ),
+            ),
+
+            FadeTransition(
+              opacity: _fadeAnimation,
+              child: ScaleTransition(
+                scale: _scaleAnimation,
+                child: GestureDetector(
+                  onTap: () {
+                    Navigator.of(context).pop();
+                  },
+                  behavior: HitTestBehavior.opaque,
+                  child: Container(
+                    margin: const EdgeInsets.symmetric(
+                      horizontal: 34,
+                    ),
+                    padding: const EdgeInsets.fromLTRB(
+                      24,
+                      28,
+                      24,
+                      24,
+                    ),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFFFEFB),
+                      borderRadius: BorderRadius.circular(32),
+                      border: Border.all(
+                        color: const Color(0xFFFFE4A0),
+                        width: 1.4,
+                      ),
+                      boxShadow: const [
+                        BoxShadow(
+                          color: Color(0x3D000000),
+                          blurRadius: 30,
+                          offset: Offset(0, 14),
+                        ),
+                      ],
+                    ),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        AnimatedBuilder(
+                          animation: _glowAnimation,
+                          builder: (context, child) {
+                            return Container(
+                              width: badgeSize,
+                              height: badgeSize,
+                              padding: const EdgeInsets.all(12),
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                gradient: const RadialGradient(
+                                  colors: [
+                                    Color(0xFFFFF7D8),
+                                    Color(0xFFFFE8A0),
+                                    Color(0x00FFFFFF),
+                                  ],
+                                  stops: [0.0, 0.62, 1.0],
+                                ),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: _gold.withValues(
+                                      alpha:
+                                      _glowAnimation.value,
+                                    ),
+                                    blurRadius: 34,
+                                    spreadRadius: 4,
+                                  ),
+                                ],
+                              ),
+                              child: child,
+                            );
+                          },
+                          child: _buildBadgeImage(),
+                        ),
+
+                        const SizedBox(height: 22),
+
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 22,
+                            vertical: 11,
+                          ),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFFFF4D1),
+                            borderRadius:
+                            BorderRadius.circular(999),
+                            border: Border.all(
+                              color: const Color(0xFFFFDF78),
+                            ),
+                            boxShadow: const [
+                              BoxShadow(
+                                color: Color(0x18000000),
+                                blurRadius: 8,
+                                offset: Offset(0, 3),
+                              ),
+                            ],
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(
+                                Icons.star_rounded,
+                                color: Color(0xFFF3A900),
+                                size: 27,
+                              ),
+                              const SizedBox(width: 8),
+                              Text(
+                                '+${widget.points}',
+                                style: const TextStyle(
+                                  fontFamily: 'Poppins',
+                                  fontSize: 22,
+                                  fontWeight: FontWeight.w800,
+                                  color: Color(0xFF8A5700),
+                                  height: 1,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildBadgeImage() {
+    final String url =
+        widget.badgeImageUrl?.trim() ?? '';
+
+    if (url.isEmpty) {
+      return Container(
+        decoration: const BoxDecoration(
+          shape: BoxShape.circle,
+          color: Colors.white,
+        ),
+        alignment: Alignment.center,
+        child: const Icon(
+          Icons.workspace_premium_rounded,
+          size: 92,
+          color: Color(0xFFFFB82E),
+        ),
+      );
+    }
+
+    return ClipOval(
+      child: Container(
+        color: Colors.white,
+        child: Image.network(
+          url,
+          width: double.infinity,
+          height: double.infinity,
+          fit: BoxFit.contain,
+          loadingBuilder: (
+              context,
+              child,
+              progress,
+              ) {
+            if (progress == null) {
+              return child;
+            }
+
+            return const Center(
+              child: CircularProgressIndicator(
+                strokeWidth: 2.5,
+                color: _blue,
+              ),
+            );
+          },
+          errorBuilder: (
+              context,
+              error,
+              stackTrace,
+              ) {
+            return const Center(
+              child: Icon(
+                Icons.workspace_premium_rounded,
+                size: 92,
+                color: Color(0xFFFFB82E),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+}
+
