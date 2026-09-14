@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 
 import '../controllers/transport_recommendation_controller.dart';
+import '../models/transport_location_model.dart';
 import '../models/transport_recommendation_model.dart';
+import '../utils/transport_location_matcher.dart';
 import '../utils/transport_module_colors.dart';
 import '../widgets/transport_recommendation_widget.dart';
 import 'transport_recommendation_results_page.dart';
@@ -57,6 +59,15 @@ class _TransportRecommendationPageState
 
     controller = TransportRecommendationController();
 
+    controller.initialiseLocationEditors(
+      originName: originName,
+      originLatitude: originLatitude,
+      originLongitude: originLongitude,
+      destinationName: destinationName,
+      destinationLatitude: destinationLatitude,
+      destinationLongitude: destinationLongitude,
+    );
+
     controller.addListener(_refresh);
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -70,23 +81,133 @@ class _TransportRecommendationPageState
     }
   }
 
-  Future<void> _load() {
-    debugPrint(
-      'ORIGIN: $originName | '
-      '$originLatitude, $originLongitude',
-    );
-
-    debugPrint(
-      'DESTINATION: $destinationName | '
-      '$destinationLatitude, $destinationLongitude',
-    );
-
+  Future<void> _load({bool forceRefresh = false}) {
     return controller.loadRecommendations(
       originLatitude: originLatitude,
       originLongitude: originLongitude,
       destinationLatitude: destinationLatitude,
       destinationLongitude: destinationLongitude,
+      forceRefresh: forceRefresh,
     );
+  }
+
+  TransportLocationModel get _currentOrigin {
+    return TransportLocationModel(
+      name: originName,
+      latitude: originLatitude,
+      longitude: originLongitude,
+    );
+  }
+
+  TransportLocationModel get _currentDestination {
+    return TransportLocationModel(
+      name: destinationName,
+      latitude: destinationLatitude,
+      longitude: destinationLongitude,
+    );
+  }
+
+  bool _samePlace(
+      TransportLocationModel first,
+      TransportLocationModel second,
+      ) {
+    return TransportLocationMatcher.isSamePlace(
+      first,
+      second,
+    );
+  }
+
+  void _showMessage(String message) {
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message), behavior: SnackBarBehavior.floating),
+    );
+  }
+
+  Future<void> _applyOrigin(TransportLocationModel location) async {
+    final TransportLocationModel oldOrigin = _currentOrigin;
+
+    if (_samePlace(location, _currentDestination)) {
+      controller.restoreOriginEditor(oldOrigin);
+      _showMessage(
+        'The destination cannot be the same as your starting point.',
+      );
+      return;
+    }
+
+    controller.selectOrigin(location);
+
+    setState(() {
+      originName = location.name;
+      originLatitude = location.latitude;
+      originLongitude = location.longitude;
+    });
+
+    await _load();
+  }
+
+  Future<void> _applyDestination(TransportLocationModel location) async {
+    final TransportLocationModel oldDestination = _currentDestination;
+
+    if (_samePlace(location, _currentOrigin)) {
+      controller.restoreDestinationEditor(oldDestination);
+      _showMessage(
+        'The destination cannot be the same as your starting point.',
+      );
+      return;
+    }
+
+    controller.selectDestination(location);
+
+    setState(() {
+      destinationName = location.name;
+      destinationLatitude = location.latitude;
+      destinationLongitude = location.longitude;
+    });
+
+    await _load();
+  }
+
+  Future<void> _resolveOrigin() async {
+    if (controller.isLoading || controller.isResolvingOrigin) {
+      return;
+    }
+
+    final TransportLocationModel? location = await controller.resolveOrigin();
+
+    if (!mounted) {
+      return;
+    }
+
+    if (location == null) {
+      controller.restoreOriginEditor(_currentOrigin);
+      _showMessage('Unable to find that starting point.');
+      return;
+    }
+
+    await _applyOrigin(location);
+  }
+
+  Future<void> _resolveDestination() async {
+    if (controller.isLoading || controller.isResolvingDestination) {
+      return;
+    }
+
+    final TransportLocationModel? location = await controller
+        .resolveDestination();
+
+    if (!mounted) {
+      return;
+    }
+
+    if (location == null) {
+      controller.restoreDestinationEditor(_currentDestination);
+      _showMessage('Unable to find that destination.');
+      return;
+    }
+
+    await _applyDestination(location);
   }
 
   Future<void> _swap() async {
@@ -94,19 +215,23 @@ class _TransportRecommendationPageState
       return;
     }
 
-    final String oldName = originName;
-    final double oldLat = originLatitude;
-    final double oldLon = originLongitude;
+    final TransportLocationModel oldOrigin = _currentOrigin;
+    final TransportLocationModel oldDestination = _currentDestination;
 
     setState(() {
-      originName = destinationName;
-      originLatitude = destinationLatitude;
-      originLongitude = destinationLongitude;
+      originName = oldDestination.name;
+      originLatitude = oldDestination.latitude;
+      originLongitude = oldDestination.longitude;
 
-      destinationName = oldName;
-      destinationLatitude = oldLat;
-      destinationLongitude = oldLon;
+      destinationName = oldOrigin.name;
+      destinationLatitude = oldOrigin.latitude;
+      destinationLongitude = oldOrigin.longitude;
     });
+
+    controller.setEditorLocations(
+      origin: oldDestination,
+      destination: oldOrigin,
+    );
 
     await _load();
   }
@@ -188,9 +313,7 @@ class _TransportRecommendationPageState
   @override
   void dispose() {
     controller.removeListener(_refresh);
-
     controller.dispose();
-
     super.dispose();
   }
 
@@ -230,6 +353,10 @@ class _TransportRecommendationPageState
           destinationName: destinationName,
           onRetry: controller.retry,
           onSwap: _swap,
+          onOriginSelected: _applyOrigin,
+          onDestinationSelected: _applyDestination,
+          onOriginSubmitted: _resolveOrigin,
+          onDestinationSubmitted: _resolveDestination,
           onViewAll: _openResults,
           onOpenDetails: _openDetails,
           onSave: _save,

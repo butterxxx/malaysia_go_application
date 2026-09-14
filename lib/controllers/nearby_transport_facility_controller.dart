@@ -6,10 +6,15 @@ import '../models/nearby_transport_facility_model.dart';
 import '../services/nearby_transport_facility_service.dart';
 
 class NearbyTransportFacilityController extends ChangeNotifier {
+  static const double _cacheLocationToleranceMetres = 250.0;
+
+  static _NearbyFacilitySessionCache? _sessionCache;
+
   final NearbyTransportFacilityService service;
 
-  NearbyTransportFacilityController({NearbyTransportFacilityService? service})
-    : service = service ?? NearbyTransportFacilityService();
+  NearbyTransportFacilityController({
+    NearbyTransportFacilityService? service,
+  }) : service = service ?? NearbyTransportFacilityService();
 
   bool loading = false;
   bool locating = false;
@@ -54,6 +59,13 @@ class NearbyTransportFacilityController extends ChangeNotifier {
     if (locationError != null) {
       errorMessage = locationError;
       loading = false;
+      notifyListeners();
+      return;
+    }
+
+    if (_restoreSessionCacheIfValid()) {
+      loading = false;
+      errorMessage = null;
       notifyListeners();
       return;
     }
@@ -129,7 +141,6 @@ class NearbyTransportFacilityController extends ChangeNotifier {
       );
 
       currentLatitude = position.latitude;
-
       currentLongitude = position.longitude;
 
       notifyListeners();
@@ -140,9 +151,52 @@ class NearbyTransportFacilityController extends ChangeNotifier {
     }
   }
 
+  bool _restoreSessionCacheIfValid() {
+    final _NearbyFacilitySessionCache? cache = _sessionCache;
+    final double? latitude = currentLatitude;
+    final double? longitude = currentLongitude;
+
+    if (cache == null || latitude == null || longitude == null) {
+      return false;
+    }
+
+    final double distanceMetres = Geolocator.distanceBetween(
+      latitude,
+      longitude,
+      cache.latitude,
+      cache.longitude,
+    );
+
+    if (distanceMetres > _cacheLocationToleranceMetres) {
+      return false;
+    }
+
+    facilities = List<NearbyTransportFacilityModel>.from(
+      cache.facilities,
+    );
+
+    selectedType = cache.selectedType;
+
+    if (cache.selectedFacilityId == null) {
+      selectedFacility = null;
+    } else {
+      NearbyTransportFacilityModel? matchedFacility;
+
+      for (final NearbyTransportFacilityModel facility in facilities) {
+        if (facility.id == cache.selectedFacilityId) {
+          matchedFacility = facility;
+          break;
+        }
+      }
+
+      selectedFacility = matchedFacility;
+    }
+
+    return true;
+  }
+
   Future<void> _loadFacilities() async {
     final double? latitude = currentLatitude;
-
     final double? longitude = currentLongitude;
 
     if (latitude == null || longitude == null) {
@@ -159,18 +213,21 @@ class NearbyTransportFacilityController extends ChangeNotifier {
       );
 
       if (selectedFacility != null) {
-        final bool stillExists = facilities.any((
-          NearbyTransportFacilityModel item,
-        ) {
-          return item.id == selectedFacility!.id;
-        });
+        NearbyTransportFacilityModel? matchedFacility;
 
-        if (!stillExists) {
-          selectedFacility = null;
+        for (final NearbyTransportFacilityModel item in facilities) {
+          if (item.id == selectedFacility!.id) {
+            matchedFacility = item;
+            break;
+          }
         }
+
+        selectedFacility = matchedFacility;
       }
 
       errorMessage = null;
+
+      _saveSessionCache();
     } catch (_) {
       errorMessage = 'Unable to load nearby transportation facilities.';
     } finally {
@@ -188,11 +245,16 @@ class NearbyTransportFacilityController extends ChangeNotifier {
       selectedFacility = null;
     }
 
+    _saveSessionCache();
+
     notifyListeners();
   }
 
   void selectFacility(NearbyTransportFacilityModel facility) {
     selectedFacility = facility;
+
+    _saveSessionCache();
+
     notifyListeners();
   }
 
@@ -206,15 +268,58 @@ class NearbyTransportFacilityController extends ChangeNotifier {
     final Uri uri = Uri.https('www.google.com', '/maps/dir/', {
       'api': '1',
       'destination':
-          '${facility.latitude},'
+      '${facility.latitude},'
           '${facility.longitude}',
       'travelmode': 'driving',
     });
 
     try {
-      return await launchUrl(uri, mode: LaunchMode.externalApplication);
+      return await launchUrl(
+        uri,
+        mode: LaunchMode.externalApplication,
+      );
     } catch (_) {
       return false;
     }
   }
+
+  void _saveSessionCache() {
+    final double? latitude = currentLatitude;
+    final double? longitude = currentLongitude;
+
+    if (latitude == null ||
+        longitude == null ||
+        facilities.isEmpty) {
+      return;
+    }
+
+    _sessionCache = _NearbyFacilitySessionCache(
+      latitude: latitude,
+      longitude: longitude,
+      facilities: List<NearbyTransportFacilityModel>.from(
+        facilities,
+      ),
+      selectedType: selectedType,
+      selectedFacilityId: selectedFacility?.id,
+    );
+  }
+}
+
+class _NearbyFacilitySessionCache {
+  final double latitude;
+  final double longitude;
+
+  final List<NearbyTransportFacilityModel> facilities;
+
+  final NearbyTransportFacilityType? selectedType;
+
+  final String? selectedFacilityId;
+
+  const _NearbyFacilitySessionCache({
+    required this.latitude,
+    required this.longitude,
+    required this.facilities,
+    required this.selectedType,
+    required this.selectedFacilityId,
+  });
 }

@@ -5,19 +5,26 @@ import 'package:geolocator/geolocator.dart';
 
 import '../models/transport_location_model.dart';
 import '../services/transport_place_service.dart';
+import '../utils/transport_location_matcher.dart';
 
 class TransportHomeController extends ChangeNotifier {
-  static const int maximumDestinations = 5;
+  static TransportLocationModel? _sessionCurrentLocation;
+
+  static TransportLocationModel? _sessionSelectedDestination;
+
+  static final List<TransportLocationModel> _sessionSelectedDestinations = [];
+
+  static String _sessionSearchText = '';
 
   final TransportPlaceService placeService;
 
   final TextEditingController searchController = TextEditingController();
 
   final TextEditingController additionalDestinationController =
-      TextEditingController();
+  TextEditingController();
 
   final TextEditingController manualLocationController =
-      TextEditingController();
+  TextEditingController();
 
   final FocusNode searchFocusNode = FocusNode();
 
@@ -41,6 +48,8 @@ class TransportHomeController extends ChangeNotifier {
   bool isResolvingDestination = false;
   bool isResolvingAdditionalDestination = false;
 
+  String? additionalDestinationError;
+
   Timer? _destinationDebounce;
   Timer? _additionalDestinationDebounce;
   Timer? _manualLocationDebounce;
@@ -50,7 +59,19 @@ class TransportHomeController extends ChangeNotifier {
   int _manualRequestId = 0;
 
   TransportHomeController({TransportPlaceService? placeService})
-    : placeService = placeService ?? TransportPlaceService();
+      : placeService = placeService ?? TransportPlaceService() {
+    currentLocation = _sessionCurrentLocation;
+
+    selectedDestination = _sessionSelectedDestination;
+
+    selectedDestinations.addAll(_sessionSelectedDestinations);
+
+    searchController.text = _sessionSearchText;
+
+    if (currentLocation != null) {
+      manualLocationController.text = currentLocation!.name;
+    }
+  }
 
   String get currentLocationName {
     if (isDetectingLocation) {
@@ -74,9 +95,7 @@ class TransportHomeController extends ChangeNotifier {
 
   bool get isMultiDestination => selectedDestinations.length >= 2;
 
-  bool get canAddDestination =>
-      selectedDestinations.isNotEmpty &&
-      selectedDestinations.length < maximumDestinations;
+  bool get canAddDestination => selectedDestinations.isNotEmpty;
 
   Future<String?> detectCurrentLocation() async {
     if (isDetectingLocation) {
@@ -124,13 +143,15 @@ class TransportHomeController extends ChangeNotifier {
 
       currentLocation =
           location ??
-          TransportLocationModel(
-            name:
+              TransportLocationModel(
+                name:
                 '${position.latitude.toStringAsFixed(5)}, '
-                '${position.longitude.toStringAsFixed(5)}',
-            latitude: position.latitude,
-            longitude: position.longitude,
-          );
+                    '${position.longitude.toStringAsFixed(5)}',
+                latitude: position.latitude,
+                longitude: position.longitude,
+              );
+
+      _sessionCurrentLocation = currentLocation;
 
       manualLocationController.text = currentLocation!.name;
 
@@ -150,9 +171,13 @@ class TransportHomeController extends ChangeNotifier {
   void onDestinationChanged(String value) {
     selectedDestination = null;
 
+    _sessionSelectedDestination = null;
+    _sessionSearchText = value;
+
     if (selectedDestinations.isNotEmpty &&
         value.trim() != selectedDestinations.first.name.trim()) {
       selectedDestinations.clear();
+      _sessionSelectedDestinations.clear();
     }
 
     _destinationDebounce?.cancel();
@@ -205,6 +230,9 @@ class TransportHomeController extends ChangeNotifier {
 
   void selectDestination(TransportLocationModel location) {
     selectedDestination = location;
+
+    _sessionSelectedDestination = location;
+    _sessionSearchText = location.name;
 
     searchController.text = location.name;
 
@@ -263,6 +291,12 @@ class TransportHomeController extends ChangeNotifier {
       ..clear()
       ..add(location);
 
+    _sessionSelectedDestination = location;
+    _sessionSearchText = location.name;
+    _sessionSelectedDestinations
+      ..clear()
+      ..add(location);
+
     notifyListeners();
 
     return null;
@@ -279,11 +313,17 @@ class TransportHomeController extends ChangeNotifier {
 
     isResolvingAdditionalDestination = false;
 
+    additionalDestinationError = null;
+
     notifyListeners();
   }
 
   void onAdditionalDestinationChanged(String value) {
     _additionalDestinationDebounce?.cancel();
+
+    if (additionalDestinationError != null) {
+      additionalDestinationError = null;
+    }
 
     final String query = value.trim();
 
@@ -303,7 +343,7 @@ class TransportHomeController extends ChangeNotifier {
 
     _additionalDestinationDebounce = Timer(
       const Duration(milliseconds: 350),
-      () {
+          () {
         _loadAdditionalDestinationSuggestions(query);
       },
     );
@@ -358,13 +398,14 @@ class TransportHomeController extends ChangeNotifier {
     }
   }
 
+  void setAdditionalDestinationError(String? message) {
+    additionalDestinationError = message;
+    notifyListeners();
+  }
+
   String? addJourneyDestination(TransportLocationModel location) {
     if (selectedDestinations.isEmpty) {
       return 'Please select your first destination first.';
-    }
-
-    if (selectedDestinations.length >= maximumDestinations) {
-      return 'You can add up to $maximumDestinations destinations.';
     }
 
     if (currentLocation != null && _samePlace(currentLocation!, location)) {
@@ -372,8 +413,8 @@ class TransportHomeController extends ChangeNotifier {
     }
 
     final bool duplicated = selectedDestinations.any((
-      TransportLocationModel item,
-    ) {
+        TransportLocationModel item,
+        ) {
       return _samePlace(item, location);
     });
 
@@ -383,11 +424,17 @@ class TransportHomeController extends ChangeNotifier {
 
     selectedDestinations.add(location);
 
+    _sessionSelectedDestinations
+      ..clear()
+      ..addAll(selectedDestinations);
+
     additionalDestinationController.clear();
 
     additionalDestinationSuggestions = [];
 
     isSearchingAdditionalDestination = false;
+
+    additionalDestinationError = null;
 
     notifyListeners();
 
@@ -401,8 +448,14 @@ class TransportHomeController extends ChangeNotifier {
 
     selectedDestinations.removeAt(index);
 
+    _sessionSelectedDestinations
+      ..clear()
+      ..addAll(selectedDestinations);
+
     if (selectedDestinations.isEmpty) {
       selectedDestination = null;
+      _sessionSelectedDestination = null;
+      _sessionSearchText = '';
 
       searchController.clear();
 
@@ -411,6 +464,8 @@ class TransportHomeController extends ChangeNotifier {
       isSearchingDestination = false;
     } else if (index == 0) {
       selectedDestination = selectedDestinations.first;
+      _sessionSelectedDestination = selectedDestination;
+      _sessionSearchText = selectedDestinations.first.name;
 
       searchController.text = selectedDestinations.first.name;
 
@@ -424,6 +479,7 @@ class TransportHomeController extends ChangeNotifier {
 
   void clearJourneyDestinations() {
     selectedDestinations.clear();
+    _sessionSelectedDestinations.clear();
 
     clearDestination();
   }
@@ -481,6 +537,7 @@ class TransportHomeController extends ChangeNotifier {
 
   void setManualLocation(TransportLocationModel location) {
     currentLocation = location;
+    _sessionCurrentLocation = location;
 
     manualLocationController.text = location.name;
 
@@ -533,6 +590,8 @@ class TransportHomeController extends ChangeNotifier {
     searchController.clear();
 
     selectedDestination = null;
+    _sessionSelectedDestination = null;
+    _sessionSearchText = '';
 
     destinationSuggestions = [];
 
@@ -549,9 +608,14 @@ class TransportHomeController extends ChangeNotifier {
     notifyListeners();
   }
 
-  bool _samePlace(TransportLocationModel first, TransportLocationModel second) {
-    return (first.latitude - second.latitude).abs() < 0.00001 &&
-        (first.longitude - second.longitude).abs() < 0.00001;
+  bool _samePlace(
+      TransportLocationModel first,
+      TransportLocationModel second,
+      ) {
+    return TransportLocationMatcher.isSamePlace(
+      first,
+      second,
+    );
   }
 
   @override

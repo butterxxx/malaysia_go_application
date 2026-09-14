@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../controllers/transport_home_controller.dart';
 import '../models/transport_location_model.dart';
+import '../utils/transport_location_matcher.dart';
 import '../utils/transport_module_colors.dart';
 import '../widgets/bottom_navbar.dart';
 import '../widgets/transport_homepage_widget.dart';
@@ -9,6 +10,7 @@ import 'nearby_transport_facility_page.dart';
 import 'transport_multi_destination_page.dart';
 import 'transport_recommendation_page.dart';
 import 'transport_saved_routes_page.dart';
+import '../ai_travel_plan.dart';
 
 class TransportHomePage extends StatefulWidget {
   const TransportHomePage({super.key});
@@ -24,8 +26,6 @@ class _TransportHomePageState extends State<TransportHomePage> {
 
   final List<TransportLocationModel> _additionalDestinations = [];
 
-  static const int _maximumDestinations = 5;
-
   @override
   void initState() {
     super.initState();
@@ -34,8 +34,16 @@ class _TransportHomePageState extends State<TransportHomePage> {
 
     controller.addListener(_refresh);
 
+    if (controller.selectedDestinations.isNotEmpty) {
+      _primaryDestination = controller.selectedDestinations.first;
+
+      _additionalDestinations.addAll(controller.selectedDestinations.skip(1));
+    }
+
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      _detectLocation();
+      if (!controller.hasCurrentLocation) {
+        _detectLocation();
+      }
     });
   }
 
@@ -59,11 +67,6 @@ class _TransportHomePageState extends State<TransportHomePage> {
       if (_primaryDestination != null) _primaryDestination!,
       ..._additionalDestinations,
     ];
-  }
-
-  bool get _canAddDestination {
-    return _primaryDestination != null &&
-        _journeyDestinations.length < _maximumDestinations;
   }
 
   void _showMessage(String message) {
@@ -167,8 +170,6 @@ class _TransportHomePageState extends State<TransportHomePage> {
   }
 
   void _selectDestination(TransportLocationModel location) {
-    controller.selectDestination(location);
-
     FocusScope.of(context).unfocus();
 
     if (!controller.hasCurrentLocation) {
@@ -194,8 +195,8 @@ class _TransportHomePageState extends State<TransportHomePage> {
     }
 
     final bool duplicated = _additionalDestinations.any((
-      TransportLocationModel item,
-    ) {
+        TransportLocationModel item,
+        ) {
       return _samePlace(item, destination);
     });
 
@@ -205,15 +206,21 @@ class _TransportHomePageState extends State<TransportHomePage> {
       return;
     }
 
-    controller.selectDestination(destination);
+    final String? error = controller.setPrimaryJourneyDestination(destination);
+
+    if (error != null) {
+      _showMessage(error);
+      return;
+    }
 
     setState(() {
       _primaryDestination = destination;
+      _additionalDestinations.clear();
     });
   }
 
   void _clearPrimaryDestination() {
-    controller.clearDestination();
+    controller.clearJourneyDestinations();
 
     setState(() {
       _primaryDestination = null;
@@ -295,17 +302,7 @@ class _TransportHomePageState extends State<TransportHomePage> {
       return;
     }
 
-    if (!_canAddDestination) {
-      _showMessage('You can add up to $_maximumDestinations destinations.');
-
-      return;
-    }
-
-    final TransportLocationModel primary = _primaryDestination!;
-
-    controller.searchController.clear();
-
-    controller.onDestinationChanged('');
+    controller.prepareAdditionalDestinationSearch();
 
     await showModalBottomSheet<void>(
       context: context,
@@ -322,7 +319,8 @@ class _TransportHomePageState extends State<TransportHomePage> {
             }
           },
           onSearch: () async {
-            final String value = controller.searchController.text.trim();
+            final String value =
+            controller.additionalDestinationController.text.trim();
 
             if (value.isEmpty) {
               _showMessage('Please enter a destination.');
@@ -333,7 +331,7 @@ class _TransportHomePageState extends State<TransportHomePage> {
             TransportLocationModel? location;
 
             try {
-              location = await controller.resolveDestination();
+              location = await controller.resolveAdditionalDestination();
             } catch (_) {
               if (mounted) {
                 _showMessage('Unable to find this destination.');
@@ -364,8 +362,6 @@ class _TransportHomePageState extends State<TransportHomePage> {
       return;
     }
 
-    controller.selectDestination(primary);
-
     FocusScope.of(context).unfocus();
   }
 
@@ -373,28 +369,32 @@ class _TransportHomePageState extends State<TransportHomePage> {
     final TransportLocationModel? origin = controller.currentLocation;
 
     if (origin != null && _samePlace(origin, location)) {
-      _showMessage(
-        'The destination cannot be the same as your starting point.',
-      );
+      const String message =
+          'The destination cannot be the same as your starting point.';
+
+      controller.setAdditionalDestinationError(message);
 
       return false;
     }
 
     final bool duplicated = _journeyDestinations.any((
-      TransportLocationModel item,
-    ) {
+        TransportLocationModel item,
+        ) {
       return _samePlace(item, location);
     });
 
     if (duplicated) {
-      _showMessage('This destination has already been added.');
+      const String message = 'This destination has already been added.';
+
+      controller.setAdditionalDestinationError(message);
 
       return false;
     }
 
-    if (_journeyDestinations.length >= _maximumDestinations) {
-      _showMessage('You can add up to $_maximumDestinations destinations.');
+    final String? error = controller.addJourneyDestination(location);
 
+    if (error != null) {
+      controller.setAdditionalDestinationError(error);
       return false;
     }
 
@@ -410,14 +410,21 @@ class _TransportHomePageState extends State<TransportHomePage> {
       return;
     }
 
+    controller.removeJourneyDestinationAt(index + 1);
+
     setState(() {
       _additionalDestinations.removeAt(index);
     });
   }
 
-  bool _samePlace(TransportLocationModel first, TransportLocationModel second) {
-    return (first.latitude - second.latitude).abs() < 0.00001 &&
-        (first.longitude - second.longitude).abs() < 0.00001;
+  bool _samePlace(
+      TransportLocationModel first,
+      TransportLocationModel second,
+      ) {
+    return TransportLocationMatcher.isSamePlace(
+      first,
+      second,
+    );
   }
 
   void _openEditLocation() {
@@ -471,55 +478,6 @@ class _TransportHomePageState extends State<TransportHomePage> {
     );
   }
 
-  void _openNotifications() {
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: Colors.transparent,
-      builder: (_) {
-        return Container(
-          width: double.infinity,
-          padding: const EdgeInsets.fromLTRB(28, 22, 28, 30),
-          decoration: const BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-          ),
-          child: const SafeArea(
-            top: false,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(
-                  Icons.notifications_none_rounded,
-                  color: TransportModuleColors.brightBlue,
-                  size: 42,
-                ),
-                SizedBox(height: 12),
-                Text(
-                  'No new notifications',
-                  style: TextStyle(
-                    color: TransportModuleColors.darkText,
-                    fontSize: 16,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                SizedBox(height: 7),
-                Text(
-                  'Transportation updates and travel alerts will appear here.',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    color: TransportModuleColors.greyText,
-                    fontSize: 12,
-                    height: 1.4,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        );
-      },
-    );
-  }
-
   void _openPlaceholder(String title) {
     Navigator.push(
       context,
@@ -543,7 +501,7 @@ class _TransportHomePageState extends State<TransportHomePage> {
               child: SingleChildScrollView(
                 physics: const BouncingScrollPhysics(),
                 keyboardDismissBehavior:
-                    ScrollViewKeyboardDismissBehavior.onDrag,
+                ScrollViewKeyboardDismissBehavior.onDrag,
                 padding: const EdgeInsets.only(bottom: 112),
                 child: Column(
                   children: [
@@ -551,7 +509,6 @@ class _TransportHomePageState extends State<TransportHomePage> {
                       onBackTap: () {
                         Navigator.maybePop(context);
                       },
-                      onNotificationTap: _openNotifications,
                     ),
                     Transform.translate(
                       offset: const Offset(0, -27),
@@ -564,14 +521,14 @@ class _TransportHomePageState extends State<TransportHomePage> {
                               focusNode: controller.searchFocusNode,
                               location: controller.currentLocationName,
                               isDetectingLocation:
-                                  controller.isDetectingLocation,
+                              controller.isDetectingLocation,
                               isSearchingSuggestions:
-                                  controller.isSearchingDestination,
+                              controller.isSearchingDestination,
                               isResolvingDestination:
-                                  controller.isResolvingDestination,
+                              controller.isResolvingDestination,
                               suggestions: controller.destinationSuggestions,
                               onDestinationChanged:
-                                  _onPrimaryDestinationChanged,
+                              _onPrimaryDestinationChanged,
                               onSuggestionTap: _selectDestination,
                               onSearch: _searchDestination,
                               onClearSearch: _clearPrimaryDestination,
@@ -582,12 +539,10 @@ class _TransportHomePageState extends State<TransportHomePage> {
                               _JourneyDestinationCard(
                                 primaryDestination: _primaryDestination!,
                                 additionalDestinations: _additionalDestinations,
-                                maximumDestinations: _maximumDestinations,
-                                canAddDestination: _canAddDestination,
                                 onAddDestination: _openAddDestinationSheet,
                                 onRemovePrimary: _clearPrimaryDestination,
                                 onRemoveAdditional:
-                                    _removeAdditionalDestination,
+                                _removeAdditionalDestination,
                                 onContinue: _continueJourney,
                               ),
                             ],
@@ -605,7 +560,7 @@ class _TransportHomePageState extends State<TransportHomePage> {
                               context,
                               MaterialPageRoute(
                                 builder: (_) =>
-                                    const NearbyTransportFacilityPage(),
+                                const NearbyTransportFacilityPage(),
                               ),
                             );
                           },
@@ -614,7 +569,7 @@ class _TransportHomePageState extends State<TransportHomePage> {
                               context,
                               MaterialPageRoute(
                                 builder: (_) =>
-                                    const TransportSavedRoutesPage(),
+                                const TransportSavedRoutesPage(),
                               ),
                             );
                           },
@@ -625,7 +580,12 @@ class _TransportHomePageState extends State<TransportHomePage> {
                       padding: const EdgeInsets.fromLTRB(14, 2, 14, 14),
                       child: TransportExploreBanner(
                         onTap: () {
-                          _openPlaceholder('Explore Malaysia');
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => const AITravelPlanHomePage(),
+                            ),
+                          );
                         },
                       ),
                     ),
@@ -650,10 +610,6 @@ class _JourneyDestinationCard extends StatelessWidget {
 
   final List<TransportLocationModel> additionalDestinations;
 
-  final int maximumDestinations;
-
-  final bool canAddDestination;
-
   final VoidCallback onAddDestination;
 
   final VoidCallback onRemovePrimary;
@@ -665,8 +621,6 @@ class _JourneyDestinationCard extends StatelessWidget {
   const _JourneyDestinationCard({
     required this.primaryDestination,
     required this.additionalDestinations,
-    required this.maximumDestinations,
-    required this.canAddDestination,
     required this.onAddDestination,
     required this.onRemovePrimary,
     required this.onRemoveAdditional,
@@ -709,7 +663,7 @@ class _JourneyDestinationCard extends StatelessWidget {
                 ),
               ),
               Text(
-                '$destinationCount/$maximumDestinations',
+                '$destinationCount ${destinationCount == 1 ? 'destination' : 'destinations'}',
                 style: const TextStyle(
                   color: TransportModuleColors.greyText,
                   fontSize: 9,
@@ -739,29 +693,28 @@ class _JourneyDestinationCard extends StatelessWidget {
           const SizedBox(height: 10),
           Row(
             children: [
-              if (canAddDestination)
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: onAddDestination,
-                    icon: const Icon(Icons.add_rounded, size: 17),
-                    label: const Text('Add Destination'),
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: TransportModuleColors.brightBlue,
-                      minimumSize: const Size(0, 43),
-                      side: const BorderSide(
-                        color: TransportModuleColors.brightBlue,
-                      ),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(13),
-                      ),
-                      textStyle: const TextStyle(
-                        fontSize: 10.5,
-                        fontWeight: FontWeight.w700,
-                      ),
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: onAddDestination,
+                  icon: const Icon(Icons.add_rounded, size: 17),
+                  label: const Text('Add Destination'),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: TransportModuleColors.brightBlue,
+                    minimumSize: const Size(0, 43),
+                    side: const BorderSide(
+                      color: TransportModuleColors.brightBlue,
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(13),
+                    ),
+                    textStyle: const TextStyle(
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w700,
                     ),
                   ),
                 ),
-              if (canAddDestination) const SizedBox(width: 8),
+              ),
+              const SizedBox(width: 8),
               Expanded(
                 child: ElevatedButton(
                   onPressed: onContinue,
@@ -946,27 +899,29 @@ class _AddDestinationSheet extends StatelessWidget {
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 18),
                     child: TextField(
-                      controller: controller.searchController,
+                      controller: controller.additionalDestinationController,
+                      focusNode: controller.additionalDestinationFocusNode,
                       autofocus: true,
                       textInputAction: TextInputAction.search,
-                      onChanged: controller.onDestinationChanged,
+                      onChanged: controller.onAdditionalDestinationChanged,
                       onSubmitted: (_) {
                         onSearch();
                       },
                       decoration: InputDecoration(
                         hintText: 'Search another destination',
+                        errorText: controller.additionalDestinationError,
                         prefixIcon: const Icon(
                           Icons.search_rounded,
                           color: TransportModuleColors.primaryBlue,
                         ),
-                        suffixIcon: controller.isResolvingDestination
+                        suffixIcon: controller.isResolvingAdditionalDestination
                             ? const Padding(
-                                padding: EdgeInsets.all(14),
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                  color: TransportModuleColors.brightBlue,
-                                ),
-                              )
+                          padding: EdgeInsets.all(14),
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: TransportModuleColors.brightBlue,
+                          ),
+                        )
                             : null,
                         filled: true,
                         fillColor: TransportModuleColors.inputBackground,
@@ -986,7 +941,7 @@ class _AddDestinationSheet extends StatelessWidget {
                       ),
                     ),
                   ),
-                  if (controller.isSearchingDestination)
+                  if (controller.isSearchingAdditionalDestination)
                     const Padding(
                       padding: EdgeInsets.fromLTRB(18, 8, 18, 0),
                       child: LinearProgressIndicator(
@@ -995,18 +950,18 @@ class _AddDestinationSheet extends StatelessWidget {
                         backgroundColor: Color(0xFFE8EDF6),
                       ),
                     ),
-                  if (controller.destinationSuggestions.isNotEmpty)
+                  if (controller.additionalDestinationSuggestions.isNotEmpty)
                     Flexible(
                       child: ListView.separated(
                         shrinkWrap: true,
                         padding: const EdgeInsets.fromLTRB(18, 10, 18, 18),
-                        itemCount: controller.destinationSuggestions.length,
+                        itemCount: controller.additionalDestinationSuggestions.length,
                         separatorBuilder: (context, index) {
                           return const Divider(height: 1);
                         },
                         itemBuilder: (context, index) {
                           final TransportLocationModel location =
-                              controller.destinationSuggestions[index];
+                          controller.additionalDestinationSuggestions[index];
 
                           return ListTile(
                             contentPadding: const EdgeInsets.symmetric(
@@ -1034,7 +989,7 @@ class _AddDestinationSheet extends StatelessWidget {
                         },
                       ),
                     ),
-                  if (controller.destinationSuggestions.isEmpty)
+                  if (controller.additionalDestinationSuggestions.isEmpty)
                     const SizedBox(height: 22),
                 ],
               ),
@@ -1257,22 +1212,22 @@ class _EditCurrentLocationSheet extends StatelessWidget {
                               onPressed: controller.isDetectingLocation
                                   ? null
                                   : () {
-                                      onUseDetectedLocation();
-                                    },
+                                onUseDetectedLocation();
+                              },
                               icon: controller.isDetectingLocation
                                   ? const SizedBox(
-                                      width: 18,
-                                      height: 18,
-                                      child: CircularProgressIndicator(
-                                        strokeWidth: 2,
-                                        color: TransportModuleColors.brightBlue,
-                                      ),
-                                    )
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: TransportModuleColors.brightBlue,
+                                ),
+                              )
                                   : const Icon(Icons.my_location_rounded),
                               label: const Text('Use My Current Location'),
                               style: OutlinedButton.styleFrom(
                                 foregroundColor:
-                                    TransportModuleColors.primaryBlue,
+                                TransportModuleColors.primaryBlue,
                                 side: const BorderSide(
                                   color: TransportModuleColors.borderGrey,
                                 ),
@@ -1304,12 +1259,12 @@ class _EditCurrentLocationSheet extends StatelessWidget {
                               ),
                               suffixIcon: controller.isSearchingManualLocation
                                   ? const Padding(
-                                      padding: EdgeInsets.all(14),
-                                      child: CircularProgressIndicator(
-                                        strokeWidth: 2,
-                                        color: TransportModuleColors.brightBlue,
-                                      ),
-                                    )
+                                padding: EdgeInsets.all(14),
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: TransportModuleColors.brightBlue,
+                                ),
+                              )
                                   : null,
                               filled: true,
                               fillColor: TransportModuleColors.inputBackground,
@@ -1343,40 +1298,40 @@ class _EditCurrentLocationSheet extends StatelessWidget {
                               child: Column(
                                 children: controller.manualLocationSuggestions
                                     .map((TransportLocationModel location) {
-                                      return InkWell(
-                                        onTap: () {
-                                          onSuggestionSelected(location);
-                                        },
-                                        child: Padding(
-                                          padding: const EdgeInsets.all(12),
-                                          child: Row(
-                                            children: [
-                                              const Icon(
-                                                Icons.location_on_outlined,
-                                                color: TransportModuleColors
-                                                    .brightBlue,
-                                                size: 20,
-                                              ),
-                                              const SizedBox(width: 10),
-                                              Expanded(
-                                                child: Text(
-                                                  location.name,
-                                                  maxLines: 2,
-                                                  overflow:
-                                                      TextOverflow.ellipsis,
-                                                  style: const TextStyle(
-                                                    color: TransportModuleColors
-                                                        .darkText,
-                                                    fontSize: 12,
-                                                    fontWeight: FontWeight.w600,
-                                                  ),
-                                                ),
-                                              ),
-                                            ],
+                                  return InkWell(
+                                    onTap: () {
+                                      onSuggestionSelected(location);
+                                    },
+                                    child: Padding(
+                                      padding: const EdgeInsets.all(12),
+                                      child: Row(
+                                        children: [
+                                          const Icon(
+                                            Icons.location_on_outlined,
+                                            color: TransportModuleColors
+                                                .brightBlue,
+                                            size: 20,
                                           ),
-                                        ),
-                                      );
-                                    })
+                                          const SizedBox(width: 10),
+                                          Expanded(
+                                            child: Text(
+                                              location.name,
+                                              maxLines: 2,
+                                              overflow:
+                                              TextOverflow.ellipsis,
+                                              style: const TextStyle(
+                                                color: TransportModuleColors
+                                                    .darkText,
+                                                fontSize: 12,
+                                                fontWeight: FontWeight.w600,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  );
+                                })
                                     .toList(),
                               ),
                             ),
@@ -1391,7 +1346,7 @@ class _EditCurrentLocationSheet extends StatelessWidget {
                               },
                               style: ElevatedButton.styleFrom(
                                 backgroundColor:
-                                    TransportModuleColors.brightBlue,
+                                TransportModuleColors.brightBlue,
                                 foregroundColor: Colors.white,
                                 elevation: 0,
                                 shape: RoundedRectangleBorder(

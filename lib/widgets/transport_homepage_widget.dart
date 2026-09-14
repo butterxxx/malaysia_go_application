@@ -1,19 +1,12 @@
 import 'package:flutter/material.dart';
 
-
 import '../controllers/transport_home_controller.dart';
 import '../models/transport_location_model.dart';
 import '../utils/transport_module_colors.dart';
 
 class TransportHeader extends StatelessWidget {
   final VoidCallback onBackTap;
-  final VoidCallback onNotificationTap;
-
-  const TransportHeader({
-    super.key,
-    required this.onBackTap,
-    required this.onNotificationTap,
-  });
+  const TransportHeader({super.key, required this.onBackTap});
 
   @override
   Widget build(BuildContext context) {
@@ -113,51 +106,6 @@ class TransportHeader extends StatelessWidget {
                   ),
                 ),
               ],
-            ),
-          ),
-          Positioned(
-            top: 12,
-            right: 15,
-            child: InkWell(
-              onTap: onNotificationTap,
-              customBorder: const CircleBorder(),
-              child: Container(
-                width: 42,
-                height: 42,
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  shape: BoxShape.circle,
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withOpacity(0.08),
-                      blurRadius: 12,
-                      offset: const Offset(0, 4),
-                    ),
-                  ],
-                ),
-                child: Stack(
-                  alignment: Alignment.center,
-                  children: [
-                    const Icon(
-                      Icons.notifications_none_rounded,
-                      color: TransportModuleColors.primaryBlue,
-                      size: 25,
-                    ),
-                    Positioned(
-                      top: 7,
-                      right: 8,
-                      child: Container(
-                        width: 8,
-                        height: 8,
-                        decoration: const BoxDecoration(
-                          color: TransportModuleColors.notificationRed,
-                          shape: BoxShape.circle,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
             ),
           ),
         ],
@@ -1346,54 +1294,6 @@ class TransportEditCurrentLocationSheet extends StatelessWidget {
           ),
         );
       },
-    );
-  }
-}
-
-class TransportNotificationSheet extends StatelessWidget {
-  const TransportNotificationSheet({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.fromLTRB(28, 22, 28, 30),
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-      ),
-      child: const SafeArea(
-        top: false,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              Icons.notifications_none_rounded,
-              color: TransportModuleColors.brightBlue,
-              size: 42,
-            ),
-            SizedBox(height: 12),
-            Text(
-              'No new notifications',
-              style: TextStyle(
-                color: TransportModuleColors.darkText,
-                fontSize: 16,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            SizedBox(height: 7),
-            Text(
-              'Transportation updates and travel alerts will appear here.',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                color: TransportModuleColors.greyText,
-                fontSize: 12,
-                height: 1.4,
-              ),
-            ),
-          ],
-        ),
-      ),
     );
   }
 }

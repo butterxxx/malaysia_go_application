@@ -8,6 +8,13 @@ import '../models/transport_location_model.dart';
 class TransportPlaceService {
   static const String _apiKey = '54916a3a6f7a4e2da43e53ec9ff67a59';
 
+  static final Map<String, List<TransportLocationModel>> _autocompleteCache =
+      {};
+
+  static final Map<String, TransportLocationModel?> _searchCache = {};
+
+  static final Map<String, TransportLocationModel?> _reverseCache = {};
+
   static const String _autocompleteUrl =
       'https://api.geoapify.com/v1/geocode/autocomplete';
 
@@ -25,6 +32,14 @@ class TransportPlaceService {
 
     if (value.length < 2) {
       return [];
+    }
+
+    final String cacheKey = value.toLowerCase();
+
+    final List<TransportLocationModel>? cached = _autocompleteCache[cacheKey];
+
+    if (cached != null) {
+      return List<TransportLocationModel>.from(cached);
     }
 
     final Uri uri = Uri.parse(_autocompleteUrl).replace(
@@ -49,10 +64,14 @@ class TransportPlaceService {
 
     final List<dynamic> results = data['results'] as List<dynamic>? ?? [];
 
-    return results
+    final List<TransportLocationModel> locations = results
         .map(_locationFromGeoapify)
         .whereType<TransportLocationModel>()
         .toList();
+
+    _autocompleteCache[cacheKey] = List<TransportLocationModel>.from(locations);
+
+    return locations;
   }
 
   Future<TransportLocationModel?> searchOne(String query) async {
@@ -60,6 +79,12 @@ class TransportPlaceService {
 
     if (value.isEmpty) {
       return null;
+    }
+
+    final String cacheKey = value.toLowerCase();
+
+    if (_searchCache.containsKey(cacheKey)) {
+      return _searchCache[cacheKey];
     }
 
     final Uri uri = Uri.parse(_searchUrl).replace(
@@ -85,16 +110,30 @@ class TransportPlaceService {
     final List<dynamic> results = data['results'] as List<dynamic>? ?? [];
 
     if (results.isEmpty) {
+      _searchCache[cacheKey] = null;
       return null;
     }
 
-    return _locationFromGeoapify(results.first);
+    final TransportLocationModel? location = _locationFromGeoapify(
+      results.first,
+    );
+
+    _searchCache[cacheKey] = location;
+
+    return location;
   }
 
   Future<TransportLocationModel?> reverseGeocode({
     required double latitude,
     required double longitude,
   }) async {
+    final String cacheKey =
+        '${latitude.toStringAsFixed(5)},${longitude.toStringAsFixed(5)}';
+
+    if (_reverseCache.containsKey(cacheKey)) {
+      return _reverseCache[cacheKey];
+    }
+
     final Uri uri = Uri.parse(_reverseUrl).replace(
       queryParameters: {
         'lat': latitude.toString(),
@@ -116,6 +155,7 @@ class TransportPlaceService {
     final List<dynamic> results = data['results'] as List<dynamic>? ?? [];
 
     if (results.isEmpty) {
+      _reverseCache[cacheKey] = null;
       return null;
     }
 
@@ -132,6 +172,7 @@ class TransportPlaceService {
     );
 
     if (resultLatitude == null || resultLongitude == null) {
+      _reverseCache[cacheKey] = null;
       return null;
     }
 
@@ -139,16 +180,21 @@ class TransportPlaceService {
       latitude: resultLatitude,
       longitude: resultLongitude,
     )) {
+      _reverseCache[cacheKey] = null;
       return null;
     }
 
     final String name = _buildShortName(result);
 
-    return TransportLocationModel(
+    final TransportLocationModel location = TransportLocationModel(
       name: name,
       latitude: latitude,
       longitude: longitude,
     );
+
+    _reverseCache[cacheKey] = location;
+
+    return location;
   }
 
   Future<TransportLocationModel> getCurrentLocation() async {
