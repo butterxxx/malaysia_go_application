@@ -1,4 +1,3 @@
-
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -10,6 +9,13 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../services/ongoing_trip_service.dart';
 import '../services/crowd_service.dart';
+import '../services/ai_transport_bridge_service.dart';
+import '../services/transport_multi_destination_service.dart';
+import '../models/transport_recommendation_model.dart';
+import '../models/transport_location_model.dart';
+import '../models/transport_multi_destination_model.dart';
+import '../models/transport_route_map_model.dart';
+import '../widgets/transport_multi_destination_route_details_widget.dart';
 
 class OngoingTripDetailPage extends StatefulWidget {
   final Map<String, dynamic> trip;
@@ -38,6 +44,8 @@ class _OngoingTripDetailPageState
   final OngoingTripService service = OngoingTripService();
   final CrowdService crowdService = CrowdService();
   final ImagePicker imagePicker = ImagePicker();
+  final AITransportBridgeService aiTransportBridgeService = AITransportBridgeService();
+  final TransportMultiDestinationService transportMultiDestinationService = TransportMultiDestinationService();
 
   String? submittingPlaceId;
   final SupabaseClient supabase = Supabase.instance.client;
@@ -105,6 +113,8 @@ class _OngoingTripDetailPageState
 
       final checks =
       values[1];
+
+      await _hydrateTransportRecommendations(result);
 
       final int selectedDay =
       _currentDayIndex(
@@ -1466,16 +1476,10 @@ class _OngoingTripDetailPageState
     _placeMap(stop);
 
     final String placeId =
-    (place['id'] ??
-        stop['place_id'] ??
-        '')
-        .toString();
+    _resolvePlaceId(stop);
 
     final String itemId =
-    (stop['itinerary_item_id'] ??
-        stop['id'] ??
-        '')
-        .toString();
+    _resolveItineraryItemId(stop);
 
     final bool checked =
     _isCheckedIn(
@@ -1642,8 +1646,7 @@ class _OngoingTripDetailPageState
                         height: 3,
                       ),
                       _metaRow(
-                        Icons
-                            .directions_car_filled_rounded,
+                        _transportIconForStop(stop, index),
                         travel,
                       ),
                     ],
@@ -1668,6 +1671,8 @@ class _OngoingTripDetailPageState
               itemId,
               name,
               place,
+              stop,
+              index,
             ),
           ],
         ],
@@ -1943,6 +1948,8 @@ class _OngoingTripDetailPageState
       String itemId,
       String name,
       Map<String, dynamic> place,
+      Map<String, dynamic> stop,
+      int stopIndex,
       ) {
     return Row(
       children: [
@@ -1981,7 +1988,6 @@ class _OngoingTripDetailPageState
             Icons.groups_rounded,
             'Crowd',
                 () => _showCrowd(
-              placeId: placeId,
               name: name,
               place: place,
             ),
@@ -1990,10 +1996,9 @@ class _OngoingTripDetailPageState
         const SizedBox(width: 5),
         Expanded(
           child: _miniAction(
-            Icons
-                .directions_bus_rounded,
+            Icons.directions_bus_rounded,
             'Transport',
-                () => _navigate(place),
+                () => _showTransportForStop(stop: stop, stopIndex: stopIndex),
           ),
         ),
       ],
@@ -2215,11 +2220,22 @@ class _OngoingTripDetailPageState
     required String placeName,
   }) async {
     if (placeId.isEmpty) {
+      debugPrint(
+        '[CheckIn] Missing place ID '
+            'tripId=$tripId itemId=$itemId placeName=$placeName',
+      );
+
       _message(
-        'This itinerary item has no place_id.',
+        'Unable to check in because this stop has no place ID. '
+            'Please refresh the trip and try again.',
       );
       return;
     }
+
+    debugPrint(
+      '[CheckIn] Start '
+          'tripId=$tripId placeId=$placeId itemId=$itemId placeName=$placeName',
+    );
 
     final XFile? photo =
     await imagePicker.pickImage(
@@ -2503,6 +2519,11 @@ class _OngoingTripDetailPageState
     });
 
     try {
+      debugPrint(
+        '[CheckIn] Uploading '
+            'tripId=$tripId placeId=$placeId itemId=$itemId',
+      );
+
       final String ext =
       _fileExtension(
         photo.name,
@@ -2521,8 +2542,6 @@ class _OngoingTripDetailPageState
         fileExtension: ext,
       );
 
-      await _load();
-
       if (!mounted) {
         return;
       }
@@ -2531,14 +2550,33 @@ class _OngoingTripDetailPageState
         _message(
           'You already checked in here.',
         );
+
+        await _refreshAfterCheckIn();
         return;
       }
 
-      _showRewardDialog(
+      // IMPORTANT:
+      // Show the success reward dialog FIRST.
+      //
+      // Previously _load() ran before this dialog. _load() turns the whole
+      // page into the loading screen and rebuilds the page, so the success
+      // feedback could effectively disappear after the refresh.
+      //
+      // XP / Points are already resolved by the database RPC from
+      // public.xp_rules using the place's interest category.
+      await _showRewardDialog(
         xp: result.xpAwarded,
-        points:
-        result.pointsAwarded,
+        points: result.pointsAwarded,
+        categoryName: result.rewardCategoryName,
       );
+
+      if (!mounted) {
+        return;
+      }
+
+      // Refresh the itinerary/check-in state only AFTER the user has seen
+      // and closed the success dialog.
+      await _refreshAfterCheckIn();
     } catch (e) {
       if (!mounted) {
         return;
@@ -2557,86 +2595,265 @@ class _OngoingTripDetailPageState
     }
   }
 
-  void _showRewardDialog({
+  Future<void> _refreshAfterCheckIn() async {
+    try {
+      final values = await Future.wait([
+        service.loadItinerary(
+          tripId,
+        ),
+        service.loadCheckIns(
+          tripId,
+        ),
+      ]);
+
+      if (!mounted) {
+        return;
+      }
+
+      final List<Map<String, dynamic>> result =
+      values[0];
+
+      final List<Map<String, dynamic>> checks =
+      values[1];
+
+      // Rebuild missing point-to-point transport recommendations after
+      // refreshing itinerary data. Without this, the runtime transport
+      // values can disappear after a successful check-in.
+      await _hydrateTransportRecommendations(
+        result,
+      );
+
+      if (!mounted) {
+        return;
+      }
+
+      setState(() {
+        itinerary = result;
+        checkIns = checks;
+      });
+
+      // Keep the current page visible. Do not switch back to the full-page
+      // loading screen just because a check-in has completed.
+      if (expandedDay >= 0 &&
+          expandedDay < itinerary.length) {
+        await _loadRoadRouteForDay(
+          expandedDay,
+        );
+      }
+    } catch (e) {
+      debugPrint(
+        'CHECK-IN REFRESH ERROR = $e',
+      );
+
+      // The check-in has already succeeded in the database.
+      // Do not show a false failure message just because the UI refresh failed.
+    }
+  }
+
+
+  Future<void> _showRewardDialog({
     required int xp,
     required int points,
-  }) {
-    showDialog<void>(
+    required String categoryName,
+  }) async {
+    await showDialog<void>(
       context: context,
+      barrierDismissible: false,
+      barrierColor: Colors.black.withOpacity(.42),
       builder: (dialogContext) {
         return Dialog(
-          shape:
-          RoundedRectangleBorder(
-            borderRadius:
-            BorderRadius.circular(
+          backgroundColor: Colors.transparent,
+          insetPadding: const EdgeInsets.symmetric(
+            horizontal: 24,
+          ),
+          child: Container(
+            width: double.infinity,
+            padding: const EdgeInsets.fromLTRB(
+              24,
+              28,
+              24,
               24,
             ),
-          ),
-          child: Padding(
-            padding:
-            const EdgeInsets.all(
-              22,
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(28),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withOpacity(.14),
+                  blurRadius: 28,
+                  offset: const Offset(0, 14),
+                ),
+              ],
             ),
             child: Column(
-              mainAxisSize:
-              MainAxisSize.min,
+              mainAxisSize: MainAxisSize.min,
               children: [
-                const Text(
-                  '🎉',
-                  style: TextStyle(
-                    fontSize: 46,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                const Text(
-                  'Check-in Complete!',
-                  textAlign:
-                  TextAlign.center,
-                  style: TextStyle(
-                    color: navy,
-                    fontSize: 20,
-                    fontWeight:
-                    FontWeight.w900,
-                  ),
-                ),
-                const SizedBox(height: 7),
-                Text(
-                  '+$xp XP   •   +$points Points',
-                  style:
-                  const TextStyle(
-                    color: purple,
-                    fontSize: 14,
-                    fontWeight:
-                    FontWeight.w900,
+                SizedBox(
+                  width: 150,
+                  height: 118,
+                  child: Image.asset(
+                    'assets/images/ky/reminder_success.png',
+                    fit: BoxFit.contain,
+                    errorBuilder: (_, __, ___) {
+                      return Container(
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFEFFAF1),
+                          borderRadius: BorderRadius.circular(24),
+                        ),
+                        child: const Icon(
+                          Icons.check_circle_rounded,
+                          color: green,
+                          size: 72,
+                        ),
+                      );
+                    },
                   ),
                 ),
                 const SizedBox(height: 16),
+                const Text(
+                  'Check-in Complete!',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: navy,
+                    fontSize: 28,
+                    fontWeight: FontWeight.w900,
+                    height: 1.05,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                const Text(
+                  'Your visit has been saved successfully.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: grey,
+                    fontSize: 13,
+                    height: 1.45,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                if (categoryName.trim().isNotEmpty) ...[
+                  const SizedBox(height: 18),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 12,
+                    ),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF6F1FF),
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    child: Column(
+                      children: [
+                        const Text(
+                          'Reward Category',
+                          style: TextStyle(
+                            color: grey,
+                            fontSize: 10,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          categoryName,
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            color: navy,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w900,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 12),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 14,
+                  ),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF3F7FF),
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(
+                      color: const Color(0xFFDCE7FF),
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          children: [
+                            const Icon(
+                              Icons.auto_awesome_rounded,
+                              color: purple,
+                              size: 22,
+                            ),
+                            const SizedBox(height: 5),
+                            Text(
+                              '+$xp XP',
+                              style: const TextStyle(
+                                color: navy,
+                                fontSize: 16,
+                                fontWeight: FontWeight.w900,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Container(
+                        width: 1,
+                        height: 44,
+                        color: const Color(0xFFDCE3F0),
+                      ),
+                      Expanded(
+                        child: Column(
+                          children: [
+                            const Icon(
+                              Icons.stars_rounded,
+                              color: orange,
+                              size: 22,
+                            ),
+                            const SizedBox(height: 5),
+                            Text(
+                              '+$points Points',
+                              style: const TextStyle(
+                                color: navy,
+                                fontSize: 16,
+                                fontWeight: FontWeight.w900,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 22),
                 SizedBox(
-                  width:
-                  double.infinity,
-                  child:
-                  ElevatedButton(
+                  width: double.infinity,
+                  height: 56,
+                  child: ElevatedButton(
                     onPressed: () =>
                         Navigator.pop(
                           dialogContext,
                         ),
-                    style:
-                    ElevatedButton.styleFrom(
-                      backgroundColor:
-                      blue,
-                      foregroundColor:
-                      Colors.white,
-                      shape:
-                      RoundedRectangleBorder(
-                        borderRadius:
-                        BorderRadius.circular(
-                          16,
-                        ),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: blue,
+                      foregroundColor: Colors.white,
+                      elevation: 0,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(17),
                       ),
                     ),
-                    child:
-                    const Text(
+                    child: const Text(
                       'Continue',
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w900,
+                      ),
                     ),
                   ),
                 ),
@@ -2726,6 +2943,230 @@ class _OngoingTripDetailPageState
   }
 
 
+  String get _tripTransportPreference =>
+      (widget.trip['transport_preference'] ?? 'Smart / Recommended').toString();
+
+  Future<void> _hydrateTransportRecommendations(List<Map<String, dynamic>> days) async {
+    for (int dayIndex = 0; dayIndex < days.length; dayIndex++) {
+      final raw = days[dayIndex]['stops'];
+      if (raw is! List) continue;
+      final stops = raw.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+      if (stops.isEmpty) continue;
+      stops.first['transport_mode'] = 'start';
+      stops.first['travel_minutes'] = 0;
+      stops.first['distance_km'] = 0.0;
+      stops.first['transport_route_summary'] = 'Start here';
+      for (int i = 1; i < stops.length; i++) {
+        final current = stops[i];
+        final existing =
+        (current['transport_mode'] ??
+            current['transportation_mode'] ??
+            current['recommended_transport_mode'] ??
+            '')
+            .toString()
+            .trim();
+        if (existing.isNotEmpty &&
+            (current['transport_mode'] == null ||
+                current['transport_mode'].toString().trim().isEmpty)) {
+          current['transport_mode'] = existing;
+        }
+
+        if (existing.isNotEmpty &&
+            existing.toLowerCase() != 'start' &&
+            (_int(current['travel_minutes']) > 0 ||
+                _double(current['distance_km']) > 0)) {
+          continue;
+        }
+        final Map<String, dynamic> identitySnapshot =
+        <String, dynamic>{
+          'id': current['id'],
+          'place_id': current['place_id'],
+          'destination_place_id': current['destination_place_id'],
+          'itinerary_item_id': current['itinerary_item_id'],
+          'item_id': current['item_id'],
+          'place': current['place'],
+          'places': current['places'],
+        };
+
+        await _resolveTransportForLeg(
+          dayIndex: dayIndex,
+          previous: stops[i - 1],
+          current: current,
+        );
+
+        for (final MapEntry<String, dynamic> entry
+        in identitySnapshot.entries) {
+          if (entry.value != null) {
+            current[entry.key] = entry.value;
+          }
+        }
+      }
+      days[dayIndex]['stops'] = stops;
+    }
+  }
+
+  Future<void> _resolveTransportForLeg({
+    required int dayIndex,
+    required Map<String, dynamic> previous,
+    required Map<String, dynamic> current,
+  }) async {
+    final from = _placeMap(previous), to = _placeMap(current);
+    final flt=_double(from['latitude'] ?? previous['latitude']);
+    final flg=_double(from['longitude'] ?? previous['longitude']);
+    final tlt=_double(to['latitude'] ?? current['latitude']);
+    final tlg=_double(to['longitude'] ?? current['longitude']);
+    if (flt==0 || flg==0 || tlt==0 || tlg==0) return;
+    try {
+      final options = await aiTransportBridgeService.getOptions(
+        fromLatitude: flt, fromLongitude: flg,
+        toLatitude: tlt, toLongitude: tlg,
+        departureTime: DateTime.now(),
+      );
+      if (options.isEmpty) return;
+      final selected = aiTransportBridgeService.recommend(
+        options: options,
+        preference: _tripTransportPreference,
+      ) ?? options.first;
+      aiTransportBridgeService.applyToIncomingStop(stop: current, recommendation: selected);
+      current['routing_source'] = 'ongoing_transportation_module';
+    } catch (e) {
+      debugPrint('[OngoingTrip] transport hydrate failed: $e');
+    }
+  }
+
+  TransportLocationModel _stopToTransportLocation(Map<String, dynamic> stop) {
+    final place = _placeMap(stop);
+    return TransportLocationModel(
+      name: _placeName(stop),
+      latitude: _double(place['latitude'] ?? stop['latitude']),
+      longitude: _double(place['longitude'] ?? stop['longitude']),
+    );
+  }
+
+  Future<void> _showTransportForStop({
+    required Map<String, dynamic> stop,
+    required int stopIndex,
+  }) async {
+    if (stopIndex <= 0) {
+      _message('This is the first stop. There is no incoming transport leg.');
+      return;
+    }
+    if (expandedDay < 0 || expandedDay >= itinerary.length) return;
+    final raw = itinerary[expandedDay]['stops'];
+    if (raw is! List) return;
+    final stops = raw.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+    if (stopIndex >= stops.length) return;
+    final previous = stops[stopIndex-1];
+    final current = stops[stopIndex];
+    final from = _stopToTransportLocation(previous);
+    final to = _stopToTransportLocation(current);
+
+    showDialog<void>(context: context, barrierDismissible: false,
+        builder: (_) => const Center(child: CircularProgressIndicator()));
+    List<TransportRecommendationModel> recommendations = [];
+    try {
+      recommendations = await aiTransportBridgeService.getOptions(
+        fromLatitude: from.latitude, fromLongitude: from.longitude,
+        toLatitude: to.latitude, toLongitude: to.longitude,
+        departureTime: DateTime.now(),
+      );
+    } catch (e) { debugPrint('[OngoingTrip] transport options failed: $e'); }
+    if (mounted && Navigator.of(context).canPop()) Navigator.of(context).pop();
+    if (!mounted) return;
+    if (recommendations.isEmpty) { _message('No in-app transportation option is available for this leg.'); return; }
+
+    TransportRecommendationModel selected = aiTransportBridgeService.recommend(
+      options: recommendations, preference: _tripTransportPreference,
+    ) ?? recommendations.first;
+    final existingId = (current['transport_recommendation_id'] ?? '').toString();
+    for (final option in recommendations) {
+      if (existingId.isNotEmpty && option.id == existingId) { selected = option; break; }
+    }
+
+    TransportRouteMapData? mapData;
+    try {
+      mapData = await transportMultiDestinationService.buildRecommendationMap(
+        from: from, to: to, recommendation: selected,
+      );
+    } catch (e) { debugPrint('[OngoingTrip] transport map failed: $e'); }
+
+    final leg = TransportMultiDestinationLeg(
+      index: stopIndex - 1,
+      from: from,
+      to: to,
+      recommendations: recommendations,
+      selectedRecommendation: selected,
+      selectedMapData: mapData,
+    );
+    final chosen = await _showInAppTransportSelector(
+      leg: leg, initialSelected: selected, initialMapData: mapData,
+    );
+    if (chosen == null || !mounted) return;
+    aiTransportBridgeService.applyToIncomingStop(stop: current, recommendation: chosen);
+    current['transport_manual_override'] = true;
+    current['routing_source'] = 'ongoing_transportation_module';
+    stops[stopIndex] = current;
+    setState(() => itinerary[expandedDay]['stops'] = stops);
+  }
+
+  Future<TransportRecommendationModel?> _showInAppTransportSelector({
+    required TransportMultiDestinationLeg leg,
+    required TransportRecommendationModel initialSelected,
+    required TransportRouteMapData? initialMapData,
+  }) async {
+    TransportRecommendationModel selected = initialSelected;
+    TransportRouteMapData? mapData = initialMapData;
+    bool loadingMap = false;
+    final transportMapController = MapController();
+
+    void fitRoute() {
+      if (mapData == null || mapData!.allPoints.isEmpty) return;
+      final pts = mapData!.allPoints.map((p) => LatLng(p.latitude, p.longitude)).toList();
+      if (pts.length == 1) { transportMapController.move(pts.first, 15); return; }
+      transportMapController.fitCamera(CameraFit.bounds(bounds: LatLngBounds.fromPoints(pts), padding: const EdgeInsets.all(28)));
+    }
+
+    final result = await showModalBottomSheet<TransportRecommendationModel>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(26))),
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (context, setSheetState) {
+          final displayLeg = leg.copyWith(selectedRecommendation: selected, selectedMapData: mapData);
+          return SizedBox(
+            height: MediaQuery.sizeOf(context).height * .88,
+            child: TransportMultiDestinationRouteDetailsWidget(
+              leg: displayLeg,
+              selected: selected,
+              mapData: mapData,
+              mapController: transportMapController,
+              loadingMap: loadingMap,
+              locating: false,
+              onMapReady: () => WidgetsBinding.instance.addPostFrameCallback((_) => fitRoute()),
+              onFitRoute: fitRoute,
+              onCurrentLocation: () async {},
+              onRecommendationSelected: (recommendation) async {
+                setSheetState(() { selected = recommendation; loadingMap = true; });
+                try {
+                  final nextMap = await transportMultiDestinationService.buildRecommendationMap(
+                    from: leg.from, to: leg.to, recommendation: recommendation,
+                  );
+                  if (mounted) setSheetState(() => mapData = nextMap);
+                } catch (e) { debugPrint('[OngoingTrip] change transport map failed: $e'); }
+                finally { if (mounted) setSheetState(() => loadingMap = false); }
+              },
+              onConfirm: () => Navigator.pop(sheetContext, selected),
+            ),
+          );
+        },
+      ),
+    );
+    transportMapController.dispose();
+    return result;
+  }
+
   Future<void> _navigate(
       Map<String, dynamic> place,
       ) async {
@@ -2774,7 +3215,6 @@ class _OngoingTripDetailPageState
   }
 
   Future<void> _showCrowd({
-    required String placeId,
     required String name,
     required Map<String, dynamic> place,
   }) async {
@@ -2783,8 +3223,16 @@ class _OngoingTripDetailPageState
         .toString()
         .trim();
 
-    // Open the responsive sheet immediately so the user sees
-    // loading feedback while BestTime is being requested.
+    final String address =
+    (place['address'] ?? '')
+        .toString()
+        .trim();
+
+    final String city =
+    (place['city'] ?? '')
+        .toString()
+        .trim();
+
     if (!mounted) {
       return;
     }
@@ -2793,42 +3241,30 @@ class _OngoingTripDetailPageState
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      backgroundColor:
-      Colors.transparent,
-      barrierColor:
-      Colors.black.withOpacity(.38),
+      backgroundColor: Colors.transparent,
+      barrierColor: Colors.black.withOpacity(.38),
       builder: (sheetContext) {
         final double screenHeight =
-            MediaQuery.sizeOf(
-              sheetContext,
-            ).height;
+            MediaQuery.sizeOf(sheetContext).height;
 
         final double screenWidth =
-            MediaQuery.sizeOf(
-              sheetContext,
-            ).width;
+            MediaQuery.sizeOf(sheetContext).width;
 
-        // Responsive: tall enough to feel like a proper detail panel
-        // on phones, but never exceeds the safe screen area.
         final double sheetHeight =
-        (screenHeight * .82).clamp(
-          480.0,
-          screenHeight - 18,
+        (screenHeight * .88).clamp(
+          560.0,
+          screenHeight - 12,
         );
 
         return Align(
-          alignment:
-          Alignment.bottomCenter,
+          alignment: Alignment.bottomCenter,
           child: Container(
             width: screenWidth,
             height: sheetHeight,
-            decoration:
-            const BoxDecoration(
+            decoration: const BoxDecoration(
               color: Colors.white,
-              borderRadius:
-              BorderRadius.vertical(
-                top:
-                Radius.circular(28),
+              borderRadius: BorderRadius.vertical(
+                top: Radius.circular(28),
               ),
             ),
             child: Column(
@@ -2837,80 +3273,51 @@ class _OngoingTripDetailPageState
                 Container(
                   width: 42,
                   height: 4,
-                  decoration:
-                  BoxDecoration(
-                    color:
-                    const Color(
-                      0xFFD4DAE6,
-                    ),
-                    borderRadius:
-                    BorderRadius.circular(
-                      20,
-                    ),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFD4DAE6),
+                    borderRadius: BorderRadius.circular(20),
                   ),
                 ),
                 Padding(
-                  padding:
-                  const EdgeInsets.fromLTRB(
+                  padding: const EdgeInsets.fromLTRB(
                     18,
                     14,
-                    12,
+                    10,
                     12,
                   ),
                   child: Row(
                     children: [
                       Container(
-                        width: 42,
-                        height: 42,
-                        decoration:
-                        BoxDecoration(
-                          color:
-                          const Color(
-                            0xFFFFF3E8,
-                          ),
-                          borderRadius:
-                          BorderRadius.circular(
-                            14,
-                          ),
+                        width: 44,
+                        height: 44,
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFFFF3E8),
+                          borderRadius: BorderRadius.circular(14),
                         ),
-                        child:
-                        const Icon(
-                          Icons
-                              .groups_rounded,
+                        child: const Icon(
+                          Icons.groups_rounded,
                           color: orange,
                         ),
                       ),
-                      const SizedBox(
-                        width: 10,
-                      ),
+                      const SizedBox(width: 10),
                       Expanded(
                         child: Column(
-                          crossAxisAlignment:
-                          CrossAxisAlignment
-                              .start,
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
                               name,
                               maxLines: 1,
-                              overflow:
-                              TextOverflow
-                                  .ellipsis,
-                              style:
-                              const TextStyle(
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
                                 color: navy,
                                 fontSize: 17,
-                                fontWeight:
-                                FontWeight
-                                    .w900,
+                                fontWeight: FontWeight.w900,
                               ),
                             ),
-                            const SizedBox(
-                              height: 2,
-                            ),
+                            const SizedBox(height: 2),
                             const Text(
-                              'Live crowd information',
-                              style:
-                              TextStyle(
+                              'Today\'s full-day crowd forecast',
+                              style: TextStyle(
                                 color: grey,
                                 fontSize: 11,
                               ),
@@ -2919,10 +3326,7 @@ class _OngoingTripDetailPageState
                         ),
                       ),
                       IconButton(
-                        onPressed: () =>
-                            Navigator.pop(
-                              sheetContext,
-                            ),
+                        onPressed: () => Navigator.pop(sheetContext),
                         icon: const Icon(
                           Icons.close_rounded,
                           color: navy,
@@ -2933,69 +3337,41 @@ class _OngoingTripDetailPageState
                 ),
                 const Divider(
                   height: 1,
-                  color:
-                  Color(0xFFE9EDF5),
+                  color: Color(0xFFE9EDF5),
                 ),
                 Expanded(
-                  child: FutureBuilder<
-                      CrowdResult?>(
-                    future: crowdService
-                        .getCurrentCrowdForPlace(
-                      placeId:
-                      placeId,
-                      placeName:
-                      name,
-                      venueId:
-                      venueId,
-                      latitude:
-                      _double(
-                        place['latitude'],
-                      ),
-                      longitude:
-                      _double(
-                        place['longitude'],
-                      ),
-                      city:
-                      place['city']
-                          ?.toString(),
-                      address:
-                      place['address']
-                          ?.toString(),
+                  child: FutureBuilder<CrowdDayResult?>(
+                    future: crowdService.getDayCrowdForPlace(
+                      placeName: name,
+                      venueId: venueId,
+                      address: address,
+                      city: city,
+                      date: DateTime.now(),
                     ),
-                    builder:
-                        (context, snapshot) {
-                      if (snapshot
-                          .connectionState ==
-                          ConnectionState
-                              .waiting) {
-                        return _crowdLoadingBody();
+                    builder: (context, snapshot) {
+                      if (snapshot.connectionState ==
+                          ConnectionState.waiting) {
+                        return _crowdDayLoading();
                       }
 
                       if (snapshot.hasError) {
-                        return _crowdUnavailableBody(
-                          title:
-                          'Unable to load crowd data',
-                          message:
-                          'Please try again later.',
+                        return _crowdDayUnavailable(
+                          title: 'Unable to load crowd forecast',
+                          message: snapshot.error.toString(),
                         );
                       }
 
-                      final CrowdResult?
-                      result =
-                          snapshot.data;
+                      final CrowdDayResult? result = snapshot.data;
 
-                      if (result == null) {
-                        return _crowdUnavailableBody(
-                          title:
-                          'No live crowd forecast',
+                      if (result == null || result.hours.isEmpty) {
+                        return _crowdDayUnavailable(
+                          title: 'No crowd forecast',
                           message:
-                          'No matching BestTime venue or live crowd forecast was found near this attraction.',
+                          'BestTime did not return hourly crowd data for this attraction.',
                         );
                       }
 
-                      return _crowdResultBody(
-                        result,
-                      );
+                      return _crowdDayBody(result);
                     },
                   ),
                 ),
@@ -3007,38 +3383,33 @@ class _OngoingTripDetailPageState
     );
   }
 
-  Widget _crowdLoadingBody() {
+  Widget _crowdDayLoading() {
     return const Center(
       child: Padding(
-        padding:
-        EdgeInsets.all(24),
+        padding: EdgeInsets.all(24),
         child: Column(
-          mainAxisSize:
-          MainAxisSize.min,
+          mainAxisSize: MainAxisSize.min,
           children: [
             SizedBox(
-              width: 34,
-              height: 34,
-              child:
-              CircularProgressIndicator(
+              width: 36,
+              height: 36,
+              child: CircularProgressIndicator(
                 strokeWidth: 3,
               ),
             ),
             SizedBox(height: 14),
             Text(
-              'Checking current crowd...',
+              'Loading today\'s crowd...',
               style: TextStyle(
                 color: navy,
                 fontSize: 13,
-                fontWeight:
-                FontWeight.w800,
+                fontWeight: FontWeight.w800,
               ),
             ),
             SizedBox(height: 5),
             Text(
-              'Getting the latest BestTime forecast',
-              textAlign:
-              TextAlign.center,
+              'Checking the hourly BestTime forecast',
+              textAlign: TextAlign.center,
               style: TextStyle(
                 color: grey,
                 fontSize: 11,
@@ -3050,33 +3421,24 @@ class _OngoingTripDetailPageState
     );
   }
 
-  Widget _crowdUnavailableBody({
+  Widget _crowdDayUnavailable({
     required String title,
     required String message,
   }) {
     return Center(
       child: SingleChildScrollView(
-        padding:
-        const EdgeInsets.all(24),
+        padding: const EdgeInsets.all(28),
         child: Column(
           children: [
             Container(
-              width: 74,
-              height: 74,
-              decoration:
-              BoxDecoration(
-                color:
-                const Color(
-                  0xFFF4F6FB,
-                ),
-                borderRadius:
-                BorderRadius.circular(
-                  24,
-                ),
+              width: 76,
+              height: 76,
+              decoration: BoxDecoration(
+                color: const Color(0xFFF4F6FB),
+                borderRadius: BorderRadius.circular(24),
               ),
               child: const Icon(
-                Icons
-                    .groups_outlined,
+                Icons.groups_outlined,
                 color: grey,
                 size: 34,
               ),
@@ -3084,23 +3446,18 @@ class _OngoingTripDetailPageState
             const SizedBox(height: 16),
             Text(
               title,
-              textAlign:
-              TextAlign.center,
-              style:
-              const TextStyle(
+              textAlign: TextAlign.center,
+              style: const TextStyle(
                 color: navy,
                 fontSize: 17,
-                fontWeight:
-                FontWeight.w900,
+                fontWeight: FontWeight.w900,
               ),
             ),
             const SizedBox(height: 7),
             Text(
               message,
-              textAlign:
-              TextAlign.center,
-              style:
-              const TextStyle(
+              textAlign: TextAlign.center,
+              style: const TextStyle(
                 color: grey,
                 fontSize: 12,
                 height: 1.45,
@@ -3112,276 +3469,95 @@ class _OngoingTripDetailPageState
     );
   }
 
-  Widget _crowdResultBody(
-      CrowdResult result,
-      ) {
-    final String level =
-        result.crowdLevel;
+  Widget _crowdDayBody(CrowdDayResult result) {
+    final CrowdVisitWindow? bestWindow =
+    crowdService.getBestVisitWindow(result);
 
-    final Color levelColor =
-    _crowdLevelColor(level);
-
-    final Color levelBg =
-    _crowdLevelBackground(
-      level,
-    );
-
-    final String intensity =
-    result.intensityText.trim();
-
-    final String relativeScore =
-    result.crowdScore
-        .round()
-        .toString();
+    final List<CrowdHour> daytimeHours =
+    result.hours
+        .where(
+          (hour) => !hour.isNextDay && hour.hour >= 6,
+    )
+        .toList();
 
     return SingleChildScrollView(
-      padding:
-      const EdgeInsets.fromLTRB(
+      padding: const EdgeInsets.fromLTRB(
         18,
-        20,
+        18,
         18,
         30,
       ),
       child: Column(
-        crossAxisAlignment:
-        CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Container(
-            width: double.infinity,
-            padding:
-            const EdgeInsets.all(
-              18,
-            ),
-            decoration: BoxDecoration(
-              color: levelBg,
-              borderRadius:
-              BorderRadius.circular(
-                22,
-              ),
-              border: Border.all(
-                color: levelColor
-                    .withOpacity(.18),
-              ),
-            ),
-            child: Row(
-              children: [
-                Container(
-                  width: 62,
-                  height: 62,
-                  alignment:
-                  Alignment.center,
-                  decoration:
-                  BoxDecoration(
-                    color:
-                    Colors.white,
-                    shape:
-                    BoxShape.circle,
-                    boxShadow: [
-                      BoxShadow(
-                        color: levelColor
-                            .withOpacity(
-                          .10,
-                        ),
-                        blurRadius: 12,
-                      ),
-                    ],
-                  ),
-                  child: Icon(
-                    _crowdLevelIcon(
-                      level,
-                    ),
-                    color:
-                    levelColor,
-                    size: 30,
-                  ),
-                ),
-                const SizedBox(
-                  width: 14,
-                ),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment:
-                    CrossAxisAlignment
-                        .start,
-                    children: [
-                      const Text(
-                        'Current Crowd',
-                        style:
-                        TextStyle(
-                          color: grey,
-                          fontSize: 11,
-                        ),
-                      ),
-                      const SizedBox(
-                        height: 3,
-                      ),
-                      Text(
-                        level,
-                        style:
-                        TextStyle(
-                          color:
-                          levelColor,
-                          fontSize: 24,
-                          fontWeight:
-                          FontWeight
-                              .w900,
-                        ),
-                      ),
-                      if (intensity
-                          .isNotEmpty) ...[
-                        const SizedBox(
-                          height: 3,
-                        ),
-                        Text(
-                          intensity,
-                          style:
-                          const TextStyle(
-                            color: navy,
-                            fontSize: 11.5,
-                            fontWeight:
-                            FontWeight
-                                .w600,
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 18),
-          const Text(
-            'Relative crowd intensity',
-            style: TextStyle(
-              color: navy,
-              fontSize: 13,
-              fontWeight:
-              FontWeight.w900,
-            ),
-          ),
-          const SizedBox(height: 9),
-          ClipRRect(
-            borderRadius:
-            BorderRadius.circular(
-              20,
-            ),
-            child:
-            LinearProgressIndicator(
-              minHeight: 10,
-              value:
-              (result.crowdScore /
-                  100)
-                  .clamp(
-                0.0,
-                1.0,
-              ),
-              backgroundColor:
-              const Color(
-                0xFFE9EDF5,
-              ),
-              valueColor:
-              AlwaysStoppedAnimation<
-                  Color>(
-                levelColor,
-              ),
-            ),
-          ),
-          const SizedBox(height: 7),
+          if (bestWindow != null)
+            _bestVisitCard(bestWindow),
+          if (bestWindow != null)
+            const SizedBox(height: 20),
           Row(
             children: [
-              const Text(
-                'Quiet',
-                style: TextStyle(
-                  color: grey,
-                  fontSize: 10,
+              const Expanded(
+                child: Text(
+                  'Crowd throughout the day',
+                  style: TextStyle(
+                    color: navy,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w900,
+                  ),
                 ),
               ),
-              const Spacer(),
               Text(
-                '$relativeScore / 100',
-                style:
-                TextStyle(
-                  color: levelColor,
-                  fontSize: 11,
-                  fontWeight:
-                  FontWeight.w900,
-                ),
-              ),
-              const Spacer(),
-              const Text(
-                'Busy',
-                style: TextStyle(
+                result.dayText,
+                style: const TextStyle(
                   color: grey,
-                  fontSize: 10,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 22),
-          _crowdInfoRow(
-            icon:
-            Icons.schedule_rounded,
-            title:
-            'Forecast hour',
-            value:
-            _formatCrowdHour(
-              result.hour,
+          const SizedBox(height: 5),
+          const Text(
+            'Lower bars mean fewer visitors',
+            style: TextStyle(
+              color: grey,
+              fontSize: 10.5,
             ),
           ),
-          const SizedBox(height: 10),
-          _crowdInfoRow(
-            icon:
-            Icons.analytics_outlined,
-            title: 'Source',
-            value: result.source ==
-                'besttime'
-                ? 'BestTime'
-                : result.source,
-          ),
-          const SizedBox(height: 10),
-          _crowdInfoRow(
-            icon:
-            Icons.refresh_rounded,
-            title: 'Updated',
-            value:
-            _relativeFetchedTime(
-              result.fetchedAt,
-            ),
-          ),
-          const SizedBox(height: 22),
+          const SizedBox(height: 16),
+          if (daytimeHours.isEmpty)
+            const Padding(
+              padding: EdgeInsets.all(20),
+              child: Center(
+                child: Text(
+                  'No hourly crowd data is available.',
+                  style: TextStyle(color: grey),
+                ),
+              ),
+            )
+          else
+            ...daytimeHours.map(_crowdHourRow),
+          const SizedBox(height: 18),
           Container(
             width: double.infinity,
-            padding:
-            const EdgeInsets.all(
-              13,
-            ),
+            padding: const EdgeInsets.all(13),
             decoration: BoxDecoration(
-              color:
-              const Color(
-                0xFFF3F7FF,
-              ),
-              borderRadius:
-              BorderRadius.circular(
-                15,
-              ),
+              color: const Color(0xFFF3F7FF),
+              borderRadius: BorderRadius.circular(15),
             ),
             child: const Row(
-              crossAxisAlignment:
-              CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Icon(
-                  Icons
-                      .info_outline_rounded,
+                  Icons.info_outline_rounded,
                   color: blue,
                   size: 18,
                 ),
                 SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    'Crowd intensity is a relative BestTime indicator, not an exact percentage of visitors.',
-                    style:
-                    TextStyle(
+                    'Crowd values are relative BestTime foot-traffic patterns, not exact visitor counts. A value of 0 can also represent closed or unavailable hours.',
+                    style: TextStyle(
                       color: navy,
                       fontSize: 10.5,
                       height: 1.4,
@@ -3396,63 +3572,128 @@ class _OngoingTripDetailPageState
     );
   }
 
-  Widget _crowdInfoRow({
-    required IconData icon,
-    required String title,
-    required String value,
-  }) {
+  Widget _bestVisitCard(CrowdVisitWindow window) {
     return Container(
       width: double.infinity,
-      padding:
-      const EdgeInsets.symmetric(
-        horizontal: 13,
-        vertical: 11,
-      ),
+      padding: const EdgeInsets.all(17),
       decoration: BoxDecoration(
-        color:
-        const Color(
-          0xFFFAFBFE,
+        gradient: const LinearGradient(
+          colors: [
+            Color(0xFFEFFAF1),
+            Color(0xFFF4FBFF),
+          ],
         ),
-        borderRadius:
-        BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(20),
         border: Border.all(
-          color:
-          const Color(
-            0xFFE9EDF5,
-          ),
+          color: const Color(0xFFD8EFDE),
         ),
       ),
       child: Row(
         children: [
-          Icon(
-            icon,
-            color: blue,
-            size: 18,
-          ),
-          const SizedBox(width: 9),
-          Text(
-            title,
-            style:
-            const TextStyle(
-              color: grey,
-              fontSize: 11,
+          Container(
+            width: 52,
+            height: 52,
+            decoration: const BoxDecoration(
+              color: Colors.white,
+              shape: BoxShape.circle,
+            ),
+            child: const Icon(
+              Icons.schedule_rounded,
+              color: green,
+              size: 27,
             ),
           ),
-          const Spacer(),
-          Flexible(
+          const SizedBox(width: 13),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Best time to visit',
+                  style: TextStyle(
+                    color: grey,
+                    fontSize: 10.5,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  '${_formatCrowdHour(window.startHour)} – '
+                      '${_formatCrowdHour(window.endHour)}',
+                  style: const TextStyle(
+                    color: green,
+                    fontSize: 18,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  'Average crowd ${window.averageScore.round()} / 100',
+                  style: const TextStyle(
+                    color: navy,
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _crowdHourRow(CrowdHour data) {
+    final Color color = _crowdScoreColor(data.score);
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Row(
+        children: [
+          SizedBox(
+            width: 54,
             child: Text(
-              value,
-              maxLines: 1,
-              overflow:
-              TextOverflow.ellipsis,
-              textAlign:
-              TextAlign.right,
-              style:
-              const TextStyle(
+              _formatCrowdHour(data.hour),
+              style: const TextStyle(
                 color: navy,
-                fontSize: 11.5,
-                fontWeight:
-                FontWeight.w800,
+                fontSize: 11,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+          ),
+          Expanded(
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(20),
+              child: LinearProgressIndicator(
+                minHeight: 9,
+                value: (data.score / 100).clamp(0.0, 1.0),
+                backgroundColor: const Color(0xFFE9EDF5),
+                valueColor: AlwaysStoppedAnimation<Color>(color),
+              ),
+            ),
+          ),
+          const SizedBox(width: 10),
+          SizedBox(
+            width: 28,
+            child: Text(
+              '${data.score.round()}',
+              textAlign: TextAlign.right,
+              style: TextStyle(
+                color: color,
+                fontSize: 10.5,
+                fontWeight: FontWeight.w900,
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          SizedBox(
+            width: 58,
+            child: Text(
+              data.score <= 0 ? 'Closed' : data.level,
+              textAlign: TextAlign.right,
+              style: TextStyle(
+                color: data.score <= 0 ? grey : color,
+                fontSize: 9.5,
+                fontWeight: FontWeight.w800,
               ),
             ),
           ),
@@ -3461,97 +3702,34 @@ class _OngoingTripDetailPageState
     );
   }
 
-  Color _crowdLevelColor(
-      String level,
-      ) {
-    switch (level
-        .toLowerCase()) {
-      case 'low':
-        return green;
-      case 'high':
-        return const Color(
-          0xFFE85B5B,
-        );
-      default:
-        return orange;
+  Color _crowdScoreColor(double score) {
+    if (score <= 0) {
+      return grey;
     }
+
+    if (score <= 30) {
+      return green;
+    }
+
+    if (score <= 60) {
+      return orange;
+    }
+
+    return const Color(0xFFE85B5B);
   }
 
-  Color _crowdLevelBackground(
-      String level,
-      ) {
-    switch (level
-        .toLowerCase()) {
-      case 'low':
-        return const Color(
-          0xFFF0FAF2,
-        );
-      case 'high':
-        return const Color(
-          0xFFFFF2F2,
-        );
-      default:
-        return const Color(
-          0xFFFFF8EC,
-        );
-    }
-  }
+  String _formatCrowdHour(int hour) {
+    final int normalized = hour % 24;
 
-  IconData _crowdLevelIcon(
-      String level,
-      ) {
-    switch (level
-        .toLowerCase()) {
-      case 'low':
-        return Icons
-            .sentiment_satisfied_alt_rounded;
-      case 'high':
-        return Icons
-            .groups_3_rounded;
-      default:
-        return Icons
-            .groups_2_rounded;
-    }
-  }
-
-  String _formatCrowdHour(
-      int hour,
-      ) {
-    final int normalized =
-    hour.clamp(0, 23);
-
-    final int displayHour =
-    normalized == 0
+    final int displayHour = normalized == 0
         ? 12
         : normalized > 12
         ? normalized - 12
         : normalized;
 
-    final String period =
-    normalized >= 12
-        ? 'PM'
-        : 'AM';
+    final String period = normalized >= 12 ? 'PM' : 'AM';
 
-    return '$displayHour:00 $period';
-  }
-
-  String _relativeFetchedTime(
-      DateTime fetchedAt,
-      ) {
-    final Duration difference =
-    DateTime.now().difference(
-      fetchedAt,
-    );
-
-    if (difference.inMinutes < 1) {
-      return 'Just now';
-    }
-
-    if (difference.inMinutes < 60) {
-      return '${difference.inMinutes} min ago';
-    }
-
-    return '${difference.inHours} hr ago';
+    return '$displayHour $period';
   }
 
   Future<void> _confirmComplete() async {
@@ -3639,6 +3817,14 @@ class _OngoingTripDetailPageState
         return;
       }
 
+      // Show a proper completion success experience before leaving
+      // the ongoing trip page.
+      await _showTripCompletedDialog();
+
+      if (!mounted) {
+        return;
+      }
+
       Navigator.of(context).pop(
         true,
       );
@@ -3657,6 +3843,154 @@ class _OngoingTripDetailPageState
         });
       }
     }
+  }
+
+  Future<void> _showTripCompletedDialog() async {
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      barrierColor: Colors.black.withOpacity(.42),
+      builder: (dialogContext) {
+        return Dialog(
+          backgroundColor: Colors.transparent,
+          insetPadding: const EdgeInsets.symmetric(
+            horizontal: 24,
+          ),
+          child: Container(
+            width: double.infinity,
+            padding: const EdgeInsets.fromLTRB(
+              24,
+              28,
+              24,
+              24,
+            ),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(28),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withOpacity(.14),
+                  blurRadius: 28,
+                  offset: const Offset(0, 14),
+                ),
+              ],
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                SizedBox(
+                  width: 160,
+                  height: 128,
+                  child: Image.asset(
+                    'assets/images/ky/reminder_success.png',
+                    fit: BoxFit.contain,
+                    errorBuilder: (_, __, ___) {
+                      return Container(
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFEFFAF1),
+                          borderRadius: BorderRadius.circular(24),
+                        ),
+                        child: const Icon(
+                          Icons.emoji_events_rounded,
+                          color: green,
+                          size: 74,
+                        ),
+                      );
+                    },
+                  ),
+                ),
+                const SizedBox(height: 16),
+                const Text(
+                  'Trip Completed!',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: navy,
+                    fontSize: 28,
+                    fontWeight: FontWeight.w900,
+                    height: 1.05,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  'Great job! Your $destination adventure has been completed successfully.',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    color: grey,
+                    fontSize: 13,
+                    height: 1.45,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 18),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 13,
+                  ),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF3F7FF),
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(
+                      color: const Color(0xFFDCE7FF),
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(
+                        Icons.check_circle_rounded,
+                        color: green,
+                        size: 22,
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          _visitedCount >= _allStops.length &&
+                              _allStops.isNotEmpty
+                              ? 'All planned attractions completed!'
+                              : 'Trip saved to Completed Trips.',
+                          style: const TextStyle(
+                            color: navy,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 22),
+                SizedBox(
+                  width: double.infinity,
+                  height: 56,
+                  child: ElevatedButton(
+                    onPressed: () =>
+                        Navigator.pop(
+                          dialogContext,
+                        ),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: blue,
+                      foregroundColor: Colors.white,
+                      elevation: 0,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(17),
+                      ),
+                    ),
+                    child: const Text(
+                      'Continue',
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
   }
 
   Future<String?> _chooseCompletionReason(
@@ -4082,23 +4416,66 @@ class _OngoingTripDetailPageState
   // DATA HELPERS
   // ============================================================
 
+  String _resolvePlaceId(
+      Map<String, dynamic> stop,
+      ) {
+    final Map<String, dynamic> place = _placeMap(stop);
+
+    final List<dynamic> candidates = <dynamic>[
+      place['id'],
+      place['place_id'],
+      place['destination_place_id'],
+      stop['place_id'],
+      stop['destination_place_id'],
+      stop['place'] is Map ? (stop['place'] as Map)['id'] : null,
+      stop['places'] is Map ? (stop['places'] as Map)['id'] : null,
+    ];
+
+    for (final dynamic raw in candidates) {
+      final String value = raw?.toString().trim() ?? '';
+
+      if (value.isNotEmpty && value.toLowerCase() != 'null') {
+        return value;
+      }
+    }
+
+    return '';
+  }
+
+  String _resolveItineraryItemId(
+      Map<String, dynamic> stop,
+      ) {
+    final List<dynamic> candidates = <dynamic>[
+      stop['itinerary_item_id'],
+      stop['item_id'],
+      stop['trip_itinerary_item_id'],
+    ];
+
+    for (final dynamic raw in candidates) {
+      final String value = raw?.toString().trim() ?? '';
+
+      if (value.isNotEmpty && value.toLowerCase() != 'null') {
+        return value;
+      }
+    }
+
+    final String fallback = stop['id']?.toString().trim() ?? '';
+
+    if (fallback.isNotEmpty && fallback != _resolvePlaceId(stop)) {
+      return fallback;
+    }
+
+    return '';
+  }
+
   bool _isCheckedStop(
       Map<String, dynamic> stop,
       ) {
-    final place =
-    _placeMap(stop);
-
     final String placeId =
-    (place['id'] ??
-        stop['place_id'] ??
-        '')
-        .toString();
+    _resolvePlaceId(stop);
 
     final String itemId =
-    (stop['itinerary_item_id'] ??
-        stop['id'] ??
-        '')
-        .toString();
+    _resolveItineraryItemId(stop);
 
     return _isCheckedIn(
       placeId,
@@ -4254,38 +4631,77 @@ class _OngoingTripDetailPageState
       Map<String, dynamic> stop,
       ) {
     final int minutes =
-    _int(
-      stop['travel_minutes'],
-    );
+    _int(stop['travel_minutes']);
 
     final double km =
-    _double(
-      stop['distance_km'],
-    );
+    _double(stop['distance_km']);
 
-    if (minutes <= 0 &&
+    final String rawMode =
+    (stop['transport_mode'] ??
+        stop['transportation_mode'] ??
+        stop['recommended_transport_mode'] ??
+        '')
+        .toString()
+        .trim();
+
+    final String mode =
+    rawMode.isEmpty ||
+        rawMode.toLowerCase() == 'start'
+        ? ''
+        : _transportModeLabel(rawMode);
+
+    // IMPORTANT:
+    // Do not hide the incoming recommendation only because an older
+    // itinerary row has no travel_minutes / distance_km persisted.
+    // AI Itinerary / Upcoming already exposes the mode, so Ongoing should
+    // show it too.
+    if (mode.isEmpty &&
+        minutes <= 0 &&
         km <= 0) {
       return '';
     }
 
-    final String minuteText =
-    minutes > 0
-        ? '$minutes min'
-        : '';
+    final parts = <String>[
+      if (mode.isNotEmpty) mode,
+      if (minutes > 0) '$minutes min',
+      if (km > 0)
+        '${km.toStringAsFixed(1)} km',
+    ];
 
-    final String kmText =
-    km > 0
-        ? '${km.toStringAsFixed(km < 1 ? 1 : 1)} km'
-        : '';
+    return parts.join('  •  ');
+  }
 
-    if (minuteText.isNotEmpty &&
-        kmText.isNotEmpty) {
-      return '$minuteText  •  $kmText';
+  String _transportModeLabel(String mode) {
+    switch (mode.trim().toLowerCase()) {
+      case 'walk':
+      case 'walking': return 'Walk';
+      case 'public_transport':
+      case 'public transport':
+      case 'transit':
+      case 'bus': return 'Public Transport';
+      case 'drive':
+      case 'driving':
+      case 'car': return 'Drive';
+      case 'ferry': return 'Ferry';
+      case 'cycle':
+      case 'cycling':
+      case 'bicycle': return 'Cycle';
+      default: return mode;
     }
+  }
 
-    return minuteText.isNotEmpty
-        ? minuteText
-        : kmText;
+  IconData _transportIconForStop(Map<String, dynamic> stop, int stopIndex) {
+    if (stopIndex == 0) return Icons.place_rounded;
+    final value =
+    '${stop['transport_mode'] ?? stop['transportation_mode'] ?? stop['recommended_transport_mode'] ?? ''} '
+        '${stop['transport_route_summary'] ?? ''}'
+        .toLowerCase();
+    if (value.contains('ferry')) return Icons.directions_boat_filled_rounded;
+    if (value.contains('walk')) return Icons.directions_walk_rounded;
+    if (value.contains('cycle') || value.contains('bicycle')) return Icons.directions_bike_rounded;
+    if (value.contains('public') || value.contains('transit') || value.contains('bus')) return Icons.directions_bus_rounded;
+    if (value.contains('drive') || value.contains('car')) return Icons.directions_car_rounded;
+    return Icons.route_rounded;
   }
 
   String _shortTime(
@@ -4384,4 +4800,3 @@ class _OngoingTripDetailPageState
     );
   }
 }
-

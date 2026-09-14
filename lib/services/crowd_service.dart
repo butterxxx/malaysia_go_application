@@ -1,462 +1,805 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:http/http.dart' as http;
-import 'package:supabase_flutter/supabase_flutter.dart';
 
 class CrowdService {
-  CrowdService({
-    SupabaseClient? client,
-  }) : supabase =
-      client ??
-          Supabase.instance.client;
+  static const String _host = 'besttime.app';
 
-  final SupabaseClient supabase;
-
-  String get _apiKey =>
-      dotenv.env['BESTTIME_API_KEY']
-          ?.trim() ??
-          '';
-
-  bool get hasApiKey =>
-      _apiKey.isNotEmpty;
-
-  static const String _host =
-      'besttime.app';
-
-  static const Duration _timeout =
-  Duration(
-    seconds: 12,
+  static const Duration _timeout = Duration(
+    seconds: 20,
   );
 
+  String get _publicApiKey =>
+      dotenv.env['BESTTIME_API_KEY']?.trim() ?? '';
+
+  String get _privateApiKey =>
+      dotenv.env['BESTTIME_PRIVATE_API_KEY']?.trim() ?? '';
+
+  bool get hasPublicApiKey =>
+      _publicApiKey.isNotEmpty;
+
+  bool get hasPrivateApiKey =>
+      _privateApiKey.isNotEmpty;
+
   // ============================================================
-  // BESTTIME VENUE RESOLUTION
+  // FULL DAY CROWD
   //
-  // If places.besttime_venue_id is empty, the app asks a Supabase
-  // Edge Function to resolve the nearest/matching BestTime venue
-  // using place name + latitude + longitude.
+  // Used by OngoingTripDetailPage.
   //
-  // The PRIVATE BestTime key stays on the server.
+  // Existing venue:
+  //   public key -> /forecasts/day/raw
+  //
+  // No venue ID:
+  //   private key -> create/find forecast
+  //   then public key -> /forecasts/day/raw
+  //
+  // No Supabase / Edge Function.
   // ============================================================
 
-  Future<String?> resolveVenueId({
-    required String placeId,
-    required String placeName,
-    required double latitude,
-    required double longitude,
-    String? city,
-    String? address,
-  }) async {
-    if (latitude == 0 ||
-        longitude == 0) {
-      return null;
-    }
-
-    try {
-      final response =
-      await supabase.functions.invoke(
-        'resolve-besttime-venue',
-        body: {
-          'place_id': placeId,
-          'name': placeName,
-          'latitude': latitude,
-          'longitude': longitude,
-          'city': city,
-          'address': address,
-        },
-      );
-
-      final dynamic raw =
-          response.data;
-
-      if (raw is! Map) {
-        return null;
-      }
-
-      final map =
-      Map<String, dynamic>.from(
-        raw,
-      );
-
-      final venueId =
-          map['venue_id']
-              ?.toString()
-              .trim() ??
-              '';
-
-      return venueId.isEmpty
-          ? null
-          : venueId;
-    } catch (e) {
-      _debugPrintCrowd(
-        'Venue resolution exception: $e',
-      );
-
-      return null;
-    }
-  }
-
-  Future<CrowdResult?>
-  getCurrentCrowdForPlace({
-    required String placeId,
+  Future<CrowdDayResult?> getDayCrowdForPlace({
     required String placeName,
     required String? venueId,
-    required double latitude,
-    required double longitude,
-    String? city,
-    String? address,
+    required String? address,
+    required String? city,
+    DateTime? date,
   }) async {
-    String? resolvedVenueId =
-    venueId?.trim();
+    final DateTime requestedDate =
+        date ?? DateTime.now();
 
-    if (resolvedVenueId == null ||
-        resolvedVenueId.isEmpty) {
-      resolvedVenueId =
-      await resolveVenueId(
-        placeId: placeId,
-        placeName: placeName,
-        latitude: latitude,
-        longitude: longitude,
-        city: city,
-        address: address,
+    final String cleanVenueId =
+        venueId?.trim() ?? '';
+
+    final String cleanName =
+    placeName.trim();
+
+    final String cleanAddress =
+    _buildAddress(
+      address: address,
+      city: city,
+    );
+
+    _log('');
+    _log('========================================');
+    _log('BESTTIME FULL DAY CROWD');
+    _log('place = $cleanName');
+    _log('venueId = $cleanVenueId');
+    _log('address = $cleanAddress');
+    _log('date = $requestedDate');
+    _log(
+      'public key loaded = $hasPublicApiKey',
+    );
+    _log(
+      'private key loaded = $hasPrivateApiKey',
+    );
+    _log('========================================');
+
+    if (_publicApiKey.isEmpty) {
+      throw const CrowdServiceException(
+        'BESTTIME_API_KEY is missing from .env.',
       );
     }
+
+    // ==========================================================
+    // EXISTING VENUE ID
+    // ==========================================================
+
+    if (cleanVenueId.isNotEmpty) {
+      final CrowdDayResult? existing =
+      await _getDayRaw(
+        venueId: cleanVenueId,
+        date: requestedDate,
+      );
+
+      if (existing != null) {
+        return existing;
+      }
+
+      _log(
+        'Existing venue_id could not return day data.',
+      );
+    }
+
+    // ==========================================================
+    // VENUE ID MISSING
+    // ==========================================================
+
+    if (_privateApiKey.isEmpty) {
+      throw const CrowdServiceException(
+        'This place has no BestTime venue_id and '
+            'BESTTIME_PRIVATE_API_KEY is missing.',
+      );
+    }
+
+    if (cleanName.isEmpty) {
+      throw const CrowdServiceException(
+        'Place name is missing.',
+      );
+    }
+
+    if (cleanAddress.isEmpty) {
+      throw const CrowdServiceException(
+        'Place address is missing.',
+      );
+    }
+
+    final String? resolvedVenueId =
+    await _createForecast(
+      placeName: cleanName,
+      address: cleanAddress,
+    );
 
     if (resolvedVenueId == null ||
         resolvedVenueId.isEmpty) {
       return null;
     }
 
-    return getCurrentCrowd(
+    return _getDayRaw(
       venueId: resolvedVenueId,
+      date: requestedDate,
     );
   }
+
+  // ============================================================
+  // COMPATIBILITY METHOD FOR ITINERARY PLANNER
+  //
+  // Your planner still calls:
+  //
+  // CrowdResult? crowd =
+  //   crowdService.getCrowdForecast(
+  //      venueId: ...,
+  //      dateTime: ...
+  //   );
+  //
+  // Keep this method so itinerary_planner_service.dart
+  // does NOT need to be changed.
+  // ============================================================
 
   Future<CrowdResult?> getCrowdForecast({
     required String? venueId,
     required DateTime dateTime,
   }) async {
-    if (_apiKey.isEmpty) {
-      _debugPrintCrowd(
-        'BESTTIME_API_KEY is missing from .env.',
+    final String cleanVenueId =
+        venueId?.trim() ?? '';
+
+    if (_publicApiKey.isEmpty) {
+      _log(
+        'getCrowdForecast: BESTTIME_API_KEY missing.',
       );
+
       return null;
     }
 
-    if (venueId == null ||
-        venueId.trim().isEmpty) {
+    if (cleanVenueId.isEmpty) {
       return null;
     }
-
-    final int dayInt =
-        dateTime.weekday - 1;
-
-    final Uri uri = Uri.https(
-      _host,
-      '/api/v1/forecasts/hour',
-      {
-        'api_key_public':
-        _apiKey,
-        'venue_id':
-        venueId.trim(),
-        'day_int':
-        dayInt.toString(),
-        'hour':
-        dateTime.hour
-            .toString(),
-      },
-    );
 
     try {
-      final response = await http
-          .get(
-        uri,
-        headers: {
-          'Accept':
-          'application/json',
-        },
-      )
-          .timeout(_timeout);
-
-      if (response.statusCode !=
-          200) {
-        _debugPrintCrowd(
-          'BestTime forecast failed: '
-              '${response.statusCode} '
-              '${_shortBody(response.body)}',
-        );
-        return null;
-      }
-
-      final decoded =
-      jsonDecode(
-        response.body,
+      // Use the SAME full-day raw forecast.
+      // Then simply pick the hour requested by the planner.
+      final CrowdDayResult? day =
+      await _getDayRaw(
+        venueId: cleanVenueId,
+        date: dateTime,
       );
 
-      if (decoded
-      is! Map<String, dynamic>) {
+      if (day == null ||
+          day.hours.isEmpty) {
         return null;
       }
 
-      return _parseHourResponse(
-        decoded,
-        requestedDateTime:
-        dateTime,
+      CrowdHour? matchingHour;
+
+      for (final CrowdHour hour
+      in day.hours) {
+        if (hour.hour ==
+            dateTime.hour &&
+            !hour.isNextDay) {
+          matchingHour = hour;
+          break;
+        }
+      }
+
+      // Handle midnight -> 5 AM section if requested.
+      matchingHour ??=
+          day.hours
+              .where(
+                (hour) =>
+            hour.hour ==
+                dateTime.hour,
+          )
+              .firstOrNull;
+
+      if (matchingHour == null) {
+        return null;
+      }
+
+      return CrowdResult(
+        crowdScore:
+        matchingHour.score,
+        crowdLevel:
+        matchingHour.level,
+        intensityText:
+        matchingHour.level,
+        hour:
+        matchingHour.hour,
+        dayOfWeek:
+        dateTime.weekday,
+        source: 'besttime',
+        fetchedAt:
+        day.fetchedAt,
       );
     } catch (e) {
-      _debugPrintCrowd(
-        'BestTime forecast exception: $e',
+      _log(
+        'getCrowdForecast failed: $e',
       );
+
       return null;
     }
   }
 
-  Future<CrowdResult?>
-  getCurrentCrowd({
+  // ============================================================
+  // OPTIONAL COMPATIBILITY CURRENT CROWD
+  //
+  // Keep this as well in case another old file still calls it.
+  // ============================================================
+
+  Future<CrowdResult?> getCurrentCrowd({
     required String? venueId,
   }) async {
-    if (_apiKey.isEmpty ||
-        venueId == null ||
-        venueId.trim().isEmpty) {
-      return null;
-    }
+    return getCrowdForecast(
+      venueId: venueId,
+      dateTime: DateTime.now(),
+    );
+  }
+
+  // ============================================================
+  // GET RAW DAY FORECAST
+  // ============================================================
+
+  Future<CrowdDayResult?> _getDayRaw({
+    required String venueId,
+    required DateTime date,
+  }) async {
+    final int dayInt =
+        date.weekday - 1;
 
     final Uri uri = Uri.https(
       _host,
-      '/api/v1/forecasts/now',
+      '/api/v1/forecasts/day/raw',
       {
         'api_key_public':
-        _apiKey,
+        _publicApiKey,
         'venue_id':
-        venueId.trim(),
+        venueId,
+        'day_int':
+        dayInt.toString(),
       },
     );
 
     try {
-      final response = await http
+      _log('');
+      _log('GET /api/v1/forecasts/day/raw');
+      _log('venue_id = $venueId');
+      _log('day_int = $dayInt');
+
+      final http.Response response =
+      await http
           .get(
         uri,
-        headers: {
+        headers: const {
           'Accept':
           'application/json',
         },
       )
-          .timeout(_timeout);
+          .timeout(
+        _timeout,
+      );
 
-      if (response.statusCode !=
-          200) {
-        _debugPrintCrowd(
-          'BestTime current crowd failed: '
-              '${response.statusCode} '
-              '${_shortBody(response.body)}',
-        );
+      _log(
+        'day/raw status = '
+            '${response.statusCode}',
+      );
+
+      _log(
+        'day/raw body = '
+            '${_shortBody(response.body)}',
+      );
+
+      if (response.statusCode != 200) {
         return null;
       }
 
-      final decoded =
+      final dynamic decoded =
       jsonDecode(
         response.body,
       );
 
-      if (decoded
-      is! Map<String, dynamic>) {
+      if (decoded is! Map) {
         return null;
       }
 
-      return _parseHourResponse(
+      final Map<String, dynamic> json =
+      Map<String, dynamic>.from(
         decoded,
-        requestedDateTime:
-        DateTime.now(),
       );
-    } catch (e) {
-      _debugPrintCrowd(
-        'BestTime current crowd exception: $e',
+
+      return _parseDayRaw(
+        json,
+        requestedDate:
+        date,
+        fallbackVenueId:
+        venueId,
       );
+    } catch (e, stack) {
+      _log(
+        'day/raw exception = $e',
+      );
+
+      debugPrintStack(
+        stackTrace: stack,
+      );
+
       return null;
     }
   }
 
-  CrowdResult? _parseHourResponse(
+  // ============================================================
+  // CREATE / RESOLVE BESTTIME FORECAST
+  //
+  // Only used when venue_id is missing.
+  // ============================================================
+
+  Future<String?> _createForecast({
+    required String placeName,
+    required String address,
+  }) async {
+    final Uri uri = Uri.https(
+      _host,
+      '/api/v1/forecasts',
+      {
+        'api_key_private':
+        _privateApiKey,
+        'venue_name':
+        placeName,
+        'venue_address':
+        address,
+      },
+    );
+
+    try {
+      _log('');
+      _log('POST /api/v1/forecasts');
+      _log(
+        'venue_name = $placeName',
+      );
+      _log(
+        'venue_address = $address',
+      );
+
+      final http.Response response =
+      await http
+          .post(
+        uri,
+        headers: const {
+          'Accept':
+          'application/json',
+        },
+      )
+          .timeout(
+        _timeout,
+      );
+
+      _log(
+        'forecast create status = '
+            '${response.statusCode}',
+      );
+
+      _log(
+        'forecast create body = '
+            '${_shortBody(response.body)}',
+      );
+
+      if (response.statusCode != 200 &&
+          response.statusCode != 201) {
+        return null;
+      }
+
+      final dynamic decoded =
+      jsonDecode(
+        response.body,
+      );
+
+      if (decoded is! Map) {
+        return null;
+      }
+
+      final Map<String, dynamic> json =
+      Map<String, dynamic>.from(
+        decoded,
+      );
+
+      final String venueId =
+      _readVenueId(
+        json,
+      );
+
+      if (venueId.isEmpty) {
+        _log(
+          'Forecast response has no venue_id.',
+        );
+
+        return null;
+      }
+
+      _log(
+        'Resolved venue_id = $venueId',
+      );
+
+      return venueId;
+    } catch (e, stack) {
+      _log(
+        'forecast create exception = $e',
+      );
+
+      debugPrintStack(
+        stackTrace: stack,
+      );
+
+      return null;
+    }
+  }
+
+  // ============================================================
+  // RAW DAY PARSER
+  //
+  // BestTime day_raw:
+  //
+  // index 0  -> 06:00
+  // index 1  -> 07:00
+  // ...
+  // index 17 -> 23:00
+  // index 18 -> 00:00 next day
+  // ...
+  // index 23 -> 05:00 next day
+  // ============================================================
+
+  CrowdDayResult? _parseDayRaw(
       Map<String, dynamic> json, {
-        required DateTime
-        requestedDateTime,
+        required DateTime requestedDate,
+        required String fallbackVenueId,
       }) {
-    final rawAnalysis =
+    final dynamic rawAnalysis =
     json['analysis'];
 
     if (rawAnalysis is! Map) {
+      _log(
+        'Missing analysis object.',
+      );
+
       return null;
     }
 
-    final analysis =
+    final Map<String, dynamic> analysis =
     Map<String, dynamic>.from(
       rawAnalysis,
     );
 
-    final rawHour =
-    analysis['hour_analysis'];
+    dynamic rawDay =
+    analysis['day_raw'];
 
-    if (rawHour is! Map) {
+    if (rawDay == null) {
+      final dynamic dayInfo =
+      analysis['day_info'];
+
+      if (dayInfo is Map) {
+        rawDay =
+        dayInfo['day_raw'];
+      }
+    }
+
+    if (rawDay is! List) {
+      _log(
+        'Missing analysis.day_raw array.',
+      );
+
       return null;
     }
 
-    final hourAnalysis =
-    Map<String, dynamic>.from(
-      rawHour,
+    final List<CrowdHour> hours =
+    [];
+
+    for (int index = 0;
+    index < rawDay.length &&
+        index < 24;
+    index++) {
+      final double? rawScore =
+      _toNullableDouble(
+        rawDay[index],
+      );
+
+      if (rawScore == null) {
+        continue;
+      }
+
+      final int hour =
+          (index + 6) % 24;
+
+      final double score =
+      rawScore
+          .clamp(
+        0,
+        100,
+      )
+          .toDouble();
+
+      hours.add(
+        CrowdHour(
+          hour: hour,
+          score: score,
+          level:
+          _levelFromScore(
+            score,
+          ),
+          isNextDay:
+          index >= 18,
+        ),
+      );
+    }
+
+    if (hours.isEmpty) {
+      return null;
+    }
+
+    final String apiVenueId =
+    _readVenueId(
+      json,
     );
 
-    final intensityText =
-        hourAnalysis['intensity_txt']
-            ?.toString()
-            .trim() ??
-            '';
+    final String finalVenueId =
+    apiVenueId.isNotEmpty
+        ? apiVenueId
+        : fallbackVenueId;
 
-    final rawIntensity =
-    _toNullableDouble(
-      hourAnalysis['intensity_nr'],
+    final Map<String, dynamic>
+    venueInfo =
+    _readVenueInfo(
+      json,
     );
 
-    final returnedHour =
-    _toInt(
-      hourAnalysis['hour'],
-      fallback:
-      requestedDateTime.hour,
+    String dayText =
+    _weekdayName(
+      requestedDate.weekday,
     );
 
-    final score =
-    _normalizeCrowdScore(
-      rawIntensity:
-      rawIntensity,
-      intensityText:
-      intensityText,
-    );
+    final dynamic rawDayInfo =
+    analysis['day_info'];
 
-    return CrowdResult(
-      crowdScore: score,
-      crowdLevel:
-      _crowdLevel(
-        score,
-        intensityText,
+    if (rawDayInfo is Map) {
+      final String apiDayText =
+          rawDayInfo['day_text']
+              ?.toString()
+              .trim() ??
+              '';
+
+      if (apiDayText.isNotEmpty) {
+        dayText =
+            apiDayText;
+      }
+    }
+
+    return CrowdDayResult(
+      venueId:
+      finalVenueId,
+      venueName:
+      _firstNonEmpty(
+        [
+          venueInfo['venue_name'],
+          json['venue_name'],
+        ],
       ),
-      intensityText:
-      intensityText,
-      hour:
-      returnedHour,
-      dayOfWeek:
-      requestedDateTime.weekday,
-      source: 'besttime',
+      venueAddress:
+      _firstNonEmpty(
+        [
+          venueInfo['venue_address'],
+          json['venue_address'],
+        ],
+      ),
+      dayText:
+      dayText,
+      dayInt:
+      requestedDate.weekday -
+          1,
+      hours:
+      hours,
       fetchedAt:
       DateTime.now(),
     );
   }
 
-  double _normalizeCrowdScore({
-    required double? rawIntensity,
-    required String intensityText,
-  }) {
-    final value =
-    intensityText
-        .toLowerCase()
-        .trim();
+  // ============================================================
+  // BEST HOUR
+  // ============================================================
 
-    if (value.isNotEmpty) {
-      if (value.contains(
-        'very busy',
-      )) {
-        return 90;
-      }
+  CrowdHour? getBestHour(
+      CrowdDayResult result, {
+        int earliestHour = 7,
+        int latestHour = 22,
+      }) {
+    final List<CrowdHour> candidates =
+    result.hours
+        .where(
+          (CrowdHour hour) {
+        if (hour.isNextDay) {
+          return false;
+        }
 
-      if (value.contains('busy')) {
-        return 75;
-      }
+        if (hour.hour <
+            earliestHour ||
+            hour.hour >
+                latestHour) {
+          return false;
+        }
 
-      if (value.contains(
-        'above average',
-      )) {
-        return 65;
-      }
+        // BestTime raw zero is frequently
+        // closed/no-data, so don't recommend it.
+        return hour.score > 0;
+      },
+    ).toList();
 
-      if (value.contains(
-        'average',
-      )) {
-        return 50;
-      }
-
-      if (value.contains(
-        'below average',
-      )) {
-        return 35;
-      }
-
-      if (value.contains('quiet') ||
-          value.contains(
-            'not busy',
-          )) {
-        return 20;
-      }
+    if (candidates.isEmpty) {
+      return null;
     }
 
-    if (rawIntensity != null) {
-      final value =
-      rawIntensity
-          .clamp(0, 100)
-          .toDouble();
+    candidates.sort(
+          (
+          CrowdHour a,
+          CrowdHour b,
+          ) =>
+          a.score.compareTo(
+            b.score,
+          ),
+    );
 
-      if (value <= 5) {
-        switch (value.round()) {
-          case 0:
-            return 10;
-          case 1:
-            return 25;
-          case 2:
-            return 40;
-          case 3:
-            return 55;
-          case 4:
-            return 75;
-          case 5:
-            return 90;
+    return candidates.first;
+  }
+
+  // ============================================================
+  // BEST VISIT WINDOW
+  // ============================================================
+
+  CrowdVisitWindow? getBestVisitWindow(
+      CrowdDayResult result, {
+        int windowHours = 2,
+        int earliestHour = 7,
+        int latestHour = 22,
+      }) {
+    final List<CrowdHour> candidates =
+    result.hours
+        .where(
+          (CrowdHour hour) {
+        if (hour.isNextDay) {
+          return false;
+        }
+
+        if (hour.hour <
+            earliestHour ||
+            hour.hour >
+                latestHour) {
+          return false;
+        }
+
+        return hour.score > 0;
+      },
+    ).toList()
+      ..sort(
+            (
+            CrowdHour a,
+            CrowdHour b,
+            ) =>
+            a.hour.compareTo(
+              b.hour,
+            ),
+      );
+
+    if (candidates.isEmpty) {
+      return null;
+    }
+
+    if (windowHours <= 1 ||
+        candidates.length == 1) {
+      final CrowdHour? best =
+      getBestHour(
+        result,
+        earliestHour:
+        earliestHour,
+        latestHour:
+        latestHour,
+      );
+
+      if (best == null) {
+        return null;
+      }
+
+      return CrowdVisitWindow(
+        startHour:
+        best.hour,
+        endHour:
+        (best.hour + 1) %
+            24,
+        averageScore:
+        best.score,
+      );
+    }
+
+    CrowdVisitWindow? bestWindow;
+
+    for (int i = 0;
+    i <=
+        candidates.length -
+            windowHours;
+    i++) {
+      final List<CrowdHour> slice =
+      candidates.sublist(
+        i,
+        i + windowHours,
+      );
+
+      bool consecutive = true;
+
+      for (int j = 1;
+      j < slice.length;
+      j++) {
+        if (slice[j].hour !=
+            slice[j - 1].hour + 1) {
+          consecutive = false;
+          break;
         }
       }
 
-      return value;
+      if (!consecutive) {
+        continue;
+      }
+
+      final double average =
+          slice.fold<double>(
+            0,
+                (
+                double total,
+                CrowdHour hour,
+                ) =>
+            total +
+                hour.score,
+          ) /
+              slice.length;
+
+      final CrowdVisitWindow candidate =
+      CrowdVisitWindow(
+        startHour:
+        slice.first.hour,
+        endHour:
+        (slice.last.hour + 1) %
+            24,
+        averageScore:
+        average,
+      );
+
+      if (bestWindow == null ||
+          candidate.averageScore <
+              bestWindow
+                  .averageScore) {
+        bestWindow =
+            candidate;
+      }
     }
 
-    return 50;
+    return bestWindow;
   }
 
-  String _crowdLevel(
-      double score,
-      String intensityText,
-      ) {
-    final text =
-    intensityText
-        .toLowerCase();
-
-    if (text.contains(
-      'very busy',
-    ) ||
-        text.contains('busy')) {
-      return 'High';
-    }
-
-    if (text.contains('quiet') ||
-        text.contains(
-          'not busy',
-        )) {
-      return 'Low';
-    }
-
-    if (score <= 30) {
-      return 'Low';
-    }
-
-    if (score <= 60) {
-      return 'Moderate';
-    }
-
-    return 'High';
-  }
+  // ============================================================
+  // PLANNER COMPATIBILITY
+  // ============================================================
 
   double getPlannerCrowdScore(
       CrowdResult? result,
@@ -467,6 +810,90 @@ class CrowdService {
 
     return 100 -
         result.crowdScore;
+  }
+
+  // ============================================================
+  // HELPERS
+  // ============================================================
+
+  Map<String, dynamic> _readVenueInfo(
+      Map<String, dynamic> json,
+      ) {
+    final dynamic raw =
+    json['venue_info'];
+
+    if (raw is Map) {
+      return Map<String, dynamic>.from(
+        raw,
+      );
+    }
+
+    return <String, dynamic>{};
+  }
+
+  String _readVenueId(
+      Map<String, dynamic> json,
+      ) {
+    final Map<String, dynamic>
+    venueInfo =
+    _readVenueInfo(
+      json,
+    );
+
+    final String fromVenueInfo =
+        venueInfo['venue_id']
+            ?.toString()
+            .trim() ??
+            '';
+
+    if (fromVenueInfo.isNotEmpty) {
+      return fromVenueInfo;
+    }
+
+    return json['venue_id']
+        ?.toString()
+        .trim() ??
+        '';
+  }
+
+  String _firstNonEmpty(
+      List<dynamic> values,
+      ) {
+    for (final dynamic value
+    in values) {
+      final String text =
+          value
+              ?.toString()
+              .trim() ??
+              '';
+
+      if (text.isNotEmpty) {
+        return text;
+      }
+    }
+
+    return '';
+  }
+
+  String _buildAddress({
+    required String? address,
+    required String? city,
+  }) {
+    final String cleanAddress =
+        address?.trim() ?? '';
+
+    final String cleanCity =
+        city?.trim() ?? '';
+
+    if (cleanAddress.isNotEmpty) {
+      return cleanAddress;
+    }
+
+    if (cleanCity.isNotEmpty) {
+      return '$cleanCity, Malaysia';
+    }
+
+    return '';
   }
 
   double? _toNullableDouble(
@@ -485,53 +912,136 @@ class CrowdService {
     );
   }
 
-  int _toInt(
-      dynamic value, {
-        int fallback = 0,
-      }) {
-    if (value is num) {
-      return value.toInt();
+  String _levelFromScore(
+      double score,
+      ) {
+    if (score <= 30) {
+      return 'Low';
     }
 
-    return int.tryParse(
-      value?.toString() ?? '',
-    ) ??
-        fallback;
+    if (score <= 60) {
+      return 'Moderate';
+    }
+
+    return 'High';
+  }
+
+  String _weekdayName(
+      int weekday,
+      ) {
+    switch (weekday) {
+      case DateTime.monday:
+        return 'Monday';
+
+      case DateTime.tuesday:
+        return 'Tuesday';
+
+      case DateTime.wednesday:
+        return 'Wednesday';
+
+      case DateTime.thursday:
+        return 'Thursday';
+
+      case DateTime.friday:
+        return 'Friday';
+
+      case DateTime.saturday:
+        return 'Saturday';
+
+      case DateTime.sunday:
+        return 'Sunday';
+
+      default:
+        return '';
+    }
   }
 
   String _shortBody(
       String body,
       ) {
-    final trimmed =
+    final String trimmed =
     body.trim();
 
-    if (trimmed.length <= 250) {
+    if (trimmed.length <= 1200) {
       return trimmed;
     }
 
-    return '${trimmed.substring(0, 250)}...';
+    return '${trimmed.substring(0, 1200)}...';
   }
 
-  void _debugPrintCrowd(
+  void _log(
       String message,
       ) {
-    assert(() {
-      // ignore: avoid_print
-      print(
+    if (kDebugMode) {
+      debugPrint(
         '[CrowdService] $message',
       );
-      return true;
-    }());
+    }
   }
 }
+
+// ============================================================
+// FULL DAY RESULT
+// ============================================================
+
+class CrowdDayResult {
+  final String venueId;
+  final String venueName;
+  final String venueAddress;
+
+  final String dayText;
+  final int dayInt;
+
+  final List<CrowdHour> hours;
+
+  final DateTime fetchedAt;
+
+  const CrowdDayResult({
+    required this.venueId,
+    required this.venueName,
+    required this.venueAddress,
+    required this.dayText,
+    required this.dayInt,
+    required this.hours,
+    required this.fetchedAt,
+  });
+}
+
+// ============================================================
+// ONE HOUR
+// ============================================================
+
+class CrowdHour {
+  final int hour;
+  final double score;
+  final String level;
+
+  final bool isNextDay;
+
+  const CrowdHour({
+    required this.hour,
+    required this.score,
+    required this.level,
+    required this.isNextDay,
+  });
+}
+
+// ============================================================
+// PLANNER / SINGLE HOUR RESULT
+//
+// Keep this because itinerary_planner_service.dart still uses it.
+// ============================================================
 
 class CrowdResult {
   final double crowdScore;
   final String crowdLevel;
   final String intensityText;
+
   final int hour;
   final int dayOfWeek;
+
   final String source;
+
   final DateTime fetchedAt;
 
   const CrowdResult({
@@ -544,12 +1054,12 @@ class CrowdResult {
     required this.fetchedAt,
   });
 
-  Map<String, dynamic>
-  toDatabaseMap({
+  Map<String, dynamic> toDatabaseMap({
     required String placeId,
   }) {
     return {
-      'place_id': placeId,
+      'place_id':
+      placeId,
       'day_of_week':
       dayOfWeek,
       'hour_of_day':
@@ -558,12 +1068,79 @@ class CrowdResult {
       crowdScore,
       'crowd_level':
       crowdLevel,
-      'source': source,
-      'is_live': false,
+      'source':
+      source,
+      'is_live':
+      false,
       'fetched_at':
       fetchedAt
           .toUtc()
           .toIso8601String(),
     };
+  }
+
+  @override
+  String toString() {
+    return 'CrowdResult('
+        'crowdScore: $crowdScore, '
+        'crowdLevel: $crowdLevel, '
+        'hour: $hour, '
+        'dayOfWeek: $dayOfWeek, '
+        'source: $source'
+        ')';
+  }
+}
+
+// ============================================================
+// RECOMMENDED WINDOW
+// ============================================================
+
+class CrowdVisitWindow {
+  final int startHour;
+  final int endHour;
+
+  final double averageScore;
+
+  const CrowdVisitWindow({
+    required this.startHour,
+    required this.endHour,
+    required this.averageScore,
+  });
+}
+
+// ============================================================
+// EXCEPTION
+// ============================================================
+
+class CrowdServiceException
+    implements Exception {
+  final String message;
+
+  const CrowdServiceException(
+      this.message,
+      );
+
+  @override
+  String toString() =>
+      message;
+}
+
+// ============================================================
+// SMALL ITERABLE HELPER
+//
+// Avoid requiring collection package just for firstOrNull.
+// ============================================================
+
+extension _FirstOrNullExtension<T>
+on Iterable<T> {
+  T? get firstOrNull {
+    final Iterator<T> iterator =
+        this.iterator;
+
+    if (!iterator.moveNext()) {
+      return null;
+    }
+
+    return iterator.current;
   }
 }
