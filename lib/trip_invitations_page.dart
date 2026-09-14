@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:mobile_scanner/mobile_scanner.dart';
 
 import '../services/trip_collaboration_service.dart';
 import 'upcoming_trips_page.dart';
@@ -40,8 +42,19 @@ class _TripInvitationsPageState
   final FocusNode codeFocus =
   FocusNode();
 
+  final MobileScannerController
+  scannerController =
+  MobileScannerController();
+
+  final ImagePicker imagePicker =
+  ImagePicker();
+
+  // 0 = Code, 1 = QR
+  int selectedJoinMethod = 0;
+
   bool loading = true;
   bool joiningByCode = false;
+  bool joiningByQr = false;
   String? error;
 
   List<PendingTripFriendInvite>
@@ -57,6 +70,7 @@ class _TripInvitationsPageState
   void dispose() {
     codeController.dispose();
     codeFocus.dispose();
+    scannerController.dispose();
     super.dispose();
   }
 
@@ -273,13 +287,370 @@ class _TripInvitationsPageState
       }
 
       _message(
-        'Unable to join trip: $e',
+        _cleanJoinError(
+          e,
+        ),
       );
     } finally {
       if (mounted) {
         setState(() {
           joiningByCode = false;
         });
+      }
+    }
+  }
+
+
+  // =========================================================
+  // QR JOIN
+  // =========================================================
+
+  String? _extractInviteCodeFromQr(
+      String rawValue,
+      ) {
+    final clean =
+    rawValue.trim();
+
+    if (clean.isEmpty) {
+      return null;
+    }
+
+    // QR can contain only the 6-character invite code.
+    final directCode =
+    clean.toUpperCase();
+
+    if (RegExp(
+      r'^[A-Z0-9]{6}$',
+    ).hasMatch(
+      directCode,
+    )) {
+      return directCode;
+    }
+
+    // Also support a future deep-link / URL QR such as:
+    // malaysiago://trip/invite/ABC123
+    // https://.../trip/invite?code=ABC123
+    try {
+      final uri =
+      Uri.parse(
+        clean,
+      );
+
+      final queryCode =
+      uri.queryParameters[
+      'code']
+          ?.trim()
+          .toUpperCase();
+
+      if (queryCode != null &&
+          RegExp(
+            r'^[A-Z0-9]{6}$',
+          ).hasMatch(
+            queryCode,
+          )) {
+        return queryCode;
+      }
+
+      if (uri.pathSegments.isNotEmpty) {
+        final lastSegment =
+        uri.pathSegments.last
+            .trim()
+            .toUpperCase();
+
+        if (RegExp(
+          r'^[A-Z0-9]{6}$',
+        ).hasMatch(
+          lastSegment,
+        )) {
+          return lastSegment;
+        }
+      }
+    } catch (_) {}
+
+    return null;
+  }
+
+  Future<void> _handleQrDetect(
+      BarcodeCapture capture,
+      ) async {
+    if (selectedJoinMethod != 1 ||
+        joiningByQr ||
+        capture.barcodes.isEmpty) {
+      return;
+    }
+
+    final rawValue =
+        capture.barcodes.first.rawValue;
+
+    if (rawValue == null ||
+        rawValue.trim().isEmpty) {
+      return;
+    }
+
+    final code =
+    _extractInviteCodeFromQr(
+      rawValue,
+    );
+
+    if (code == null) {
+      _message(
+        'This QR code is not a valid trip invitation.',
+      );
+      return;
+    }
+
+    await _joinWithScannedCode(
+      code,
+    );
+  }
+
+  Future<void> _scanQrFromGallery() async {
+    if (joiningByQr) {
+      return;
+    }
+
+    try {
+      final XFile? image =
+      await imagePicker.pickImage(
+        source:
+        ImageSource.gallery,
+      );
+
+      if (image == null) {
+        return;
+      }
+
+      if (!mounted) {
+        return;
+      }
+
+      setState(() {
+        joiningByQr = true;
+      });
+
+      // Pause the live camera while analysing the selected image.
+      try {
+        await scannerController.stop();
+      } catch (_) {}
+
+      final BarcodeCapture? capture =
+      await scannerController
+          .analyzeImage(
+        image.path,
+        formats: const [
+          BarcodeFormat.qrCode,
+        ],
+      );
+
+      if (!mounted) {
+        return;
+      }
+
+      if (capture == null ||
+          capture.barcodes.isEmpty) {
+        _message(
+          'No QR code was found in this image.',
+        );
+        return;
+      }
+
+      String? code;
+
+      for (final barcode
+      in capture.barcodes) {
+        final rawValue =
+            barcode.rawValue;
+
+        if (rawValue == null ||
+            rawValue.trim().isEmpty) {
+          continue;
+        }
+
+        code =
+            _extractInviteCodeFromQr(
+              rawValue,
+            );
+
+        if (code != null) {
+          break;
+        }
+      }
+
+      if (code == null) {
+        _message(
+          'This image does not contain a valid trip invitation QR code.',
+        );
+        return;
+      }
+
+      // Let the common method manage the loading state from here.
+      setState(() {
+        joiningByQr = false;
+      });
+
+      await _joinWithScannedCode(
+        code,
+      );
+    } catch (e) {
+      if (!mounted) {
+        return;
+      }
+
+      _message(
+        'Unable to scan image: $e',
+      );
+    } finally {
+      if (mounted &&
+          joiningByQr) {
+        setState(() {
+          joiningByQr = false;
+        });
+      }
+
+      if (mounted &&
+          selectedJoinMethod == 1 &&
+          !joiningByQr) {
+        try {
+          await scannerController.start();
+        } catch (_) {}
+      }
+    }
+  }
+
+  Future<void> _joinWithScannedCode(
+      String code,
+      ) async {
+    if (joiningByQr) {
+      return;
+    }
+
+    if (!mounted) {
+      return;
+    }
+
+    setState(() {
+      joiningByQr = true;
+    });
+
+    // Stop scanning while the confirmation dialog is open.
+    try {
+      await scannerController.stop();
+    } catch (_) {}
+
+    try {
+      final bool? confirmed =
+      await showDialog<bool>(
+        context: context,
+        builder: (
+            dialogContext,
+            ) {
+          return AlertDialog(
+            shape:
+            RoundedRectangleBorder(
+              borderRadius:
+              BorderRadius.circular(
+                22,
+              ),
+            ),
+            title:
+            const Text(
+              'Join this trip?',
+              style:
+              TextStyle(
+                color: navy,
+                fontWeight:
+                FontWeight.w900,
+              ),
+            ),
+            content:
+            Text(
+              'Use the scanned trip code $code to join this shared trip?',
+              style:
+              const TextStyle(
+                color: textGrey,
+                height: 1.4,
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () =>
+                    Navigator.pop(
+                      dialogContext,
+                      false,
+                    ),
+                child:
+                const Text(
+                  'Cancel',
+                ),
+              ),
+              ElevatedButton(
+                onPressed: () =>
+                    Navigator.pop(
+                      dialogContext,
+                      true,
+                    ),
+                style:
+                ElevatedButton.styleFrom(
+                  backgroundColor:
+                  blue,
+                  foregroundColor:
+                  Colors.white,
+                ),
+                child:
+                const Text(
+                  'Join Trip',
+                ),
+              ),
+            ],
+          );
+        },
+      );
+
+      if (confirmed != true ||
+          !mounted) {
+        return;
+      }
+
+      await service.joinByInviteCode(
+        code,
+      );
+
+      if (!mounted) {
+        return;
+      }
+
+      _message(
+        'Trip joined successfully! ✨',
+      );
+
+      await _load();
+
+      if (!mounted) {
+        return;
+      }
+
+      await _openUpcomingTrips();
+    } catch (e) {
+      if (!mounted) {
+        return;
+      }
+
+      _message(
+        _cleanJoinError(
+          e,
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() {
+          joiningByQr = false;
+        });
+
+        if (selectedJoinMethod == 1) {
+          try {
+            await scannerController.start();
+          } catch (_) {}
+        }
       }
     }
   }
@@ -291,6 +662,57 @@ class _TripInvitationsPageState
         builder: (_) =>
         const UpcomingTripsPage(),
       ),
+    );
+  }
+
+  String _cleanJoinError(
+      Object error,
+      ) {
+    final String text =
+    error.toString();
+
+    if (text.contains(
+      'You are already the owner of this trip.',
+    )) {
+      return 'You are already the owner of this trip.';
+    }
+
+    if (text.contains(
+      'You have already joined this trip.',
+    )) {
+      return 'You have already joined this trip.';
+    }
+
+    if (text.contains(
+      'This invite code is invalid or has expired.',
+    )) {
+      return 'This invite code is invalid or has expired.';
+    }
+
+    if (text.contains(
+      'Trip not found.',
+    )) {
+      return 'Trip not found.';
+    }
+
+    if (text.contains(
+      'Please login first.',
+    )) {
+      return 'Please login first.';
+    }
+
+    return text
+        .replaceFirst(
+      'Bad state: ',
+      '',
+    )
+        .replaceFirst(
+      'StateError: ',
+      '',
+    )
+        .replaceFirst(
+      'Exception: ',
+      '',
     );
   }
 
@@ -370,7 +792,8 @@ class _TripInvitationsPageState
       const EdgeInsets.all(
         18,
       ),
-      decoration: BoxDecoration(
+      decoration:
+      BoxDecoration(
         gradient:
         const LinearGradient(
           begin:
@@ -390,7 +813,8 @@ class _TripInvitationsPageState
         BorderRadius.circular(
           24,
         ),
-        border: Border.all(
+        border:
+        Border.all(
           color:
           const Color(
             0xFFDDE8FF,
@@ -411,7 +835,8 @@ class _TripInvitationsPageState
           ),
         ],
       ),
-      child: Column(
+      child:
+      Column(
         crossAxisAlignment:
         CrossAxisAlignment.start,
         children: [
@@ -424,19 +849,23 @@ class _TripInvitationsPageState
                   0xFFE4EEFF,
                 ),
                 child: Icon(
-                  Icons.key_rounded,
+                  Icons
+                      .group_add_rounded,
                   color: blue,
                 ),
               ),
-              SizedBox(width: 12),
+              SizedBox(
+                width: 12,
+              ),
               Expanded(
                 child: Column(
                   crossAxisAlignment:
                   CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Join with Trip Code',
-                      style: TextStyle(
+                      'Join a Shared Trip',
+                      style:
+                      TextStyle(
                         color: navy,
                         fontSize: 17,
                         fontWeight:
@@ -447,8 +876,9 @@ class _TripInvitationsPageState
                       height: 3,
                     ),
                     Text(
-                      'Enter the code shared by the trip owner.',
-                      style: TextStyle(
+                      'Use a trip code or scan the owner’s QR code.',
+                      style:
+                      TextStyle(
                         color: textGrey,
                         fontSize: 11.5,
                       ),
@@ -458,168 +888,632 @@ class _TripInvitationsPageState
               ),
             ],
           ),
+
           const SizedBox(
             height: 16,
           ),
-          TextField(
-            controller:
-            codeController,
-            focusNode: codeFocus,
-            enabled:
-            !joiningByCode,
-            textCapitalization:
-            TextCapitalization
-                .characters,
-            textInputAction:
-            TextInputAction.done,
-            maxLength: 6,
-            inputFormatters: [
-              FilteringTextInputFormatter
-                  .allow(
-                RegExp(
-                  r'[A-Za-z0-9]',
-                ),
-              ),
-              UpperCaseTextFormatter(),
-            ],
-            onSubmitted: (_) {
-              if (!joiningByCode) {
-                _joinWithCode();
-              }
-            },
-            style:
-            const TextStyle(
-              color: navy,
-              fontSize: 19,
-              letterSpacing: 5,
-              fontWeight:
-              FontWeight.w900,
+
+          // =====================================================
+          // CODE / QR TABS
+          // =====================================================
+
+          Container(
+            height: 45,
+            padding:
+            const EdgeInsets.all(
+              4,
             ),
             decoration:
-            InputDecoration(
-              counterText: '',
-              hintText: 'ABC123',
-              hintStyle:
-              const TextStyle(
-                color:
-                Color(
-                  0xFFAEB7C9,
-                ),
-                letterSpacing: 4,
+            BoxDecoration(
+              color:
+              const Color(
+                0xFFEAF0FA,
               ),
-              filled: true,
-              fillColor:
-              Colors.white,
-              prefixIcon:
-              const Icon(
-                Icons
-                    .confirmation_number_outlined,
-                color: blue,
-              ),
-              border:
-              OutlineInputBorder(
-                borderRadius:
-                BorderRadius.circular(
-                  17,
-                ),
-                borderSide:
-                const BorderSide(
-                  color:
-                  Color(
-                    0xFFDDE4EF,
-                  ),
-                ),
-              ),
-              enabledBorder:
-              OutlineInputBorder(
-                borderRadius:
-                BorderRadius.circular(
-                  17,
-                ),
-                borderSide:
-                const BorderSide(
-                  color:
-                  Color(
-                    0xFFDDE4EF,
-                  ),
-                ),
-              ),
-              focusedBorder:
-              OutlineInputBorder(
-                borderRadius:
-                BorderRadius.circular(
-                  17,
-                ),
-                borderSide:
-                const BorderSide(
-                  color: blue,
-                  width: 1.6,
-                ),
+              borderRadius:
+              BorderRadius.circular(
+                15,
               ),
             ),
-          ),
-          const SizedBox(
-            height: 12,
-          ),
-          SizedBox(
-            width:
-            double.infinity,
-            height: 49,
             child:
-            ElevatedButton.icon(
-              onPressed:
-              joiningByCode
-                  ? null
-                  : _joinWithCode,
-              icon:
-              joiningByCode
-                  ? const SizedBox(
-                width: 18,
-                height: 18,
-                child:
-                CircularProgressIndicator(
-                  strokeWidth: 2,
-                  color:
-                  Colors.white,
-                ),
-              )
-                  : const Icon(
-                Icons
-                    .group_add_rounded,
-              ),
-              label: Text(
-                joiningByCode
-                    ? 'Joining Trip...'
-                    : 'Join Trip',
-              ),
-              style:
-              ElevatedButton.styleFrom(
-                backgroundColor:
-                blue,
-                foregroundColor:
-                Colors.white,
-                disabledBackgroundColor:
-                const Color(
-                  0xFFB7C8E9,
-                ),
-                shape:
-                RoundedRectangleBorder(
-                  borderRadius:
-                  BorderRadius.circular(
-                    17,
+            Row(
+              children: [
+                Expanded(
+                  child:
+                  _joinMethodTab(
+                    index: 0,
+                    icon:
+                    Icons
+                        .confirmation_number_outlined,
+                    label:
+                    'Trip Code',
                   ),
                 ),
-                textStyle:
-                const TextStyle(
-                  fontSize: 13,
-                  fontWeight:
-                  FontWeight.w900,
+                const SizedBox(
+                  width: 4,
                 ),
-              ),
+                Expanded(
+                  child:
+                  _joinMethodTab(
+                    index: 1,
+                    icon:
+                    Icons
+                        .qr_code_scanner_rounded,
+                    label:
+                    'Scan QR',
+                  ),
+                ),
+              ],
             ),
+          ),
+
+          const SizedBox(
+            height: 16,
+          ),
+
+          AnimatedSwitcher(
+            duration:
+            const Duration(
+              milliseconds: 220,
+            ),
+            child:
+            selectedJoinMethod == 0
+                ? _codeJoinContent()
+                : _qrJoinContent(),
           ),
         ],
       ),
+    );
+  }
+
+  Widget _joinMethodTab({
+    required int index,
+    required IconData icon,
+    required String label,
+  }) {
+    final bool selected =
+        selectedJoinMethod ==
+            index;
+
+    return InkWell(
+      onTap:
+      joiningByCode ||
+          joiningByQr
+          ? null
+          : () async {
+        if (selectedJoinMethod ==
+            index) {
+          return;
+        }
+
+        if (selectedJoinMethod == 1) {
+          try {
+            await scannerController.stop();
+          } catch (_) {}
+        }
+
+        if (!mounted) {
+          return;
+        }
+
+        setState(() {
+          selectedJoinMethod =
+              index;
+        });
+
+        if (index == 1) {
+          codeFocus.unfocus();
+
+          try {
+            await scannerController.start();
+          } catch (_) {}
+        }
+      },
+      borderRadius:
+      BorderRadius.circular(
+        12,
+      ),
+      child:
+      AnimatedContainer(
+        duration:
+        const Duration(
+          milliseconds: 180,
+        ),
+        alignment:
+        Alignment.center,
+        decoration:
+        BoxDecoration(
+          color:
+          selected
+              ? Colors.white
+              : Colors.transparent,
+          borderRadius:
+          BorderRadius.circular(
+            12,
+          ),
+          boxShadow:
+          selected
+              ? [
+            BoxShadow(
+              color:
+              navy.withOpacity(
+                .07,
+              ),
+              blurRadius: 7,
+              offset:
+              const Offset(
+                0,
+                2,
+              ),
+            ),
+          ]
+              : const [],
+        ),
+        child:
+        Row(
+          mainAxisAlignment:
+          MainAxisAlignment.center,
+          children: [
+            Icon(
+              icon,
+              size: 17,
+              color:
+              selected
+                  ? blue
+                  : textGrey,
+            ),
+            const SizedBox(
+              width: 6,
+            ),
+            Text(
+              label,
+              style:
+              TextStyle(
+                color:
+                selected
+                    ? navy
+                    : textGrey,
+                fontSize: 11.5,
+                fontWeight:
+                selected
+                    ? FontWeight.w900
+                    : FontWeight.w700,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _codeJoinContent() {
+    return Column(
+      key:
+      const ValueKey(
+        'trip-code-tab',
+      ),
+      children: [
+        TextField(
+          controller:
+          codeController,
+          focusNode:
+          codeFocus,
+          enabled:
+          !joiningByCode,
+          textCapitalization:
+          TextCapitalization
+              .characters,
+          textInputAction:
+          TextInputAction.done,
+          maxLength: 6,
+          inputFormatters: [
+            FilteringTextInputFormatter
+                .allow(
+              RegExp(
+                r'[A-Za-z0-9]',
+              ),
+            ),
+            UpperCaseTextFormatter(),
+          ],
+          onSubmitted: (_) {
+            if (!joiningByCode) {
+              _joinWithCode();
+            }
+          },
+          style:
+          const TextStyle(
+            color: navy,
+            fontSize: 19,
+            letterSpacing: 5,
+            fontWeight:
+            FontWeight.w900,
+          ),
+          decoration:
+          InputDecoration(
+            counterText: '',
+            hintText: 'ABC123',
+            hintStyle:
+            const TextStyle(
+              color:
+              Color(
+                0xFFAEB7C9,
+              ),
+              letterSpacing: 4,
+            ),
+            filled: true,
+            fillColor:
+            Colors.white,
+            prefixIcon:
+            const Icon(
+              Icons
+                  .key_rounded,
+              color: blue,
+            ),
+            border:
+            OutlineInputBorder(
+              borderRadius:
+              BorderRadius.circular(
+                17,
+              ),
+              borderSide:
+              const BorderSide(
+                color:
+                Color(
+                  0xFFDDE4EF,
+                ),
+              ),
+            ),
+            enabledBorder:
+            OutlineInputBorder(
+              borderRadius:
+              BorderRadius.circular(
+                17,
+              ),
+              borderSide:
+              const BorderSide(
+                color:
+                Color(
+                  0xFFDDE4EF,
+                ),
+              ),
+            ),
+            focusedBorder:
+            OutlineInputBorder(
+              borderRadius:
+              BorderRadius.circular(
+                17,
+              ),
+              borderSide:
+              const BorderSide(
+                color: blue,
+                width: 1.6,
+              ),
+            ),
+          ),
+        ),
+
+        const SizedBox(
+          height: 12,
+        ),
+
+        SizedBox(
+          width:
+          double.infinity,
+          height: 49,
+          child:
+          ElevatedButton.icon(
+            onPressed:
+            joiningByCode
+                ? null
+                : _joinWithCode,
+            icon:
+            joiningByCode
+                ? const SizedBox(
+              width: 18,
+              height: 18,
+              child:
+              CircularProgressIndicator(
+                strokeWidth: 2,
+                color:
+                Colors.white,
+              ),
+            )
+                : const Icon(
+              Icons
+                  .group_add_rounded,
+            ),
+            label:
+            Text(
+              joiningByCode
+                  ? 'Joining Trip...'
+                  : 'Join Trip',
+            ),
+            style:
+            ElevatedButton.styleFrom(
+              backgroundColor:
+              blue,
+              foregroundColor:
+              Colors.white,
+              disabledBackgroundColor:
+              const Color(
+                0xFFB7C8E9,
+              ),
+              shape:
+              RoundedRectangleBorder(
+                borderRadius:
+                BorderRadius.circular(
+                  17,
+                ),
+              ),
+              textStyle:
+              const TextStyle(
+                fontSize: 13,
+                fontWeight:
+                FontWeight.w900,
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _qrJoinContent() {
+    return Column(
+      key:
+      const ValueKey(
+        'trip-qr-tab',
+      ),
+      crossAxisAlignment:
+      CrossAxisAlignment.start,
+      children: [
+        Container(
+          width:
+          double.infinity,
+          height: 250,
+          clipBehavior:
+          Clip.antiAlias,
+          decoration:
+          BoxDecoration(
+            color:
+            const Color(
+              0xFF0D173B,
+            ),
+            borderRadius:
+            BorderRadius.circular(
+              20,
+            ),
+            border:
+            Border.all(
+              color:
+              const Color(
+                0xFFD9E4F7,
+              ),
+            ),
+          ),
+          child:
+          Stack(
+            fit:
+            StackFit.expand,
+            children: [
+              MobileScanner(
+                controller:
+                scannerController,
+                onDetect:
+                _handleQrDetect,
+              ),
+
+              Container(
+                decoration:
+                BoxDecoration(
+                  gradient:
+                  LinearGradient(
+                    begin:
+                    Alignment.topCenter,
+                    end:
+                    Alignment.bottomCenter,
+                    colors: [
+                      Colors.black
+                          .withOpacity(
+                        .08,
+                      ),
+                      Colors.transparent,
+                      Colors.black
+                          .withOpacity(
+                        .12,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+
+              Center(
+                child:
+                Container(
+                  width: 170,
+                  height: 170,
+                  decoration:
+                  BoxDecoration(
+                    borderRadius:
+                    BorderRadius.circular(
+                      22,
+                    ),
+                    border:
+                    Border.all(
+                      color:
+                      Colors.white,
+                      width: 2.2,
+                    ),
+                  ),
+                ),
+              ),
+
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: 4,
+                child:
+                Center(
+                  child:
+                  Container(
+                    padding:
+                    const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 7,
+                    ),
+                    decoration:
+                    BoxDecoration(
+                      color:
+                      const Color(
+                        0xCC07195B,
+                      ),
+                      borderRadius:
+                      BorderRadius.circular(
+                        20,
+                      ),
+                    ),
+                    child:
+                    Row(
+                      mainAxisSize:
+                      MainAxisSize.min,
+                      children: [
+                        if (joiningByQr) ...[
+                          const SizedBox(
+                            width: 13,
+                            height: 13,
+                            child:
+                            CircularProgressIndicator(
+                              strokeWidth: 1.8,
+                              color:
+                              Colors.white,
+                            ),
+                          ),
+                          const SizedBox(
+                            width: 7,
+                          ),
+                        ] else ...[
+                          const Icon(
+                            Icons
+                                .qr_code_scanner_rounded,
+                            size: 15,
+                            color:
+                            Colors.white,
+                          ),
+                          const SizedBox(
+                            width: 6,
+                          ),
+                        ],
+                        Text(
+                          joiningByQr
+                              ? 'Checking QR...'
+                              : 'Align the QR inside the frame',
+                          style:
+                          const TextStyle(
+                            color:
+                            Colors.white,
+                            fontSize: 10.5,
+                            fontWeight:
+                            FontWeight.w700,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+
+        const SizedBox(
+          height: 12,
+        ),
+
+        SizedBox(
+          width:
+          double.infinity,
+          height: 45,
+          child:
+          OutlinedButton.icon(
+            onPressed:
+            joiningByQr
+                ? null
+                : _scanQrFromGallery,
+            icon:
+            const Icon(
+              Icons
+                  .photo_library_outlined,
+              size: 18,
+            ),
+            label:
+            const Text(
+              'Scan from Gallery',
+            ),
+            style:
+            OutlinedButton.styleFrom(
+              foregroundColor:
+              blue,
+              backgroundColor:
+              Colors.white,
+              disabledForegroundColor:
+              const Color(
+                0xFF9FB3D8,
+              ),
+              side:
+              const BorderSide(
+                color:
+                Color(
+                  0xFFCFE0FA,
+                ),
+              ),
+              shape:
+              RoundedRectangleBorder(
+                borderRadius:
+                BorderRadius.circular(
+                  15,
+                ),
+              ),
+              textStyle:
+              const TextStyle(
+                fontSize: 11.5,
+                fontWeight:
+                FontWeight.w800,
+              ),
+            ),
+          ),
+        ),
+
+        const SizedBox(
+          height: 11,
+        ),
+
+        const Row(
+          crossAxisAlignment:
+          CrossAxisAlignment.start,
+          children: [
+            Icon(
+              Icons
+                  .info_outline_rounded,
+              size: 16,
+              color: blue,
+            ),
+            SizedBox(
+              width: 7,
+            ),
+            Expanded(
+              child: Text(
+                'Scan the QR code with your camera or choose a QR image '
+                    'from your gallery. You will be asked to confirm before joining.',
+                style:
+                TextStyle(
+                  color: textGrey,
+                  fontSize: 10.5,
+                  height: 1.45,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ],
     );
   }
 

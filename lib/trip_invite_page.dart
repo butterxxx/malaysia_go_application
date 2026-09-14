@@ -1,5 +1,14 @@
+import 'dart:io';
+import 'dart:typed_data';
+import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
+import 'package:image_gallery_saver_plus/image_gallery_saver_plus.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:qr_flutter/qr_flutter.dart';
+import 'package:share_plus/share_plus.dart';
 
 import '../services/trip_collaboration_service.dart';
 
@@ -36,6 +45,15 @@ class _TripInvitePageState extends State<TripInvitePage> {
   String? error;
   String inviteCode = '';
   String query = '';
+
+  // 0 = Invite Code, 1 = QR Code
+  int selectedShareMethod = 0;
+
+  bool savingQr = false;
+  bool sharingQr = false;
+
+  final GlobalKey qrBoundaryKey =
+  GlobalKey();
 
   List<TripInviteFriend> friends = [];
 
@@ -142,22 +160,187 @@ class _TripInvitePageState extends State<TripInvitePage> {
     _message('Invite code copied.');
   }
 
-  Future<void> _copyInvite() async {
-    if (inviteCode.isEmpty) return;
+  Future<void> _shareInviteCode() async {
+    if (inviteCode.isEmpty) {
+      return;
+    }
 
     final String message =
         'Join my ${widget.destination} trip on Malaysia Go! '
         'Invite code: $inviteCode';
 
-    await Clipboard.setData(
-      ClipboardData(
-        text: message,
-      ),
-    );
+    try {
+      await SharePlus.instance.share(
+        ShareParams(
+          text: message,
+          title: 'Malaysia Go Trip Invitation',
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
 
-    if (!mounted) return;
+      _message(
+        'Unable to share invite code: $e',
+      );
+    }
+  }
 
-    _message('Invite message copied.');
+  Future<Uint8List?> _captureQrImage() async {
+    if (inviteCode.isEmpty) {
+      return null;
+    }
+
+    try {
+      final boundary =
+      qrBoundaryKey.currentContext
+          ?.findRenderObject()
+      as RenderRepaintBoundary?;
+
+      if (boundary == null) {
+        return null;
+      }
+
+      final ui.Image image =
+      await boundary.toImage(
+        pixelRatio: 3,
+      );
+
+      final byteData =
+      await image.toByteData(
+        format:
+        ui.ImageByteFormat.png,
+      );
+
+      image.dispose();
+
+      return byteData
+          ?.buffer
+          .asUint8List();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> _saveQrToGallery() async {
+    if (inviteCode.isEmpty ||
+        savingQr) {
+      return;
+    }
+
+    setState(() {
+      savingQr = true;
+    });
+
+    try {
+      final Uint8List? bytes =
+      await _captureQrImage();
+
+      if (bytes == null) {
+        throw Exception(
+          'Unable to generate QR image.',
+        );
+      }
+
+      final result =
+      await ImageGallerySaverPlus
+          .saveImage(
+        bytes,
+        quality: 100,
+        name:
+        'malaysia_go_trip_${widget.tripId}_$inviteCode',
+      );
+
+      if (!mounted) return;
+
+      final bool success =
+          result is Map &&
+              result['isSuccess'] ==
+                  true;
+
+      if (success) {
+        _message(
+          'QR code saved to gallery.',
+        );
+      } else {
+        _message(
+          'Unable to save QR code to gallery.',
+        );
+      }
+    } catch (e) {
+      if (!mounted) return;
+
+      _message(
+        'Unable to save QR code: $e',
+      );
+    } finally {
+      if (mounted) {
+        setState(() {
+          savingQr = false;
+        });
+      }
+    }
+  }
+
+  Future<void> _shareQrImage() async {
+    if (inviteCode.isEmpty ||
+        sharingQr) {
+      return;
+    }
+
+    setState(() {
+      sharingQr = true;
+    });
+
+    try {
+      final Uint8List? bytes =
+      await _captureQrImage();
+
+      if (bytes == null) {
+        throw Exception(
+          'Unable to generate QR image.',
+        );
+      }
+
+      final directory =
+      await getTemporaryDirectory();
+
+      final file =
+      File(
+        '${directory.path}/malaysia_go_trip_$inviteCode.png',
+      );
+
+      await file.writeAsBytes(
+        bytes,
+        flush: true,
+      );
+
+      await SharePlus.instance.share(
+        ShareParams(
+          text:
+          'Join my ${widget.destination} trip on Malaysia Go! '
+              'Scan this QR code or use invite code $inviteCode.',
+          title:
+          'Malaysia Go Trip Invitation',
+          files: [
+            XFile(
+              file.path,
+            ),
+          ],
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+
+      _message(
+        'Unable to share QR code: $e',
+      );
+    } finally {
+      if (mounted) {
+        setState(() {
+          sharingQr = false;
+        });
+      }
+    }
   }
 
   Future<void> _inviteSelected() async {
@@ -433,35 +616,55 @@ class _TripInvitePageState extends State<TripInvitePage> {
   Widget _buildInviteCodeCard() {
     return Container(
       padding:
-      const EdgeInsets.all(17),
-      decoration: BoxDecoration(
-        color: Colors.white,
+      const EdgeInsets.all(
+        17,
+      ),
+      decoration:
+      BoxDecoration(
+        color:
+        Colors.white,
         borderRadius:
-        BorderRadius.circular(22),
+        BorderRadius.circular(
+          22,
+        ),
         border:
-        Border.all(color: border),
+        Border.all(
+          color: border,
+        ),
         boxShadow: [
           BoxShadow(
             color:
-            navy.withOpacity(.035),
+            navy.withOpacity(
+              .035,
+            ),
             blurRadius: 14,
             offset:
-            const Offset(0, 5),
+            const Offset(
+              0,
+              5,
+            ),
           ),
         ],
       ),
-      child: Column(
+      child:
+      Column(
+        crossAxisAlignment:
+        CrossAxisAlignment.start,
         children: [
           const Row(
             children: [
               Icon(
-                Icons.link_rounded,
+                Icons
+                    .share_rounded,
                 color: blue,
               ),
-              SizedBox(width: 8),
+              SizedBox(
+                width: 8,
+              ),
               Text(
-                'Share Invite Code',
-                style: TextStyle(
+                'Share Trip Invitation',
+                style:
+                TextStyle(
                   color: navy,
                   fontSize: 16,
                   fontWeight:
@@ -471,134 +674,665 @@ class _TripInvitePageState extends State<TripInvitePage> {
             ],
           ),
 
-          const SizedBox(height: 14),
+          const SizedBox(
+            height: 13,
+          ),
+
+          const Text(
+            'Let your friends join using an invite code or QR code.',
+            style:
+            TextStyle(
+              color: textGrey,
+              fontSize: 11.2,
+              height: 1.35,
+            ),
+          ),
+
+          const SizedBox(
+            height: 15,
+          ),
+
+          // =====================================================
+          // CODE / QR TABS
+          // =====================================================
 
           Container(
-            width: double.infinity,
+            height: 44,
             padding:
-            const EdgeInsets.symmetric(
-              vertical: 16,
+            const EdgeInsets.all(
+              4,
             ),
-            decoration: BoxDecoration(
-              gradient:
-              const LinearGradient(
-                colors: [
-                  Color(0xFFF4F7FF),
-                  Color(0xFFF8FBFF),
-                ],
+            decoration:
+            BoxDecoration(
+              color:
+              const Color(
+                0xFFF1F5FB,
               ),
               borderRadius:
               BorderRadius.circular(
-                16,
+                14,
               ),
             ),
-            child: Text(
-              inviteCode.isEmpty
-                  ? '------'
-                  : inviteCode,
-              textAlign:
-              TextAlign.center,
-              style: const TextStyle(
-                color: navy,
-                fontSize: 28,
-                letterSpacing: 6,
-                fontWeight:
-                FontWeight.w900,
-              ),
+            child:
+            Row(
+              children: [
+                Expanded(
+                  child:
+                  _buildShareMethodTab(
+                    index: 0,
+                    icon:
+                    Icons
+                        .confirmation_number_outlined,
+                    label:
+                    'Invite Code',
+                  ),
+                ),
+
+                const SizedBox(
+                  width: 4,
+                ),
+
+                Expanded(
+                  child:
+                  _buildShareMethodTab(
+                    index: 1,
+                    icon:
+                    Icons
+                        .qr_code_2_rounded,
+                    label:
+                    'QR Code',
+                  ),
+                ),
+              ],
             ),
           ),
 
-          const SizedBox(height: 13),
+          const SizedBox(
+            height: 15,
+          ),
 
-          Row(
-            children: [
-              Expanded(
-                child:
-                OutlinedButton.icon(
-                  onPressed:
-                  inviteCode.isEmpty
-                      ? null
-                      : _copyCode,
-                  icon: const Icon(
-                    Icons.copy_rounded,
-                    size: 18,
-                  ),
-                  label:
-                  const Text('Copy Code'),
-                  style:
-                  OutlinedButton.styleFrom(
-                    foregroundColor: navy,
-                    side:
-                    const BorderSide(
-                      color: navy,
-                      width: 1,
-                    ),
-                    minimumSize:
-                    const Size.fromHeight(
-                      48,
-                    ),
-                    shape:
-                    RoundedRectangleBorder(
-                      borderRadius:
-                      BorderRadius.circular(
-                        20,
-                      ),
-                    ),
-                    textStyle:
-                    const TextStyle(
-                      fontWeight:
-                      FontWeight.w700,
-                    ),
-                  ),
-                ),
-              ),
-
-              const SizedBox(width: 10),
-
-              Expanded(
-                child:
-                ElevatedButton.icon(
-                  onPressed:
-                  inviteCode.isEmpty
-                      ? null
-                      : _copyInvite,
-                  icon: const Icon(
-                    Icons.ios_share_rounded,
-                    size: 18,
-                  ),
-                  label:
-                  const Text(
-                    'Copy Invite',
-                  ),
-                  style:
-                  ElevatedButton.styleFrom(
-                    backgroundColor: blue,
-                    foregroundColor:
-                    Colors.white,
-                    elevation: 0,
-                    minimumSize:
-                    const Size.fromHeight(
-                      48,
-                    ),
-                    shape:
-                    RoundedRectangleBorder(
-                      borderRadius:
-                      BorderRadius.circular(
-                        20,
-                      ),
-                    ),
-                    textStyle:
-                    const TextStyle(
-                      fontWeight:
-                      FontWeight.w800,
-                    ),
-                  ),
-                ),
-              ),
-            ],
+          AnimatedSwitcher(
+            duration:
+            const Duration(
+              milliseconds: 200,
+            ),
+            child:
+            selectedShareMethod == 0
+                ? _buildInviteCodeContent()
+                : _buildQrShareContent(),
           ),
         ],
       ),
+    );
+  }
+
+  Widget _buildShareMethodTab({
+    required int index,
+    required IconData icon,
+    required String label,
+  }) {
+    final bool selected =
+        selectedShareMethod ==
+            index;
+
+    return InkWell(
+      onTap:
+      loading
+          ? null
+          : () {
+        if (selectedShareMethod ==
+            index) {
+          return;
+        }
+
+        setState(() {
+          selectedShareMethod =
+              index;
+        });
+      },
+      borderRadius:
+      BorderRadius.circular(
+        11,
+      ),
+      child:
+      AnimatedContainer(
+        duration:
+        const Duration(
+          milliseconds: 170,
+        ),
+        alignment:
+        Alignment.center,
+        decoration:
+        BoxDecoration(
+          color:
+          selected
+              ? Colors.white
+              : Colors.transparent,
+          borderRadius:
+          BorderRadius.circular(
+            11,
+          ),
+          boxShadow:
+          selected
+              ? [
+            BoxShadow(
+              color:
+              navy.withOpacity(
+                .055,
+              ),
+              blurRadius: 7,
+              offset:
+              const Offset(
+                0,
+                2,
+              ),
+            ),
+          ]
+              : const [],
+        ),
+        child:
+        Row(
+          mainAxisAlignment:
+          MainAxisAlignment.center,
+          children: [
+            Icon(
+              icon,
+              size: 17,
+              color:
+              selected
+                  ? blue
+                  : textGrey,
+            ),
+            const SizedBox(
+              width: 6,
+            ),
+            Text(
+              label,
+              style:
+              TextStyle(
+                color:
+                selected
+                    ? navy
+                    : textGrey,
+                fontSize: 11.2,
+                fontWeight:
+                selected
+                    ? FontWeight.w900
+                    : FontWeight.w700,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildInviteCodeContent() {
+    return Column(
+      key:
+      const ValueKey(
+        'invite-code-content',
+      ),
+      children: [
+        Container(
+          width:
+          double.infinity,
+          padding:
+          const EdgeInsets.symmetric(
+            vertical: 16,
+          ),
+          decoration:
+          BoxDecoration(
+            gradient:
+            const LinearGradient(
+              colors: [
+                Color(
+                  0xFFF4F7FF,
+                ),
+                Color(
+                  0xFFF8FBFF,
+                ),
+              ],
+            ),
+            borderRadius:
+            BorderRadius.circular(
+              16,
+            ),
+          ),
+          child:
+          Text(
+            inviteCode.isEmpty
+                ? '------'
+                : inviteCode,
+            textAlign:
+            TextAlign.center,
+            style:
+            const TextStyle(
+              color: navy,
+              fontSize: 28,
+              letterSpacing: 6,
+              fontWeight:
+              FontWeight.w900,
+            ),
+          ),
+        ),
+
+        const SizedBox(
+          height: 13,
+        ),
+
+        Row(
+          children: [
+            Expanded(
+              child:
+              OutlinedButton.icon(
+                onPressed:
+                inviteCode.isEmpty
+                    ? null
+                    : _copyCode,
+                icon:
+                const Icon(
+                  Icons.copy_rounded,
+                  size: 18,
+                ),
+                label:
+                const Text(
+                  'Copy Code',
+                ),
+                style:
+                OutlinedButton.styleFrom(
+                  foregroundColor:
+                  navy,
+                  side:
+                  const BorderSide(
+                    color: navy,
+                    width: 1,
+                  ),
+                  minimumSize:
+                  const Size.fromHeight(
+                    48,
+                  ),
+                  shape:
+                  RoundedRectangleBorder(
+                    borderRadius:
+                    BorderRadius.circular(
+                      20,
+                    ),
+                  ),
+                  textStyle:
+                  const TextStyle(
+                    fontWeight:
+                    FontWeight.w700,
+                  ),
+                ),
+              ),
+            ),
+
+            const SizedBox(
+              width: 10,
+            ),
+
+            Expanded(
+              child:
+              ElevatedButton.icon(
+                onPressed:
+                inviteCode.isEmpty
+                    ? null
+                    : _shareInviteCode,
+                icon:
+                const Icon(
+                  Icons
+                      .ios_share_rounded,
+                  size: 18,
+                ),
+                label:
+                const Text(
+                  'Share Code',
+                ),
+                style:
+                ElevatedButton.styleFrom(
+                  backgroundColor:
+                  blue,
+                  foregroundColor:
+                  Colors.white,
+                  elevation: 0,
+                  minimumSize:
+                  const Size.fromHeight(
+                    48,
+                  ),
+                  shape:
+                  RoundedRectangleBorder(
+                    borderRadius:
+                    BorderRadius.circular(
+                      20,
+                    ),
+                  ),
+                  textStyle:
+                  const TextStyle(
+                    fontWeight:
+                    FontWeight.w800,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _buildQrShareContent() {
+    return Column(
+      key:
+      const ValueKey(
+        'qr-share-content',
+      ),
+      children: [
+        RepaintBoundary(
+          key:
+          qrBoundaryKey,
+          child:
+          Container(
+            width:
+            double.infinity,
+            padding:
+            const EdgeInsets.fromLTRB(
+              20,
+              22,
+              20,
+              18,
+            ),
+            decoration:
+            BoxDecoration(
+              color:
+              Colors.white,
+              borderRadius:
+              BorderRadius.circular(
+                20,
+              ),
+              border:
+              Border.all(
+                color:
+                const Color(
+                  0xFFE4EAF3,
+                ),
+              ),
+            ),
+            child:
+            Column(
+              children: [
+                Container(
+                  padding:
+                  const EdgeInsets.all(
+                    13,
+                  ),
+                  decoration:
+                  BoxDecoration(
+                    color:
+                    Colors.white,
+                    borderRadius:
+                    BorderRadius.circular(
+                      18,
+                    ),
+                    border:
+                    Border.all(
+                      color:
+                      const Color(
+                        0xFFDDE6F6,
+                      ),
+                    ),
+                  ),
+                  child:
+                  inviteCode.isEmpty
+                      ? const SizedBox(
+                    width: 190,
+                    height: 190,
+                    child:
+                    Center(
+                      child:
+                      CircularProgressIndicator(
+                        strokeWidth: 2.2,
+                      ),
+                    ),
+                  )
+                      : QrImageView(
+                    data:
+                    inviteCode,
+                    version:
+                    QrVersions.auto,
+                    size: 190,
+                    gapless: true,
+                    backgroundColor:
+                    Colors.white,
+                  ),
+                ),
+
+                const SizedBox(
+                  height: 14,
+                ),
+
+                Text(
+                  'Malaysia Go Trip Invitation',
+                  textAlign:
+                  TextAlign.center,
+                  style:
+                  const TextStyle(
+                    color: navy,
+                    fontSize: 15,
+                    fontWeight:
+                    FontWeight.w900,
+                  ),
+                ),
+
+                const SizedBox(
+                  height: 4,
+                ),
+
+                Text(
+                  'Join the ${widget.destination} trip',
+                  textAlign:
+                  TextAlign.center,
+                  maxLines: 2,
+                  overflow:
+                  TextOverflow.ellipsis,
+                  style:
+                  const TextStyle(
+                    color: textGrey,
+                    fontSize: 10.8,
+                    fontWeight:
+                    FontWeight.w600,
+                  ),
+                ),
+
+                const SizedBox(
+                  height: 8,
+                ),
+
+                Container(
+                  padding:
+                  const EdgeInsets.symmetric(
+                    horizontal: 13,
+                    vertical: 7,
+                  ),
+                  decoration:
+                  BoxDecoration(
+                    color:
+                    const Color(
+                      0xFFF2F6FF,
+                    ),
+                    borderRadius:
+                    BorderRadius.circular(
+                      20,
+                    ),
+                  ),
+                  child:
+                  Text(
+                    inviteCode.isEmpty
+                        ? '------'
+                        : inviteCode,
+                    style:
+                    const TextStyle(
+                      color: blue,
+                      fontSize: 13,
+                      letterSpacing: 2.5,
+                      fontWeight:
+                      FontWeight.w900,
+                    ),
+                  ),
+                ),
+
+                const SizedBox(
+                  height: 8,
+                ),
+
+                const Text(
+                  'Scan this QR code in Malaysia Go to join the trip.',
+                  textAlign:
+                  TextAlign.center,
+                  style:
+                  TextStyle(
+                    color:
+                    Color(
+                      0xFF8A95AA,
+                    ),
+                    fontSize: 9.6,
+                    height: 1.35,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+
+        const SizedBox(
+          height: 13,
+        ),
+
+        Row(
+          children: [
+            Expanded(
+              child:
+              OutlinedButton.icon(
+                onPressed:
+                inviteCode.isEmpty ||
+                    savingQr
+                    ? null
+                    : _saveQrToGallery,
+                icon:
+                savingQr
+                    ? const SizedBox(
+                  width: 16,
+                  height: 16,
+                  child:
+                  CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: navy,
+                  ),
+                )
+                    : const Icon(
+                  Icons
+                      .download_rounded,
+                  size: 18,
+                ),
+                label:
+                Text(
+                  savingQr
+                      ? 'Saving...'
+                      : 'Save QR',
+                ),
+                style:
+                OutlinedButton.styleFrom(
+                  foregroundColor:
+                  navy,
+                  side:
+                  const BorderSide(
+                    color: navy,
+                    width: 1,
+                  ),
+                  minimumSize:
+                  const Size.fromHeight(
+                    48,
+                  ),
+                  shape:
+                  RoundedRectangleBorder(
+                    borderRadius:
+                    BorderRadius.circular(
+                      20,
+                    ),
+                  ),
+                  textStyle:
+                  const TextStyle(
+                    fontWeight:
+                    FontWeight.w700,
+                  ),
+                ),
+              ),
+            ),
+
+            const SizedBox(
+              width: 10,
+            ),
+
+            Expanded(
+              child:
+              ElevatedButton.icon(
+                onPressed:
+                inviteCode.isEmpty ||
+                    sharingQr
+                    ? null
+                    : _shareQrImage,
+                icon:
+                sharingQr
+                    ? const SizedBox(
+                  width: 16,
+                  height: 16,
+                  child:
+                  CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color:
+                    Colors.white,
+                  ),
+                )
+                    : const Icon(
+                  Icons
+                      .ios_share_rounded,
+                  size: 18,
+                ),
+                label:
+                Text(
+                  sharingQr
+                      ? 'Sharing...'
+                      : 'Share QR',
+                ),
+                style:
+                ElevatedButton.styleFrom(
+                  backgroundColor:
+                  blue,
+                  foregroundColor:
+                  Colors.white,
+                  elevation: 0,
+                  minimumSize:
+                  const Size.fromHeight(
+                    48,
+                  ),
+                  shape:
+                  RoundedRectangleBorder(
+                    borderRadius:
+                    BorderRadius.circular(
+                      20,
+                    ),
+                  ),
+                  textStyle:
+                  const TextStyle(
+                    fontWeight:
+                    FontWeight.w800,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ],
     );
   }
 
@@ -748,7 +1482,7 @@ class _TripInvitePageState extends State<TripInvitePage> {
             SizedBox(height: 5),
 
             Text(
-              'You can still share the invite code above.',
+              'You can still share the invite code or QR code above.',
               textAlign:
               TextAlign.center,
               style: TextStyle(
