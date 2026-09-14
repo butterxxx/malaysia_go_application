@@ -350,10 +350,10 @@ class _TravelQnaPageState
           ),
 
           Image.asset(
-            'assets/images/glossy_tiger_explorer_mascot.png',
+            'assets/images/qna_tiger.png',
 
-            width: 105,
-            height: 105,
+            width: 135,
+            height: 135,
 
             fit:
             BoxFit.contain,

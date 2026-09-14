@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../controllers/friends_controller.dart';
@@ -24,6 +26,8 @@ class _SearchFriendsPageState
   final TextEditingController
   searchController =
   TextEditingController();
+
+  Timer? _searchDebounce;
 
   static const Color navy =
   Color(0xFF102257);
@@ -59,6 +63,7 @@ class _SearchFriendsPageState
 
   @override
   void dispose() {
+    _searchDebounce?.cancel();
     searchController.dispose();
     super.dispose();
   }
@@ -68,11 +73,15 @@ class _SearchFriendsPageState
   // =========================================================
 
   Future<void> _search() async {
-    if (searchController.text
-        .trim()
-        .isEmpty) {
+    final keyword =
+    searchController.text.trim();
+
+    if (keyword.isEmpty) {
+      if (!mounted) return;
+
       setState(() {
         hasSearched = false;
+        searching = false;
         results = [];
       });
 
@@ -86,23 +95,66 @@ class _SearchFriendsPageState
 
     try {
       final data =
-      await controller
-          .searchTourists(
-        searchController.text,
+      await controller.searchTourists(
+        keyword,
       );
 
       if (!mounted) return;
 
-      setState(() {
-        results = data;
-      });
-    } finally {
-      if (!mounted) return;
+      // Ignore an old response if the user has already typed
+      // another keyword while this request was running.
+      if (searchController.text.trim() !=
+          keyword) {
+        return;
+      }
 
       setState(() {
+        results = data;
         searching = false;
       });
+    } catch (_) {
+      if (!mounted) return;
+
+      if (searchController.text.trim() ==
+          keyword) {
+        setState(() {
+          results = [];
+          searching = false;
+        });
+      }
     }
+  }
+
+  void _onSearchChanged(
+      String value,
+      ) {
+    _searchDebounce?.cancel();
+
+    final keyword = value.trim();
+
+    if (keyword.isEmpty) {
+      setState(() {
+        hasSearched = false;
+        searching = false;
+        results = [];
+      });
+
+      return;
+    }
+
+    // Immediately switch from recommendations to search mode.
+    setState(() {
+      hasSearched = true;
+    });
+
+    // Same idea as Community post search:
+    // wait briefly while the user is typing, then search automatically.
+    _searchDebounce = Timer(
+      const Duration(
+        milliseconds: 350,
+      ),
+      _search,
+    );
   }
 
   Future<void> _refreshRecommended() async {
@@ -154,18 +206,7 @@ class _SearchFriendsPageState
                     _search(),
 
                 onChanged:
-                    (value) {
-                  if (value
-                      .trim()
-                      .isEmpty) {
-                    setState(() {
-                      hasSearched =
-                      false;
-
-                      results = [];
-                    });
-                  }
-                },
+                _onSearchChanged,
 
                 decoration:
                 InputDecoration(

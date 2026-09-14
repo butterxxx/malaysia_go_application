@@ -81,6 +81,8 @@ dependencies:
   # Audio
   audioplayers: ^6.7.1
 
+  app_links: ^6.4.1
+
   path_provider: ^2.1.5
   image_gallery_saver_plus: ^5.1.1
 

@@ -556,23 +556,31 @@ class _FriendsPageState
               children: [
                 _header(),
 
-                const SizedBox(
-                  height: 14,
+                // Pull the search bar and all content below it slightly upward.
+                // The header/grass position is unchanged.
+                Transform.translate(
+                  offset: const Offset(
+                    0,
+                    -18,
+                  ),
+                  child: Column(
+                    children: [
+                      _searchBar(),
+
+                      const SizedBox(
+                        height: 16,
+                      ),
+
+                      _friendRequestSection(),
+
+                      const SizedBox(
+                        height: 16,
+                      ),
+
+                      _myFriendsSection(),
+                    ],
+                  ),
                 ),
-
-                _searchBar(),
-
-                const SizedBox(
-                  height: 16,
-                ),
-
-                _friendRequestSection(),
-
-                const SizedBox(
-                  height: 16,
-                ),
-
-                _myFriendsSection(),
               ],
             ),
           ),
@@ -586,197 +594,122 @@ class _FriendsPageState
   // =========================================================
 
   Widget _header() {
-    return SizedBox(
-      height:
-      175,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        // =====================================================
+        // TOP HEADER - MATCH TRAVEL Q&A POSITION
+        // =====================================================
+        SizedBox(
+          width: double.infinity,
+          height: 90,
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              const Text(
+                'Tourist Friends',
+                style: TextStyle(
+                  color: navy,
+                  fontSize: 23,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
 
-      child:
-      Stack(
-        children: [
-          Positioned(
-            right:
-            0,
-
-            bottom:
-            0,
-
-            child:
-            Image.asset(
-              'assets/images/grass2.png',
-
-              width:
-              190,
-
-              height:
-              65,
-
-              fit:
-              BoxFit.contain,
-
-              errorBuilder:
-                  (_, __, ___) =>
-              const SizedBox
-                  .shrink(),
-            ),
-          ),
-
-          Positioned(
-            right:
-            15,
-
-            bottom:
-            8,
-
-            child:
-            Image.asset(
-              'assets/images/glossy_tiger_explorer_mascot.png',
-
-              width:
-              125,
-
-              height:
-              125,
-
-              fit:
-              BoxFit.contain,
-
-              errorBuilder:
-                  (_, __, ___) =>
-              const SizedBox
-                  .shrink(),
-            ),
-          ),
-
-          // =================================================
-          // BACK BUTTON
-          // =================================================
-
-          Positioned(
-            left:
-            0,
-
-            top:
-            0,
-
-            child:
-            Container(
-              width:
-              46,
-
-              height:
-              46,
-
-              decoration:
-              BoxDecoration(
-                color:
-                Colors.white,
-
-                shape:
-                BoxShape.circle,
-
-                boxShadow: [
-                  BoxShadow(
-                    color:
-                    Colors.black
-                        .withValues(
-                      alpha:
-                      0.07,
-                    ),
-
-                    blurRadius:
-                    10,
-
-                    offset:
-                    const Offset(
-                      0,
-                      4,
+              Positioned(
+                left: 0,
+                child: Container(
+                  width: 46,
+                  height: 46,
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    shape: BoxShape.circle,
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(
+                          alpha: 0.07,
+                        ),
+                        blurRadius: 10,
+                        offset: const Offset(
+                          0,
+                          4,
+                        ),
+                      ),
+                    ],
+                  ),
+                  child: IconButton(
+                    onPressed: () {
+                      Navigator.maybePop(
+                        context,
+                      );
+                    },
+                    icon: const Icon(
+                      Icons.arrow_back_rounded,
+                      color: deepBlue,
                     ),
                   ),
-                ],
-              ),
-
-              child:
-              IconButton(
-                onPressed:
-                    () {
-                  Navigator.maybePop(
-                    context,
-                  );
-                },
-
-                icon:
-                const Icon(
-                  Icons
-                      .arrow_back_rounded,
-
-                  color:
-                  deepBlue,
                 ),
               ),
-            ),
+            ],
           ),
+        ),
 
-          const Positioned(
-            left:
-            8,
-
-            top:
-            65,
-
-            child:
-            Text(
-              'Tourist Friends',
-
-              style:
-              TextStyle(
-                color:
-                navy,
-
-                fontSize:
-                26,
-
-                fontWeight:
-                FontWeight.w800,
-              ),
-            ),
-          ),
-
-          const Positioned(
-            left:
-            8,
-
-            top:
-            105,
-
-            child:
-            SizedBox(
-              width:
-              245,
-
-              child:
-              Text(
-                'Connect with fellow explorers\n'
-                    'and share travel experiences! ✨',
-
-                style:
-                TextStyle(
-                  color:
-                  grey,
-
-                  fontSize:
-                  12,
-
-                  height:
-                  1.45,
-
-                  fontWeight:
-                  FontWeight.w500,
+        // =====================================================
+        // FRIENDS INTRO / MASCOT AREA
+        // =====================================================
+        SizedBox(
+          width: double.infinity,
+          height: 112,
+          child: Stack(
+            children: [
+              const Positioned(
+                left: 8,
+                top: 12,
+                child: SizedBox(
+                  width: 235,
+                  child: Text(
+                    'Connect with fellow explorers\n'
+                        'and share travel experiences! ✨',
+                    style: TextStyle(
+                      color: grey,
+                      fontSize: 12,
+                      height: 1.45,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
                 ),
               ),
-            ),
+
+              Positioned(
+                right: 80,
+                bottom: 5,
+                child: Image.asset(
+                  'assets/images/grass2.png',
+                  width: 190,
+                  height: 65,
+                  fit: BoxFit.contain,
+                  errorBuilder:
+                      (_, __, ___) =>
+                  const SizedBox.shrink(),
+                ),
+              ),
+
+              Positioned(
+                right: 0,
+                bottom: 3,
+                child: Image.asset(
+                  'assets/images/friends_tiger.png',
+                  width: 125,
+                  height: 125,
+                  fit: BoxFit.contain,
+                  errorBuilder:
+                      (_, __, ___) =>
+                  const SizedBox.shrink(),
+                ),
+              ),
+            ],
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 
