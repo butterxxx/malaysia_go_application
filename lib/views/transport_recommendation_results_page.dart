@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../models/transport_recommendation_model.dart';
 import '../utils/transport_module_colors.dart';
+import '../widgets/transport_recommendation_card.dart';
 import 'transportation_details_page.dart';
 
 class TransportRecommendationResultsPage extends StatefulWidget {
@@ -40,18 +41,18 @@ class _TransportRecommendationResultsPageState
 
   List<TransportRecommendationModel> get sortedResults {
     final List<TransportRecommendationModel> result =
-        List<TransportRecommendationModel>.from(widget.recommendations);
+    List<TransportRecommendationModel>.from(widget.recommendations);
 
     switch (sortBy) {
       case 'Fastest':
         result.sort(
-          (a, b) => a.totalDurationMinutes.compareTo(b.totalDurationMinutes),
+              (a, b) => a.totalDurationMinutes.compareTo(b.totalDurationMinutes),
         );
         break;
 
       case 'Lowest Cost':
         result.sort(
-          (a, b) => (a.estimatedCost ?? double.infinity).compareTo(
+              (a, b) => (a.estimatedCost ?? double.infinity).compareTo(
             b.estimatedCost ?? double.infinity,
           ),
         );
@@ -101,17 +102,6 @@ class _TransportRecommendationResultsPageState
           ),
         ),
         centerTitle: true,
-        actions: [
-          IconButton(
-            onPressed: () {},
-            icon: const Icon(
-              Icons.favorite_rounded,
-              color: Color(0xFFFF4F63),
-              size: 24,
-            ),
-          ),
-          const SizedBox(width: 4),
-        ],
       ),
       body: ListView(
         physics: const BouncingScrollPhysics(),
@@ -143,10 +133,10 @@ class _TransportRecommendationResultsPageState
 
               return Padding(
                 padding: const EdgeInsets.only(bottom: 12),
-                child: _ResultCard(
-                  route: route,
+                child: TransportRecommendationCard(
+                  recommendation: route,
                   isBest: index == 0 && sortBy == 'Recommended',
-                  onDetails: () {
+                  onTap: () {
                     Navigator.push(
                       context,
                       MaterialPageRoute(
@@ -159,23 +149,8 @@ class _TransportRecommendationResultsPageState
                           destinationLatitude: widget.destinationLatitude,
                           destinationLongitude: widget.destinationLongitude,
                           onSave: widget.onSave,
+                          saveFeedbackHandledExternally: true,
                         ),
-                      ),
-                    );
-                  },
-                  onSave: () async {
-                    await widget.onSave(route);
-
-                    if (!mounted) {
-                      return;
-                    }
-
-                    ScaffoldMessenger.of(context).hideCurrentSnackBar();
-
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text('Route saved successfully.'),
-                        behavior: SnackBarBehavior.floating,
                       ),
                     );
                   },
@@ -337,271 +312,6 @@ class _SortCard extends StatelessWidget {
           ],
           onChanged: onChanged,
         ),
-      ),
-    );
-  }
-}
-
-class _ResultCard extends StatelessWidget {
-  final TransportRecommendationModel route;
-  final bool isBest;
-  final VoidCallback onDetails;
-  final Future<void> Function() onSave;
-
-  const _ResultCard({
-    required this.route,
-    required this.isBest,
-    required this.onDetails,
-    required this.onSave,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.fromLTRB(13, 13, 10, 11),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(15),
-        border: Border.all(
-          color: isBest ? const Color(0xFF9FC8FF) : const Color(0xFFE3EAF3),
-          width: isBest ? 1.3 : 1,
-        ),
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x0B000000),
-            blurRadius: 11,
-            offset: Offset(0, 4),
-          ),
-        ],
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            width: 44,
-            height: 44,
-            decoration: BoxDecoration(
-              color: _modeColor,
-              borderRadius: BorderRadius.circular(11),
-            ),
-            child: Icon(_modeIcon, color: Colors.white, size: 24),
-          ),
-          const SizedBox(width: 11),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  children: [
-                    Flexible(
-                      child: Text(
-                        _routeTitle,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: Color(0xFF172B4D),
-                          fontSize: 14,
-                          fontWeight: FontWeight.w900,
-                        ),
-                      ),
-                    ),
-                    if (isBest) ...[
-                      const SizedBox(width: 6),
-                      const Text(
-                        '(Best for you)',
-                        style: TextStyle(
-                          color: Color(0xFF24A55A),
-                          fontSize: 10,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    Expanded(
-                      child: _MetricValue(value: route.formattedDuration),
-                    ),
-                    Expanded(child: _MetricValue(value: route.formattedCost)),
-                    Expanded(
-                      child: _MetricValue(value: route.formattedDistance),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  _transferText,
-                  style: const TextStyle(
-                    color: TransportModuleColors.primaryBlue,
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  route.routeSummary,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: Color(0xFF5F6F84),
-                    fontSize: 11,
-                    height: 1.4,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                const SizedBox(height: 10),
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: SizedBox(
-                    height: 34,
-                    child: OutlinedButton(
-                      onPressed: onDetails,
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: TransportModuleColors.primaryBlue,
-                        side: const BorderSide(color: Color(0xFF7FB4FF)),
-                        padding: const EdgeInsets.symmetric(horizontal: 16),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(11),
-                        ),
-                      ),
-                      child: const Text(
-                        'View Details',
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 4),
-          if (isBest)
-            Container(
-              width: 31,
-              height: 39,
-              decoration: const BoxDecoration(
-                color: Color(0xFFFFA400),
-                borderRadius: BorderRadius.only(
-                  bottomLeft: Radius.circular(8),
-                  bottomRight: Radius.circular(8),
-                ),
-              ),
-              child: const Icon(
-                Icons.star_rounded,
-                color: Colors.white,
-                size: 21,
-              ),
-            )
-          else
-            IconButton(
-              onPressed: onDetails,
-              padding: EdgeInsets.zero,
-              constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-              icon: const Icon(
-                Icons.chevron_right_rounded,
-                color: TransportModuleColors.primaryBlue,
-                size: 23,
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-
-  String get _routeTitle {
-    if (route.mode == TransportRecommendationMode.walking) {
-      return 'Walking';
-    }
-
-    if (route.mode == TransportRecommendationMode.cycling) {
-      return 'Cycling';
-    }
-
-    final List<String> buses = route.segments
-        .where(
-          (segment) =>
-              segment.type == TransportJourneySegmentType.publicTransport,
-        )
-        .map((segment) => segment.serviceNumber)
-        .whereType<String>()
-        .where((number) => number.trim().isNotEmpty)
-        .toList();
-
-    if (buses.isEmpty) {
-      return 'Bus';
-    }
-
-    if (buses.length == 1) {
-      return 'Bus ${buses.first}';
-    }
-
-    return 'Bus ${buses.join(' → ')}';
-  }
-
-  String get _transferText {
-    if (route.mode != TransportRecommendationMode.publicTransport) {
-      return 'No Transfer';
-    }
-
-    if (route.transferCount == 0) {
-      return 'No Transfer';
-    }
-
-    if (route.transferCount == 1) {
-      return '1 Transfer';
-    }
-
-    return '${route.transferCount} Transfers';
-  }
-
-  Color get _modeColor {
-    switch (route.mode) {
-      case TransportRecommendationMode.publicTransport:
-        return const Color(0xFF1269E8);
-
-      case TransportRecommendationMode.walking:
-        return const Color(0xFFFFA31A);
-
-      case TransportRecommendationMode.cycling:
-        return const Color(0xFF2AAA59);
-    }
-  }
-
-  IconData get _modeIcon {
-    switch (route.mode) {
-      case TransportRecommendationMode.publicTransport:
-        return Icons.directions_bus_rounded;
-
-      case TransportRecommendationMode.walking:
-        return Icons.directions_walk_rounded;
-
-      case TransportRecommendationMode.cycling:
-        return Icons.directions_bike_rounded;
-    }
-  }
-}
-
-class _MetricValue extends StatelessWidget {
-  final String value;
-
-  const _MetricValue({required this.value});
-
-  @override
-  Widget build(BuildContext context) {
-    return Text(
-      value,
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
-      style: const TextStyle(
-        color: Color(0xFF213B70),
-        fontSize: 12,
-        fontWeight: FontWeight.w900,
       ),
     );
   }

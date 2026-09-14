@@ -10,8 +10,6 @@ class TransportRecommendationCard
 
   final bool isBest;
 
-  final bool showDetailsButton;
-
   final VoidCallback onTap;
 
   const TransportRecommendationCard({
@@ -19,7 +17,6 @@ class TransportRecommendationCard
     required this.recommendation,
     required this.isBest,
     required this.onTap,
-    this.showDetailsButton = false,
   });
 
   @override
@@ -33,8 +30,11 @@ class TransportRecommendationCard
       ),
       child: Container(
         padding:
-        const EdgeInsets.all(
+        const EdgeInsets.fromLTRB(
           14,
+          14,
+          8,
+          4,
         ),
         decoration:
         BoxDecoration(
@@ -75,264 +75,248 @@ class TransportRecommendationCard
           ],
         ),
         child:
-        Column(
-          crossAxisAlignment:
-          CrossAxisAlignment
-              .start,
+        Stack(
+          clipBehavior:
+          Clip.none,
           children: [
-            Row(
+            Column(
+              crossAxisAlignment:
+              CrossAxisAlignment
+                  .start,
               children: [
-                Container(
-                  width:
-                  45,
-                  height:
-                  45,
-                  decoration:
-                  BoxDecoration(
-                    color:
-                    _modeColor,
-                    borderRadius:
-                    BorderRadius
-                        .circular(
-                      13,
-                    ),
-                  ),
-                  child:
-                  Icon(
-                    _modeIcon,
-                    color:
-                    Colors.white,
-                    size:
-                    24,
-                  ),
-                ),
-                const SizedBox(
-                  width:
-                  10,
-                ),
-                Expanded(
-                  child:
-                  Column(
-                    crossAxisAlignment:
-                    CrossAxisAlignment
-                        .start,
-                    children: [
-                      Row(
-                        children: [
-                          Flexible(
-                            child:
-                            Text(
-                              recommendation
-                                  .modeLabel,
-                              style:
-                              const TextStyle(
-                                color:
-                                TransportModuleColors
-                                    .darkText,
-                                fontSize:
-                                13,
-                                fontWeight:
-                                FontWeight
-                                    .w900,
-                              ),
-                            ),
-                          ),
-                          if (isBest) ...[
-                            const SizedBox(
-                              width:
-                              6,
-                            ),
-                            const Text(
-                              '★ Best',
-                              style:
-                              TextStyle(
-                                color:
-                                Color(
-                                  0xFF27A85F,
-                                ),
-                                fontSize:
-                                9,
-                                fontWeight:
-                                FontWeight
-                                    .w800,
-                              ),
-                            ),
-                          ],
-                        ],
-                      ),
-                      const SizedBox(
-                        height:
-                        4,
-                      ),
-                      Text(
-                        recommendation
-                            .routeSummary,
-                        maxLines:
-                        2,
-                        overflow:
-                        TextOverflow
-                            .ellipsis,
-                        style:
-                        const TextStyle(
-                          color:
-                          TransportModuleColors
-                              .greyText,
-                          fontSize:
-                          9,
-                          height:
-                          1.35,
-                          fontWeight:
-                          FontWeight
-                              .w600,
+                Row(
+                  children: [
+                    Container(
+                      width:
+                      45,
+                      height:
+                      45,
+                      decoration:
+                      BoxDecoration(
+                        color:
+                        _modeColor,
+                        borderRadius:
+                        BorderRadius
+                            .circular(
+                          13,
                         ),
                       ),
-                    ],
-                  ),
-                ),
-                const Icon(
-                  Icons
-                      .chevron_right_rounded,
-                  color:
-                  TransportModuleColors
-                      .brightBlue,
-                ),
-              ],
-            ),
-            const SizedBox(
-              height:
-              12,
-            ),
-            Row(
-              children: [
-                Expanded(
-                  child:
-                  _Metric(
-                    label:
-                    'Time',
-                    value:
-                    recommendation
-                        .formattedDuration,
-                  ),
-                ),
-                Expanded(
-                  child:
-                  _Metric(
-                    label:
-                    'Cost',
-                    value:
-                    recommendation
-                        .formattedCost,
-                  ),
-                ),
-                Expanded(
-                  child:
-                  _Metric(
-                    label:
-                    'Distance',
-                    value:
-                    recommendation
-                        .formattedDistance,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(
-              height:
-              9,
-            ),
-            Row(
-              children: [
-                const Icon(
-                  Icons
-                      .schedule_outlined,
-                  size:
-                  14,
-                  color:
-                  TransportModuleColors
-                      .brightBlue,
+                      child:
+                      Icon(
+                        _modeIcon,
+                        color:
+                        Colors.white,
+                        size:
+                        24,
+                      ),
+                    ),
+                    const SizedBox(
+                      width:
+                      10,
+                    ),
+                    Expanded(
+                      child:
+                      Column(
+                        crossAxisAlignment:
+                        CrossAxisAlignment
+                            .start,
+                        children: [
+                          Row(
+                            children: [
+                              Flexible(
+                                child:
+                                Text(
+                                  recommendation
+                                      .modeLabel,
+                                  style:
+                                  const TextStyle(
+                                    color:
+                                    TransportModuleColors
+                                        .darkText,
+                                    fontSize:
+                                    13,
+                                    fontWeight:
+                                    FontWeight
+                                        .w900,
+                                  ),
+                                ),
+                              ),
+                              if (isBest) ...[
+                                const SizedBox(
+                                  width:
+                                  6,
+                                ),
+                                const Text(
+                                  '★ Best',
+                                  style:
+                                  TextStyle(
+                                    color:
+                                    Color(
+                                      0xFF27A85F,
+                                    ),
+                                    fontSize:
+                                    9,
+                                    fontWeight:
+                                    FontWeight
+                                        .w800,
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                          const SizedBox(
+                            height:
+                            4,
+                          ),
+                          Text(
+                            recommendation
+                                .routeSummary,
+                            maxLines:
+                            2,
+                            overflow:
+                            TextOverflow
+                                .ellipsis,
+                            style:
+                            const TextStyle(
+                              color:
+                              TransportModuleColors
+                                  .greyText,
+                              fontSize:
+                              9,
+                              height:
+                              1.35,
+                              fontWeight:
+                              FontWeight
+                                  .w600,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(
+                      width: 8,
+                    ),
+                    if (recommendation.mode ==
+                        TransportRecommendationMode.publicTransport)
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 9,
+                          vertical: 5,
+                        ),
+                        decoration: BoxDecoration(
+                          color: recommendation.transferCount == 0
+                              ? const Color(0xFFEAF8F0)
+                              : const Color(0xFFFFF4E4),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Text(
+                          recommendation.transferCount == 0
+                              ? 'Direct'
+                              : '${recommendation.transferCount} '
+                              '${recommendation.transferCount == 1 ? 'Transfer' : 'Transfers'}',
+                          style: TextStyle(
+                            color: recommendation.transferCount == 0
+                                ? const Color(0xFF2D9B5A)
+                                : const Color(0xFFE78A00),
+                            fontSize: 9,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                  ],
                 ),
                 const SizedBox(
-                  width:
-                  5,
+                  height:
+                  12,
                 ),
-                Text(
-                  'Arrive around '
-                      '${recommendation.formattedArrival}',
-                  style:
-                  const TextStyle(
-                    color:
-                    TransportModuleColors
-                        .greyText,
-                    fontSize:
-                    9,
-                    fontWeight:
-                    FontWeight
-                        .w600,
-                  ),
-                ),
-                const Spacer(),
-                if (recommendation
-                    .mode ==
-                    TransportRecommendationMode
-                        .publicTransport)
-                  Text(
-                    recommendation
-                        .transferCount ==
-                        0
-                        ? 'Direct'
-                        : '${recommendation.transferCount} '
-                        '${recommendation.transferCount == 1 ? 'Transfer' : 'Transfers'}',
-                    style:
-                    TextStyle(
-                      color: recommendation
-                          .transferCount ==
-                          0
-                          ? const Color(
-                        0xFF2D9B5A,
-                      )
-                          : const Color(
-                        0xFFE78A00,
+                Row(
+                  children: [
+                    Expanded(
+                      child:
+                      _Metric(
+                        label:
+                        'Time',
+                        value:
+                        recommendation
+                            .formattedDuration,
                       ),
-                      fontSize:
-                      9,
-                      fontWeight:
-                      FontWeight
-                          .w800,
                     ),
-                  ),
-              ],
-            ),
-            if (showDetailsButton) ...[
-              const SizedBox(
-                height:
-                10,
-              ),
-              Align(
-                alignment:
-                Alignment
-                    .centerRight,
-                child:
-                TextButton(
-                  onPressed:
-                  onTap,
-                  child:
-                  const Text(
-                    'View Details',
-                    style:
-                    TextStyle(
+                    Expanded(
+                      child:
+                      _Metric(
+                        label:
+                        'Cost',
+                        value:
+                        recommendation
+                            .formattedCost,
+                      ),
+                    ),
+                    Expanded(
+                      child:
+                      _Metric(
+                        label:
+                        'Distance',
+                        value:
+                        recommendation
+                            .formattedDistance,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(
+                  height:
+                  9,
+                ),
+                Row(
+                  children: [
+                    const Icon(
+                      Icons
+                          .schedule_outlined,
+                      size:
+                      14,
                       color:
                       TransportModuleColors
                           .brightBlue,
-                      fontSize:
-                      10,
-                      fontWeight:
-                      FontWeight
-                          .w800,
                     ),
-                  ),
+                    const SizedBox(
+                      width:
+                      5,
+                    ),
+                    Text(
+                      'Arrive around '
+                          '${recommendation.formattedArrival}',
+                      style:
+                      const TextStyle(
+                        color:
+                        TransportModuleColors
+                            .greyText,
+                        fontSize:
+                        9,
+                        fontWeight:
+                        FontWeight
+                            .w600,
+                      ),
+                    ),
+                  ],
                 ),
+              ],
+            ),
+            Positioned(
+              right:
+              0,
+              bottom:
+              -6,
+              child:
+              Image.asset(
+                'assets/images/transport/transporttiger.png',
+                width:
+                58,
+                height:
+                62,
+                fit:
+                BoxFit.contain,
               ),
-            ],
+            ),
           ],
         ),
       ),

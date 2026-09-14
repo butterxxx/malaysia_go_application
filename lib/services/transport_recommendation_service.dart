@@ -40,12 +40,12 @@ class TransportRecommendationService {
 
     final List<TransportJourneyModel> journeys = await journeyService
         .findJourneys(
-      originLatitude: originLatitude,
-      originLongitude: originLongitude,
-      destinationLatitude: destinationLatitude,
-      destinationLongitude: destinationLongitude,
-      departureTime: effectiveDepartureTime,
-    );
+          originLatitude: originLatitude,
+          originLongitude: originLongitude,
+          destinationLatitude: destinationLatitude,
+          destinationLongitude: destinationLongitude,
+          departureTime: effectiveDepartureTime,
+        );
 
     final Map<String, TransportRecommendationModel> unique = {};
 
@@ -64,9 +64,9 @@ class TransportRecommendationService {
 
     final List<TransportRecommendationModel> result = unique.values.toList()
       ..sort((
-          TransportRecommendationModel first,
-          TransportRecommendationModel second,
-          ) {
+        TransportRecommendationModel first,
+        TransportRecommendationModel second,
+      ) {
         return first.rankingScore.compareTo(second.rankingScore);
       });
 
@@ -84,7 +84,7 @@ class TransportRecommendationService {
 
     final bool useFallbackTime =
         currentTime.hour >= _debugFallbackAfterHour ||
-            currentTime.hour < _debugFallbackBeforeHour;
+        currentTime.hour < _debugFallbackBeforeHour;
 
     if (!useFallbackTime) {
       return currentTime;
@@ -117,11 +117,11 @@ class TransportRecommendationService {
 
     final double rankingScore =
         journey.totalDurationMinutes +
-            journey.walkingDistanceKm * 2.0 +
-            _finalWalkingPenalty(finalWalkingDistance) +
-            _transferPenalty(journey.transferCount) +
-            journey.totalWaitingMinutes * 0.25 +
-            costPenalty;
+        journey.walkingDistanceKm * 2.0 +
+        _finalWalkingPenalty(finalWalkingDistance) +
+        _transferPenalty(journey.transferCount) +
+        journey.totalWaitingMinutes * 0.25 +
+        costPenalty;
 
     return TransportRecommendationModel(
       id: journey.id,
@@ -179,7 +179,6 @@ class TransportRecommendationService {
 
   TransportRecommendationMode _journeyMode(TransportJourneyModel journey) {
     bool hasPublicTransport = false;
-
     bool hasCycling = false;
 
     for (final TransportJourneySegmentModel segment in journey.segments) {
@@ -206,11 +205,11 @@ class TransportRecommendationService {
   String _recommendationKey(TransportRecommendationModel recommendation) {
     final String segments = recommendation.segments
         .map((TransportJourneySegmentModel segment) {
-      return '${segment.type.name}|'
-          '${segment.serviceNumber ?? ''}|'
-          '${segment.boardingStopId ?? ''}|'
-          '${segment.alightingStopId ?? ''}';
-    })
+          return '${segment.type.name}|'
+              '${segment.serviceNumber ?? ''}|'
+              '${segment.boardingStopId ?? ''}|'
+              '${segment.alightingStopId ?? ''}';
+        })
         .join('>');
 
     return '${recommendation.mode.name}|$segments';
@@ -231,25 +230,34 @@ class TransportRecommendationService {
       throw Exception('Please sign in before saving a route.');
     }
 
+    await _ensureRouteNotAlreadySaved(
+      userId: userId,
+      recommendation: recommendation,
+      originLatitude: originLatitude,
+      originLongitude: originLongitude,
+      destinationLatitude: destinationLatitude,
+      destinationLongitude: destinationLongitude,
+    );
+
     final dynamic response = await _client
         .from('saved_transport_recommendation')
         .insert({
-      'user_id': userId,
-      'origin_name': originName,
-      'origin_latitude': originLatitude,
-      'origin_longitude': originLongitude,
-      'destination_name': destinationName,
-      'destination_latitude': destinationLatitude,
-      'destination_longitude': destinationLongitude,
-      'transport_mode': recommendation.databaseMode,
-      'total_route_distance_km': recommendation.totalDistanceKm,
-      'estimated_duration_minutes': recommendation.totalDurationMinutes
-          .round(),
-      'estimated_cost': recommendation.estimatedCost,
-      'transfer_count': recommendation.transferCount,
-      'route_summary': recommendation.routeSummary,
-      'route_payload': recommendation.toPayload(),
-    })
+          'user_id': userId,
+          'origin_name': originName,
+          'origin_latitude': originLatitude,
+          'origin_longitude': originLongitude,
+          'destination_name': destinationName,
+          'destination_latitude': destinationLatitude,
+          'destination_longitude': destinationLongitude,
+          'transport_mode': recommendation.databaseMode,
+          'total_route_distance_km': recommendation.totalDistanceKm,
+          'estimated_duration_minutes': recommendation.totalDurationMinutes
+              .round(),
+          'estimated_cost': recommendation.estimatedCost,
+          'transfer_count': recommendation.transferCount,
+          'route_summary': recommendation.routeSummary,
+          'route_payload': recommendation.toPayload(),
+        })
         .select('saved_recommendation_id')
         .single();
 
@@ -260,7 +268,7 @@ class TransportRecommendationService {
 
     for (int index = 0; index < recommendation.segments.length; index++) {
       final TransportJourneySegmentModel segment =
-      recommendation.segments[index];
+          recommendation.segments[index];
 
       segmentRows.add({
         'saved_recommendation_id': savedRecommendationId,
@@ -273,9 +281,7 @@ class TransportRecommendationService {
         'route_distance_km': segment.distanceKm,
         'estimated_duration_minutes': segment.totalMinutes.round(),
         'estimated_cost': segment.cost,
-        'instruction':
-        '${segment.title}: '
-            '${segment.subtitle}',
+        'instruction': '${segment.title}: ${segment.subtitle}',
       });
     }
 
@@ -284,6 +290,96 @@ class TransportRecommendationService {
           .from('saved_transport_recommendation_segment')
           .insert(segmentRows);
     }
+  }
+
+  Future<void> _ensureRouteNotAlreadySaved({
+    required String userId,
+    required TransportRecommendationModel recommendation,
+    required double originLatitude,
+    required double originLongitude,
+    required double destinationLatitude,
+    required double destinationLongitude,
+  }) async {
+    final dynamic response = await _client
+        .from('saved_transport_recommendation')
+        .select(
+          'origin_latitude, '
+          'origin_longitude, '
+          'destination_latitude, '
+          'destination_longitude, '
+          'transport_mode, '
+          'route_summary',
+        )
+        .eq('user_id', userId)
+        .eq('transport_mode', recommendation.databaseMode)
+        .eq('route_summary', recommendation.routeSummary);
+
+    if (response is! List || response.isEmpty) {
+      return;
+    }
+
+    for (final dynamic raw in response) {
+      if (raw is! Map) {
+        continue;
+      }
+
+      final double? savedOriginLatitude = _toDouble(raw['origin_latitude']);
+
+      final double? savedOriginLongitude = _toDouble(raw['origin_longitude']);
+
+      final double? savedDestinationLatitude = _toDouble(
+        raw['destination_latitude'],
+      );
+
+      final double? savedDestinationLongitude = _toDouble(
+        raw['destination_longitude'],
+      );
+
+      if (savedOriginLatitude == null ||
+          savedOriginLongitude == null ||
+          savedDestinationLatitude == null ||
+          savedDestinationLongitude == null) {
+        continue;
+      }
+
+      final bool sameOrigin = _coordinatesClose(
+        originLatitude,
+        originLongitude,
+        savedOriginLatitude,
+        savedOriginLongitude,
+      );
+
+      final bool sameDestination = _coordinatesClose(
+        destinationLatitude,
+        destinationLongitude,
+        savedDestinationLatitude,
+        savedDestinationLongitude,
+      );
+
+      if (sameOrigin && sameDestination) {
+        throw Exception('This route has already been saved.');
+      }
+    }
+  }
+
+  bool _coordinatesClose(
+    double latitude1,
+    double longitude1,
+    double latitude2,
+    double longitude2,
+  ) {
+    const double tolerance = 0.00015;
+
+    return (latitude1 - latitude2).abs() <= tolerance &&
+        (longitude1 - longitude2).abs() <= tolerance;
+  }
+
+  double? _toDouble(dynamic value) {
+    if (value is num) {
+      return value.toDouble();
+    }
+
+    return double.tryParse(value?.toString() ?? '');
   }
 
   String _segmentType(TransportJourneySegmentType type) {
