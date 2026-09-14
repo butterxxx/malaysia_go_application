@@ -7,7 +7,7 @@ import 'passport_gallery_page.dart';
 import 'personal_information_page.dart';
 import 'password_security_page.dart';
 import 'help_support_page.dart';
-
+import 'controllers/favourtoe_places_page.dart';
 class UserProfilePage extends StatefulWidget {
   const UserProfilePage({
     super.key,
@@ -1140,6 +1140,86 @@ class _UserProfilePageState
                   height: 20,
                 ),
 
+                const SizedBox(height: 12),
+
+// FAVOURITE PLACES CARD (Rose Gradient)
+                InkWell(
+                  onTap: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (context) => const FavoritePlacesPage()),
+                    );
+                  },
+                  borderRadius: BorderRadius.circular(22),
+                  child: Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(18),
+                    decoration: BoxDecoration(
+                      gradient: const LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: [
+                          Color(0xFF9D174D), // Deep Rose
+                          Color(0xFFE0245E), // Vibrant Rose
+                        ],
+                      ),
+                      borderRadius: BorderRadius.circular(22),
+                      boxShadow: [
+                        BoxShadow(
+                          color: const Color(0xFFBE185D).withOpacity(0.25),
+                          blurRadius: 15,
+                          offset: const Offset(0, 7),
+                        ),
+                      ],
+                    ),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 52,
+                          height: 52,
+                          decoration: BoxDecoration(
+                            color: Colors.white.withOpacity(0.18),
+                            borderRadius: BorderRadius.circular(16),
+                          ),
+                          child: const Icon(
+                            Icons.favorite_rounded,
+                            color: Colors.white,
+                            size: 28,
+                          ),
+                        ),
+                        const SizedBox(width: 14),
+                        const Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Favourites',
+                                style: TextStyle(
+                                  color: Color(0xFFFBCFE8),
+                                  fontSize: 12,
+                                ),
+                              ),
+                              SizedBox(height: 3),
+                              Text(
+                                'Saved Places',
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const Icon(
+                          Icons.chevron_right_rounded,
+                          color: Colors.white70,
+                          size: 22,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
                 const Text(
                   'Malaysia GO',
                   style:

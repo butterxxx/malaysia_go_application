@@ -3,30 +3,41 @@ import 'dart:math' as math;
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 
 import 'app_state.dart';
 import 'app_theme.dart';
 import 'database/database_link.dart';
 import 'storage_helper.dart';
 
+// =============================================================
+// REWARD REDEMPTION PAGE
+// =============================================================
+
 class RewardRedemptionPage extends StatefulWidget {
-  const RewardRedemptionPage({super.key});
+  const RewardRedemptionPage({
+    super.key,
+  });
 
   @override
   State<RewardRedemptionPage> createState() =>
       _RewardRedemptionPageState();
 }
 
-class _RewardRedemptionPageState extends State<RewardRedemptionPage>
-    with TickerProviderStateMixin {
+class _RewardRedemptionPageState
+    extends State<RewardRedemptionPage>
+    with SingleTickerProviderStateMixin {
+  // ===========================================================
+  // STATE
+  // ===========================================================
+
   final AppState state = AppState.instance;
 
-  // =========================================================
-  // REWARD PAGE COLOURS
-  // =========================================================
+  static const Color rewardBlue =
+      AppColors.blueInfo;
 
-  static const Color rewardBlue = AppColors.blueInfo;
-  static const Color rewardBlueSoft = AppColors.blueInfoSoft;
+  static const Color rewardBlueSoft =
+      AppColors.blueInfoSoft;
 
   String selectedTab = 'All Rewards';
 
@@ -34,118 +45,55 @@ class _RewardRedemptionPageState extends State<RewardRedemptionPage>
   bool _isRedeeming = false;
 
   List<Map<String, dynamic>> _vouchers = [];
+
   List<Map<String, dynamic>> _redemptionHistory = [];
 
   final TextEditingController _voucherCodeController =
   TextEditingController();
 
-  final AudioPlayer _audioPlayer = AudioPlayer();
+  final AudioPlayer _audioPlayer =
+  AudioPlayer();
 
   late AnimationController _shakeController;
+
+  // ===========================================================
+  // INIT
+  // ===========================================================
 
   @override
   void initState() {
     super.initState();
 
-    _shakeController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 450),
-    );
+    _shakeController =
+        AnimationController(
+          vsync: this,
+          duration:
+          const Duration(
+            milliseconds: 450,
+          ),
+        );
 
     _loadData();
   }
 
+  // ===========================================================
+  // DISPOSE
+  // ===========================================================
+
   @override
   void dispose() {
     _voucherCodeController.dispose();
+
     _shakeController.dispose();
+
     _audioPlayer.dispose();
+
     super.dispose();
   }
 
-  // =========================================================
-  // ALREADY REDEEMED MESSAGE
-  // =========================================================
-
-  Future<void> _showAlreadyRedeemed() async {
-    await _playErrorSound();
-
-    if (!mounted) return;
-
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        behavior: SnackBarBehavior.floating,
-        margin: const EdgeInsets.fromLTRB(
-          20,
-          0,
-          20,
-          20,
-        ),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(14),
-        ),
-        backgroundColor: rewardBlue,
-        duration: const Duration(seconds: 3),
-        content: const Row(
-          children: [
-            Icon(
-              Icons.info_outline_rounded,
-              color: Colors.white,
-            ),
-            SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                'You have already redeemed this voucher.',
-                style: TextStyle(
-                  color: Colors.white,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  // =========================================================
-  // CHECK WHETHER USER ALREADY REDEEMED THIS VOUCHER
-  // =========================================================
-
-  Future<bool> _hasAlreadyRedeemed(
-      String userId,
-      dynamic voucherId,
-      ) async {
-    try {
-      final existingRedemption = await DatabaseLink.client
-          .from('reward_redemptions')
-          .select('id')
-          .eq(
-        'user_id',
-        userId,
-      )
-          .eq(
-        'voucher_id',
-        voucherId,
-      )
-          .maybeSingle();
-
-      return existingRedemption != null;
-    } catch (e) {
-      debugPrint(
-        'Failed to check previous redemption: $e',
-      );
-
-      // The database unique constraint remains
-      // as the final protection.
-      return false;
-    }
-  }
-
-  // =========================================================
-  // SOUND
-  // =========================================================
+  // ===========================================================
+  // SUCCESS SOUND
+  // ===========================================================
 
   Future<void> _playSuccessSound() async {
     try {
@@ -165,6 +113,10 @@ class _RewardRedemptionPageState extends State<RewardRedemptionPage>
     }
   }
 
+  // ===========================================================
+  // ERROR SOUND
+  // ===========================================================
+
   Future<void> _playErrorSound() async {
     try {
       await _audioPlayer.stop();
@@ -183,91 +135,61 @@ class _RewardRedemptionPageState extends State<RewardRedemptionPage>
     }
   }
 
-  // =========================================================
-  // RESTORE LOCAL POINTS
-  //
-  // This is used when the local points have already been
-  // deducted but the Supabase redemption operation fails.
-  // =========================================================
-
-  void _restoreLocalPoints(int previousPoints) {
-    state.setUserPoints(previousPoints);
-
-    debugPrint(
-      'Local points restored to $previousPoints.',
-    );
-  }
-
-  // =========================================================
+  // ===========================================================
   // LOAD DATA
-  // =========================================================
+  // ===========================================================
 
   Future<void> _loadData() async {
-    if (mounted) {
-      setState(() {
-        _isLoading = true;
-      });
-    }
+    if (!mounted) return;
 
-    final currentUser =
-        DatabaseLink.client.auth.currentUser;
-
-    // =======================================================
-    // LOAD USER XP
-    // =======================================================
+    setState(() {
+      _isLoading = true;
+    });
 
     try {
-      if (currentUser != null) {
-        final profileRes = await DatabaseLink.client
-            .from('profiles')
-            .select('xp')
-            .eq(
-          'id',
-          currentUser.id,
-        )
-            .maybeSingle();
+      final currentUser =
+          DatabaseLink
+              .client
+              .auth
+              .currentUser;
 
-        if (profileRes != null &&
-            profileRes['xp'] != null) {
-          final int liveXp =
-          (profileRes['xp'] as num).toInt();
-
-          state.setUserPoints(liveXp);
-        }
+      if (currentUser == null) {
+        throw Exception(
+          'No authenticated user.',
+        );
       }
-    } catch (e) {
-      debugPrint(
-        'Failed to load user XP: $e',
-      );
-    }
 
-    // =======================================================
-    // LOAD CUSTOMER-VISIBLE VOUCHERS
-    //
-    // IMPORTANT:
-    //
-    // We intentionally DO NOT filter is_code_only in the
-    // Supabase query.
-    //
-    // We first retrieve all active vouchers, then hide
-    // code-only vouchers inside Flutter.
-    //
-    // This means:
-    //
-    // is_active = true
-    // is_code_only = false
-    //      -> shown in normal list
-    //
-    // is_active = true
-    // is_code_only = true
-    //      -> hidden from normal list
-    //      -> still redeemable using voucher code
-    // =======================================================
+      // -------------------------------------------------------
+      // LOAD LIVE XP
+      // -------------------------------------------------------
 
-    List<Map<String, dynamic>> mappedVouchers = [];
+      final profileRes =
+      await DatabaseLink.client
+          .from('profiles')
+          .select('xp')
+          .eq(
+        'id',
+        currentUser.id,
+      )
+          .maybeSingle();
 
-    try {
-      final vouchersResponse = await DatabaseLink.client
+      if (profileRes != null &&
+          profileRes['xp'] != null) {
+        final int liveXp =
+        (profileRes['xp'] as num)
+            .toInt();
+
+        state.setUserPoints(
+          liveXp,
+        );
+      }
+
+      // -------------------------------------------------------
+      // LOAD ACTIVE VOUCHERS
+      // -------------------------------------------------------
+
+      final vouchersResponse =
+      await DatabaseLink.client
           .from('vouchers')
           .select('*')
           .eq(
@@ -280,378 +202,330 @@ class _RewardRedemptionPageState extends State<RewardRedemptionPage>
       );
 
       final allActiveVouchers =
-      List<Map<String, dynamic>>.from(
+      List<
+          Map<String, dynamic>
+      >.from(
         vouchersResponse,
       );
 
-      debugPrint(
-        'Total active vouchers from Supabase: '
-            '${allActiveVouchers.length}',
-      );
-
-      // -----------------------------------------------------
-      // Hide code-only vouchers from normal customer list.
-      // -----------------------------------------------------
-
+      // Code-only vouchers are intentionally hidden
+      // from the normal reward list.
+      //
+      // They can still be redeemed through
+      // the voucher-code field.
       final customerVisibleVouchers =
-      allActiveVouchers.where((voucher) {
-        return voucher['is_code_only'] != true;
-      }).toList();
+      allActiveVouchers
+          .where(
+            (voucher) =>
+        voucher[
+        'is_code_only'] !=
+            true,
+      )
+          .toList();
 
-      debugPrint(
-        'Customer-visible vouchers: '
-            '${customerVisibleVouchers.length}',
+      // -------------------------------------------------------
+      // LOAD REDEMPTION HISTORY
+      // -------------------------------------------------------
+
+      final historyResponse =
+      await DatabaseLink.client
+          .from(
+        'reward_redemptions',
+      )
+          .select(
+        '*, vouchers(*)',
+      )
+          .eq(
+        'user_id',
+        currentUser.id,
+      )
+          .order(
+        'redeemed_at',
+        ascending: false,
       );
 
-      debugPrint(
-        'Hidden code-only vouchers: '
-            '${allActiveVouchers.length - customerVisibleVouchers.length}',
-      );
+      final List<
+          Map<String, dynamic>
+      >
+      mappedHistory =
+      [];
 
-      mappedVouchers =
-          customerVisibleVouchers.map((v) {
-            final int discount =
-            v['discount_percent'] is num
-                ? (v['discount_percent'] as num).toInt()
-                : 10;
+      for (final raw
+      in List<
+          Map<String, dynamic>
+      >.from(
+        historyResponse,
+      )) {
+        final dynamic voucher =
+        raw['vouchers'];
 
-            final String builtUrl =
-            StorageHelper.getVoucherUrl(
-              v['image_url']?.toString() ?? '',
-            );
+        if (voucher is! Map) {
+          continue;
+        }
 
-            debugPrint(
-              '=== VOUCHER ===',
-            );
+        final Map<String, dynamic>
+        voucherMap =
+        Map<String, dynamic>.from(
+          voucher,
+        );
 
-            debugPrint(
-              'Title: ${v['title']}',
-            );
+        final int discount =
+        voucherMap[
+        'discount_percent']
+        is num
+            ? (voucherMap[
+        'discount_percent']
+        as num)
+            .toInt()
+            : 10;
 
-            debugPrint(
-              'Business: ${v['business_name']}',
-            );
+        // IMPORTANT:
+        // Always use points_required when available.
+        final int pointsRequired =
+        voucherMap[
+        'points_required']
+        is num
+            ? (voucherMap[
+        'points_required']
+        as num)
+            .toInt()
+            : discount * 150;
 
-            debugPrint(
-              'Category: ${v['category']}',
-            );
+        mappedHistory.add({
+          'id':
+          voucherMap['id'],
+          'voucher_id':
+          raw['voucher_id'],
+          'title':
+          voucherMap['title'] ??
+              'Voucher',
+          'provider':
+          voucherMap[
+          'business_name'] ??
+              'Local Partner',
+          'business_name':
+          voucherMap[
+          'business_name'],
+          'description':
+          voucherMap[
+          'description'],
+          'category':
+          voucherMap[
+          'category'],
+          'discount_percent':
+          discount,
+          'points':
+          pointsRequired,
+          'points_required':
+          pointsRequired,
+          'code':
+          voucherMap['code'],
+          'image_url':
+          voucherMap[
+          'image_url'],
+          'expiry_date':
+          voucherMap[
+          'expiry_date'],
+          'redeemed_at':
+          raw['redeemed_at'],
+          'status':
+          raw['status'],
+        });
+      }
 
-            debugPrint(
-              'Image: $builtUrl',
-            );
+      if (!mounted) return;
 
-            debugPrint(
-              'Code: ${v['code']}',
-            );
-
-            debugPrint(
-              'Code Only: ${v['is_code_only']}',
-            );
-
-            debugPrint(
-              'Points: ${discount * 150}',
-            );
-
-            debugPrint(
-              '================',
-            );
-
-            return {
-              'id': v['id'],
-              'type': 'voucher',
-              'title':
-              v['title']?.toString() ??
-                  'Special Offer',
-              'provider':
-              v['business_name']?.toString() ??
-                  'Local Merchant',
-              'description':
-              v['description']?.toString() ??
-                  '',
-              'category':
-              v['category']?.toString() ??
-                  'Vouchers',
-              'discount_percent':
-              discount,
-              'points':
-              discount * 150,
-              'code':
-              v['code']?.toString() ??
-                  '',
-              'expiry_date':
-              v['expiry_date'],
-              'image_url':
-              builtUrl,
-              'is_code_only':
-              v['is_code_only'] ?? false,
-            };
-          }).toList();
+      setState(() {
+        _vouchers =
+            customerVisibleVouchers;
+        _redemptionHistory =
+            mappedHistory;
+        _isLoading = false;
+      });
     } catch (e) {
       debugPrint(
-        'Voucher loading failed: $e',
+        'Failed to load rewards: $e',
+      );
+
+      if (!mounted) return;
+
+      setState(() {
+        _isLoading = false;
+      });
+
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Failed to load rewards.',
+          ),
+          backgroundColor:
+          AppColors.trailGreen,
+        ),
       );
     }
-
-    // =======================================================
-    // LOAD REDEMPTION HISTORY
-    // =======================================================
-
-    List<Map<String, dynamic>> history = [];
-
-    if (currentUser != null) {
-      try {
-        final historyResponse =
-        await DatabaseLink.client
-            .from('reward_redemptions')
-            .select(
-          '*, vouchers(*)',
-        )
-            .eq(
-          'user_id',
-          currentUser.id,
-        )
-            .order(
-          'redeemed_at',
-          ascending: false,
-        );
-
-        history =
-            List<Map<String, dynamic>>.from(
-              historyResponse,
-            ).map((item) {
-              final voucher =
-              item['vouchers']
-              is Map<String, dynamic>
-                  ? item['vouchers']
-              as Map<String, dynamic>
-                  : <String, dynamic>{};
-
-              final int discount =
-              voucher['discount_percent']
-              is num
-                  ? (voucher[
-              'discount_percent']
-              as num)
-                  .toInt()
-                  : 10;
-
-              return {
-                'id': item['id'],
-                'voucher_id': item['voucher_id'], // ADD THIS
-                'type': 'voucher',
-                'title':
-                voucher['title']
-                    ?.toString() ??
-                    'Voucher Reward',
-                'provider':
-                voucher['business_name']
-                    ?.toString() ??
-                    'Local Partner',
-                'description':
-                voucher['description']
-                    ?.toString() ??
-                    '',
-                'category':
-                voucher['category']
-                    ?.toString() ??
-                    'Vouchers',
-                'discount_percent':
-                discount,
-                'points':
-                discount * 150,
-                'code':
-                voucher['code']
-                    ?.toString() ??
-                    'REDEEMED',
-                'image_url':
-                StorageHelper.getVoucherUrl(
-                  voucher['image_url']
-                      ?.toString() ??
-                      '',
-                ),
-                'status':
-                item['status']
-                    ?.toString() ??
-                    'redeemed',
-                'redeemed_at':
-                item['redeemed_at'],
-              };
-            }).toList();
-      } catch (e) {
-        debugPrint(
-          'Redemption history loading failed: $e',
-        );
-      }
-    }
-
-    if (!mounted) return;
-
-    setState(() {
-      _vouchers = mappedVouchers;
-      _redemptionHistory = history;
-      _isLoading = false;
-    });
-
-    debugPrint(
-      'Loaded ${_vouchers.length} customer-visible active vouchers.',
-    );
-
-    debugPrint(
-      'Loaded ${_redemptionHistory.length} redemption records.',
-    );
   }
 
-  // =========================================================
-  // INSUFFICIENT POINTS
-  // =========================================================
+  // ===========================================================
+  // DUPLICATE REDEMPTION CHECK
+  // ===========================================================
 
-  Future<void> _showInsufficientPoints(
-      int pointsNeeded,
+  Future<bool> _hasAlreadyRedeemed(
+      String userId,
+      dynamic voucherId,
       ) async {
-    await _playErrorSound();
+    try {
+      final existingRedemption =
+      await DatabaseLink.client
+          .from(
+        'reward_redemptions',
+      )
+          .select('id')
+          .eq(
+        'user_id',
+        userId,
+      )
+          .eq(
+        'voucher_id',
+        voucherId,
+      )
+          .maybeSingle();
 
-    _shakeController.forward(
-      from: 0,
+      return existingRedemption !=
+          null;
+    } catch (e) {
+      debugPrint(
+        'Failed to check previous redemption: $e',
+      );
+
+      return false;
+    }
+  }
+
+  // ===========================================================
+  // RESTORE LOCAL XP
+  // ===========================================================
+
+  void _restoreLocalPoints(
+      int previousPoints,
+      ) {
+    state.setUserPoints(
+      previousPoints,
     );
 
-    if (!mounted) return;
-
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        behavior: SnackBarBehavior.floating,
-        margin: const EdgeInsets.fromLTRB(
-          20,
-          0,
-          20,
-          20,
-        ),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(14),
-        ),
-        backgroundColor:
-        AppColors.pinkStreak,
-        duration:
-        const Duration(seconds: 3),
-        content: Row(
-          children: [
-            const Icon(
-              Icons.error_outline_rounded,
-              color: Colors.white,
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                'Insufficient Points!\n'
-                    'You need $pointsNeeded points '
-                    'to redeem this voucher.',
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
+    debugPrint(
+      'Local points restored to $previousPoints.',
     );
   }
 
-  // =========================================================
-  // NORMAL REDEEM
-  // =========================================================
+  // ===========================================================
+  // NORMAL VOUCHER REDEMPTION
+  // ===========================================================
 
-  Future<void> _redeemReward(
+  Future<void> _redeemVoucher(
       Map<String, dynamic> item,
       ) async {
     if (_isRedeeming) return;
 
     final int pointsNeeded =
-    item['points'] is num
-        ? (item['points'] as num).toInt()
+    item['points_required'] is num
+        ? (item['points_required']
+    as num)
+        .toInt()
+        : item['points'] is num
+        ? (item['points'] as num)
+        .toInt()
         : 0;
+
+    // ---------------------------------------------------------
+    // CHECK POINTS
+    // ---------------------------------------------------------
 
     if (state.userPoints <
         pointsNeeded) {
-      await _showInsufficientPoints(
-        pointsNeeded,
-      );
-      return;
-    }
-
-    final currentUser =
-        DatabaseLink.client.auth.currentUser;
-
-    if (currentUser == null) {
       await _playErrorSound();
 
       if (!mounted) return;
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Please log in before redeeming a voucher.',
-          ),
-        ),
+      _showMessage(
+        'You do not have enough XP to redeem this voucher.',
+        isError: true,
       );
 
       return;
     }
+
+    // ---------------------------------------------------------
+    // CURRENT USER
+    // ---------------------------------------------------------
+
+    final currentUser =
+        DatabaseLink
+            .client
+            .auth
+            .currentUser;
+
+    if (currentUser == null) {
+      await _playErrorSound();
+
+      _showMessage(
+        'Please log in again.',
+        isError: true,
+      );
+
+      return;
+    }
+
+    // ---------------------------------------------------------
+    // DUPLICATE CHECK
+    // ---------------------------------------------------------
+
+    final alreadyRedeemed =
+    await _hasAlreadyRedeemed(
+      currentUser.id,
+      item['id'],
+    );
+
+    if (alreadyRedeemed) {
+      await _playErrorSound();
+
+      if (!mounted) return;
+
+      _showMessage(
+        'You have already redeemed this voucher.',
+        isError: true,
+      );
+
+      await _loadData();
+
+      return;
+    }
+
+    final int previousPoints =
+        state.userPoints;
 
     setState(() {
       _isRedeeming = true;
     });
 
-    // Store the original balance before deduction.
-    final int previousPoints =
-        state.userPoints;
-
-    bool pointsDeducted = false;
-
     try {
-      // -----------------------------------------------------
-      // CHECK DUPLICATE REDEMPTION FIRST
-      // -----------------------------------------------------
+      // -------------------------------------------------------
+      // DEDUCT LOCAL XP
+      // -------------------------------------------------------
 
-      final alreadyRedeemed =
-      await _hasAlreadyRedeemed(
-        currentUser.id,
-        item['id'],
-      );
-
-      if (alreadyRedeemed) {
-        await _showAlreadyRedeemed();
-
-        await _loadData();
-
-        return;
-      }
-
-      // -----------------------------------------------------
-      // DEDUCT POINTS LOCALLY
-      // -----------------------------------------------------
-
-      final success =
       state.redeemVoucher(
         pointsNeeded,
       );
 
-      if (!success) {
-        await _showInsufficientPoints(
-          pointsNeeded,
-        );
-
-        return;
-      }
-
-      pointsDeducted = true;
-
-      // -----------------------------------------------------
+      // -------------------------------------------------------
       // INSERT REDEMPTION
-      // -----------------------------------------------------
+      // -------------------------------------------------------
 
       await DatabaseLink.client
-          .from('reward_redemptions')
+          .from(
+        'reward_redemptions',
+      )
           .insert({
         'user_id':
         currentUser.id,
@@ -664,9 +538,9 @@ class _RewardRedemptionPageState extends State<RewardRedemptionPage>
             .toIso8601String(),
       });
 
-      // -----------------------------------------------------
+      // -------------------------------------------------------
       // UPDATE PROFILE XP
-      // -----------------------------------------------------
+      // -------------------------------------------------------
 
       await DatabaseLink.client
           .from('profiles')
@@ -678,352 +552,85 @@ class _RewardRedemptionPageState extends State<RewardRedemptionPage>
         currentUser.id,
       );
 
-      // -----------------------------------------------------
-      // SHOW SUCCESS ANIMATION
-      // -----------------------------------------------------
+      // -------------------------------------------------------
+      // SUCCESS
+      // -------------------------------------------------------
 
-      if (mounted) {
-        await _showRedemptionAnimation(
-          item,
-        );
-      }
+      if (!mounted) return;
 
-      // -----------------------------------------------------
-      // RELOAD DATA
-      // -----------------------------------------------------
+      setState(() {
+        _isRedeeming = false;
+      });
 
-      await _loadData();
-
-      // -----------------------------------------------------
-      // SHOW CLAIM MODAL
-      // -----------------------------------------------------
-
-      if (mounted) {
-        _showClaimModal(
-          context,
-          item,
-        );
-      }
-    } catch (e) {
-      debugPrint(
-        'Normal voucher redemption failed: $e',
+      await _showGiftAnimation(
+        item,
       );
 
-      // -----------------------------------------------------
-      // RESTORE LOCAL POINTS
-      //
-      // If points were deducted before the database
-      // operation failed, restore them.
-      // -----------------------------------------------------
-
-      if (pointsDeducted) {
-        _restoreLocalPoints(
-          previousPoints,
-        );
-      }
-
-      // -----------------------------------------------------
-      // HANDLE DUPLICATE DATABASE CONSTRAINT
-      // -----------------------------------------------------
-
-      final errorText =
-      e.toString();
-
-      if (errorText.contains('23505') ||
-          errorText.contains(
-            'unique_user_voucher_redemption',
-          )) {
-        await _showAlreadyRedeemed();
-      } else {
-        await _playErrorSound();
-
-        if (mounted) {
-          ScaffoldMessenger.of(context)
-              .showSnackBar(
-            const SnackBar(
-              content: Text(
-                'Voucher redemption failed. '
-                    'Your points have been restored.',
-              ),
-              backgroundColor:
-              AppColors.pinkStreak,
-            ),
-          );
-        }
-      }
-
       await _loadData();
-    } finally {
-      if (mounted) {
-        setState(() {
-          _isRedeeming = false;
-        });
-      }
-    }
-  }
+    } catch (e) {
+      debugPrint(
+        'Voucher redemption failed: $e',
+      );
 
-  // =========================================================
-  // GIFT BOX ANIMATION
-  // =========================================================
+      // -------------------------------------------------------
+      // ROLLBACK LOCAL XP
+      // -------------------------------------------------------
 
-  Future<void> _showRedemptionAnimation(
-      Map<String, dynamic> item,
-      ) async {
-    if (!mounted) return;
+      _restoreLocalPoints(
+        previousPoints,
+      );
 
-    await showDialog(
-      context: context,
-      barrierDismissible: false,
-      barrierColor:
-      Colors.black.withOpacity(
-        0.78,
-      ),
-      builder: (_) {
-        return _GiftRedemptionAnimation(
-          item: item,
-          onSuccess:
-          _playSuccessSound,
-        );
-      },
-    );
-  }
-
-  // =========================================================
-  // VOUCHER CODE DIALOG
-  // =========================================================
-
-  void _showVoucherCodeDialog() {
-    _voucherCodeController.clear();
-
-    showDialog(
-      context: context,
-      builder: (dialogContext) {
-        return AlertDialog(
-          backgroundColor:
-          AppColors.card,
-          shape:
-          RoundedRectangleBorder(
-            borderRadius:
-            BorderRadius.circular(
-              20,
-            ),
-          ),
-          title: const Row(
-            children: [
-              Icon(
-                Icons.confirmation_number_outlined,
-                color: rewardBlue,
-              ),
-              SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  'Enter Voucher Code',
-                  style: TextStyle(
-                    fontSize: 18,
-                    fontWeight:
-                    FontWeight.w800,
-                    color:
-                    AppColors.textDark,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          content: Column(
-            mainAxisSize:
-            MainAxisSize.min,
-            crossAxisAlignment:
-            CrossAxisAlignment.start,
-            children: [
-              const Text(
-                'Enter the voucher code you received.',
-                style: TextStyle(
-                  fontSize: 12,
-                  color:
-                  AppColors.textGray,
-                ),
-              ),
-              const SizedBox(height: 16),
-              TextField(
-                controller:
-                _voucherCodeController,
-                textCapitalization:
-                TextCapitalization
-                    .characters,
-                decoration:
-                InputDecoration(
-                  hintText:
-                  'e.g. MYGO2026',
-                  hintStyle:
-                  const TextStyle(
-                    color:
-                    AppColors.textFaint,
-                    fontSize: 13,
-                  ),
-                  filled: true,
-                  fillColor:
-                  AppColors.background,
-                  prefixIcon:
-                  const Icon(
-                    Icons
-                        .local_offer_outlined,
-                    color:
-                    rewardBlue,
-                  ),
-                  border:
-                  OutlineInputBorder(
-                    borderRadius:
-                    BorderRadius.circular(
-                      12,
-                    ),
-                    borderSide:
-                    BorderSide.none,
-                  ),
-                  enabledBorder:
-                  OutlineInputBorder(
-                    borderRadius:
-                    BorderRadius.circular(
-                      12,
-                    ),
-                    borderSide:
-                    const BorderSide(
-                      color:
-                      AppColors.cardBorder,
-                    ),
-                  ),
-                  focusedBorder:
-                  OutlineInputBorder(
-                    borderRadius:
-                    BorderRadius.circular(
-                      12,
-                    ),
-                    borderSide:
-                    const BorderSide(
-                      color:
-                      rewardBlue,
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-          actionsPadding:
-          const EdgeInsets.fromLTRB(
-            20,
-            0,
-            20,
-            16,
-          ),
-          actions: [
-            TextButton(
-              onPressed: () {
-                Navigator.pop(
-                  dialogContext,
-                );
-              },
-              child: const Text(
-                'Cancel',
-                style: TextStyle(
-                  color:
-                  AppColors.textGray,
-                ),
-              ),
-            ),
-            ElevatedButton(
-              onPressed: () {
-                final code =
-                _voucherCodeController
-                    .text
-                    .trim()
-                    .toUpperCase();
-
-                if (code.isEmpty) {
-                  ScaffoldMessenger.of(
-                    context,
-                  ).showSnackBar(
-                    const SnackBar(
-                      content: Text(
-                        'Please enter a voucher code.',
-                      ),
-                    ),
-                  );
-
-                  return;
-                }
-
-                Navigator.pop(
-                  dialogContext,
-                );
-
-                _redeemVoucherByCode(
-                  code,
-                );
-              },
-              style:
-              ElevatedButton.styleFrom(
-                backgroundColor:
-                rewardBlue,
-                foregroundColor:
-                Colors.white,
-                elevation: 0,
-                shape:
-                RoundedRectangleBorder(
-                  borderRadius:
-                  BorderRadius.circular(
-                    10,
-                  ),
-                ),
-              ),
-              child: const Text(
-                'Redeem',
-                style: TextStyle(
-                  fontWeight:
-                  FontWeight.w700,
-                ),
-              ),
-            ),
-          ],
-        );
-      },
-    );
-  }
-
-  // =========================================================
-  // REDEEM BY CODE
-  //
-  // IMPORTANT:
-  //
-  // This query does NOT filter is_code_only.
-  //
-  // Therefore:
-  //
-  // normal vouchers
-  //       +
-  // code-only vouchers
-  //
-  // can both be redeemed using their code.
-  // =========================================================
-
-  Future<void> _redeemVoucherByCode(
-      String code,
-      ) async {
-    if (_isRedeeming) return;
-
-    final currentUser =
-        DatabaseLink.client.auth.currentUser;
-
-    if (currentUser == null) {
       await _playErrorSound();
 
       if (!mounted) return;
 
-      ScaffoldMessenger.of(context)
-          .showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Please log in before redeeming a voucher.',
-          ),
-        ),
+      setState(() {
+        _isRedeeming = false;
+      });
+
+      _showMessage(
+        'Voucher redemption failed. Your XP has been restored.',
+        isError: true,
+      );
+
+      await _loadData();
+    }
+  }
+
+  // ===========================================================
+  // CODE REDEMPTION
+  // ===========================================================
+
+  Future<void> _redeemVoucherByCode() async {
+    final String code =
+    _voucherCodeController.text
+        .trim();
+
+    if (code.isEmpty) {
+      await _playErrorSound();
+
+      _showMessage(
+        'Please enter a voucher code.',
+        isError: true,
+      );
+
+      return;
+    }
+
+    if (_isRedeeming) return;
+
+    final currentUser =
+        DatabaseLink
+            .client
+            .auth
+            .currentUser;
+
+    if (currentUser == null) {
+      await _playErrorSound();
+
+      _showMessage(
+        'Please log in again.',
+        isError: true,
       );
 
       return;
@@ -1033,19 +640,14 @@ class _RewardRedemptionPageState extends State<RewardRedemptionPage>
       _isRedeeming = true;
     });
 
-    int? previousPoints;
-    bool pointsDeducted = false;
-
     try {
-      // -----------------------------------------------------
-      // FIND VOUCHER BY CODE
+      // -------------------------------------------------------
+      // FIND ACTIVE VOUCHER
       //
-      // DO NOT ADD:
-      //
-      // .eq('is_code_only', false)
-      //
-      // because code-only vouchers must also be redeemable.
-      // -----------------------------------------------------
+      // IMPORTANT:
+      // Do NOT filter is_code_only here.
+      // Code-only vouchers must remain redeemable.
+      // -------------------------------------------------------
 
       final voucher =
       await DatabaseLink.client
@@ -1062,28 +664,49 @@ class _RewardRedemptionPageState extends State<RewardRedemptionPage>
           .maybeSingle();
 
       if (voucher == null) {
-        await _playErrorSound();
-
-        if (mounted) {
-          ScaffoldMessenger.of(
-            context,
-          ).showSnackBar(
-            const SnackBar(
-              content: Text(
-                'Invalid or inactive voucher code.',
-              ),
-              backgroundColor:
-              AppColors.pinkStreak,
-            ),
-          );
-        }
-
-        return;
+        throw Exception(
+          'Invalid or inactive voucher code.',
+        );
       }
 
-      // -----------------------------------------------------
-      // CHECK DUPLICATE REDEMPTION FIRST
-      // -----------------------------------------------------
+      // -------------------------------------------------------
+      // POINTS REQUIRED
+      // -------------------------------------------------------
+
+      final int discount =
+      voucher[
+      'discount_percent']
+      is num
+          ? (voucher[
+      'discount_percent']
+      as num)
+          .toInt()
+          : 10;
+
+      final int pointsNeeded =
+      voucher[
+      'points_required']
+      is num
+          ? (voucher[
+      'points_required']
+      as num)
+          .toInt()
+          : discount * 150;
+
+      // -------------------------------------------------------
+      // CHECK XP
+      // -------------------------------------------------------
+
+      if (state.userPoints <
+          pointsNeeded) {
+        throw Exception(
+          'You do not have enough XP.',
+        );
+      }
+
+      // -------------------------------------------------------
+      // DUPLICATE CHECK
+      // -------------------------------------------------------
 
       final alreadyRedeemed =
       await _hasAlreadyRedeemed(
@@ -1092,256 +715,216 @@ class _RewardRedemptionPageState extends State<RewardRedemptionPage>
       );
 
       if (alreadyRedeemed) {
-        await _showAlreadyRedeemed();
-
-        await _loadData();
-
-        return;
-      }
-
-      // -----------------------------------------------------
-      // CALCULATE REQUIRED POINTS
-      // -----------------------------------------------------
-
-      final int discount =
-      voucher['discount_percent'] is num
-          ? (voucher[
-      'discount_percent']
-      as num)
-          .toInt()
-          : 10;
-
-      final int pointsNeeded =
-          discount * 150;
-
-      // -----------------------------------------------------
-      // CHECK POINTS
-      // -----------------------------------------------------
-
-      if (state.userPoints <
-          pointsNeeded) {
-        await _showInsufficientPoints(
-          pointsNeeded,
+        throw Exception(
+          'You have already redeemed this voucher.',
         );
-
-        return;
       }
 
-      // Store the original balance before deduction.
-      previousPoints =
+      final int previousPoints =
           state.userPoints;
 
-      // -----------------------------------------------------
-      // DEDUCT POINTS
-      // -----------------------------------------------------
+      try {
+        // -----------------------------------------------------
+        // DEDUCT LOCAL XP
+        // -----------------------------------------------------
 
-      final success =
-      state.redeemVoucher(
-        pointsNeeded,
-      );
-
-      if (!success) {
-        await _showInsufficientPoints(
+        state.redeemVoucher(
           pointsNeeded,
         );
 
-        return;
+        // -----------------------------------------------------
+        // INSERT REDEMPTION
+        // -----------------------------------------------------
+
+        await DatabaseLink.client
+            .from(
+          'reward_redemptions',
+        )
+            .insert({
+          'user_id':
+          currentUser.id,
+          'voucher_id':
+          voucher['id'],
+          'status':
+          'active',
+          'redeemed_at':
+          DateTime.now()
+              .toIso8601String(),
+        });
+
+        // -----------------------------------------------------
+        // UPDATE XP
+        // -----------------------------------------------------
+
+        await DatabaseLink.client
+            .from('profiles')
+            .update({
+          'xp':
+          state.userPoints,
+        }).eq(
+          'id',
+          currentUser.id,
+        );
+      } catch (e) {
+        _restoreLocalPoints(
+          previousPoints,
+        );
+
+        rethrow;
       }
 
-      pointsDeducted = true;
+      // -------------------------------------------------------
+      // SUCCESS
+      // -------------------------------------------------------
 
-      // -----------------------------------------------------
-      // INSERT REDEMPTION
-      // -----------------------------------------------------
+      _voucherCodeController.clear();
 
-      await DatabaseLink.client
-          .from('reward_redemptions')
-          .insert({
-        'user_id':
-        currentUser.id,
-        'voucher_id':
-        voucher['id'],
-        'status':
-        'active',
-        'redeemed_at':
-        DateTime.now()
-            .toIso8601String(),
+      if (!mounted) return;
+
+      setState(() {
+        _isRedeeming = false;
       });
 
-      // -----------------------------------------------------
-      // UPDATE PROFILE XP
-      // -----------------------------------------------------
-
-      await DatabaseLink.client
-          .from('profiles')
-          .update({
-        'xp':
-        state.userPoints,
-      }).eq(
-        'id',
-        currentUser.id,
+      await _showGiftAnimation(
+        Map<String, dynamic>.from(
+          voucher,
+        )..addAll({
+          'points':
+          pointsNeeded,
+          'points_required':
+          pointsNeeded,
+          'provider':
+          voucher[
+          'business_name'],
+        }),
       );
 
-      // -----------------------------------------------------
-      // BUILD REDEEMED ITEM
-      // -----------------------------------------------------
-
-      final item = {
-        'id':
-        voucher['id'],
-        'type':
-        'voucher',
-        'title':
-        voucher['title']
-            ?.toString() ??
-            'Special Offer',
-        'provider':
-        voucher['business_name']
-            ?.toString() ??
-            'Local Merchant',
-        'description':
-        voucher['description']
-            ?.toString() ??
-            '',
-        'category':
-        voucher['category']
-            ?.toString() ??
-            'Vouchers',
-        'discount_percent':
-        discount,
-        'points':
-        pointsNeeded,
-        'code':
-        voucher['code']
-            ?.toString() ??
-            code,
-        'expiry_date':
-        voucher['expiry_date'],
-        'image_url':
-        StorageHelper.getVoucherUrl(
-          voucher['image_url']
-              ?.toString() ??
-              '',
-        ),
-        'is_code_only':
-        voucher['is_code_only'] ??
-            false,
-      };
-
-      // -----------------------------------------------------
-      // SUCCESS ANIMATION
-      // -----------------------------------------------------
-
-      if (mounted) {
-        await _showRedemptionAnimation(
-          item,
-        );
-      }
-
-      // -----------------------------------------------------
-      // RELOAD
-      // -----------------------------------------------------
-
       await _loadData();
-
-      // -----------------------------------------------------
-      // SHOW CLAIM MODAL
-      // -----------------------------------------------------
-
-      if (mounted) {
-        _showClaimModal(
-          context,
-          item,
-        );
-      }
     } catch (e) {
       debugPrint(
-        'Voucher code redemption failed: $e',
+        'Code redemption failed: $e',
       );
 
-      // -----------------------------------------------------
-      // RESTORE LOCAL POINTS
-      // -----------------------------------------------------
+      await _playErrorSound();
 
-      if (pointsDeducted &&
-          previousPoints != null) {
-        _restoreLocalPoints(
-          previousPoints!,
-        );
-      }
+      if (!mounted) return;
 
-      // -----------------------------------------------------
-      // DUPLICATE DATABASE CONSTRAINT
-      // -----------------------------------------------------
+      setState(() {
+        _isRedeeming = false;
+      });
 
-      final errorText =
-      e.toString();
+      final String message =
+      e.toString().replaceFirst(
+        'Exception: ',
+        '',
+      );
 
-      if (errorText.contains('23505') ||
-          errorText.contains(
-            'unique_user_voucher_redemption',
-          )) {
-        await _showAlreadyRedeemed();
-      } else {
-        await _playErrorSound();
-
-        if (mounted) {
-          ScaffoldMessenger.of(context)
-              .showSnackBar(
-            const SnackBar(
-              content: Text(
-                'Voucher redemption failed. '
-                    'Your points have been restored.',
-              ),
-              backgroundColor:
-              AppColors.pinkStreak,
-            ),
-          );
-        }
-      }
-
-      await _loadData();
-    } finally {
-      if (mounted) {
-        setState(() {
-          _isRedeeming = false;
-        });
-      }
+      _showMessage(
+        message,
+        isError: true,
+      );
     }
   }
 
-  // =========================================================
-  // DISPLAY ITEMS
-  // =========================================================
-  List<Map<String, dynamic>> _getDisplayedItems() {
-    // =========================================================
-    // HISTORY TAB
-    // =========================================================
+  // ===========================================================
+  // GIFT ANIMATION
+  // ===========================================================
 
-    if (selectedTab == 'History') {
-      return List<Map<String, dynamic>>.from(
+  Future<void> _showGiftAnimation(
+      Map<String, dynamic> item,
+      ) async {
+    if (!mounted) return;
+
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      barrierColor:
+      Colors.black.withOpacity(
+        0.72,
+      ),
+      builder: (_) {
+        return _GiftRedemptionAnimation(
+          item: item,
+          onSuccess:
+          _playSuccessSound,
+        );
+      },
+    );
+  }
+
+  // ===========================================================
+  // MESSAGE
+  // ===========================================================
+
+  void _showMessage(
+      String message, {
+        bool isError = false,
+      }) {
+    if (!mounted) return;
+
+    ScaffoldMessenger.of(
+      context,
+    ).hideCurrentSnackBar();
+
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(
+      SnackBar(
+        content: Text(
+          message,
+        ),
+        backgroundColor: isError
+            ? Colors.red.shade600
+            : AppColors.trailGreen,
+        behavior:
+        SnackBarBehavior.floating,
+      ),
+    );
+  }
+
+  // ===========================================================
+  // DISPLAY ITEMS
+  // ===========================================================
+
+  List<Map<String, dynamic>>
+  _getDisplayedItems() {
+    // ---------------------------------------------------------
+    // HISTORY
+    //
+    // IMPORTANT:
+    // Return immediately.
+    // History must NOT be filtered by category.
+    // ---------------------------------------------------------
+
+    if (selectedTab ==
+        'History') {
+      return List<
+          Map<String, dynamic>>
+          .from(
         _redemptionHistory,
       );
     }
 
-    // =========================================================
-    // NORMAL REWARD LIST
-    // =========================================================
-
-    List<Map<String, dynamic>> items =
-    List<Map<String, dynamic>>.from(
+    List<Map<String, dynamic>>
+    items =
+    List<
+        Map<String, dynamic>>
+        .from(
       _vouchers,
     );
 
-    // =========================================================
-    // GET VOUCHER IDS ALREADY REDEEMED BY THIS USER
-    // =========================================================
+    // ---------------------------------------------------------
+    // REMOVE ALREADY REDEEMED VOUCHERS
+    // ---------------------------------------------------------
 
-    final Set<String> redeemedVoucherIds =
+    final Set<String>
+    redeemedVoucherIds =
     _redemptionHistory
         .map(
           (history) =>
-          history['voucher_id']?.toString(),
+          history[
+          'voucher_id']
+              ?.toString(),
     )
         .where(
           (id) =>
@@ -1351,408 +934,1080 @@ class _RewardRedemptionPageState extends State<RewardRedemptionPage>
         .cast<String>()
         .toSet();
 
-    debugPrint(
-      'Already redeemed voucher IDs: $redeemedVoucherIds',
-    );
+    items =
+        items.where(
+              (voucher) {
+            final String? voucherId =
+            voucher['id']
+                ?.toString();
 
-    // =========================================================
-    // REMOVE ALREADY REDEEMED VOUCHERS
-    // =========================================================
+            if (voucherId == null ||
+                voucherId.isEmpty) {
+              return true;
+            }
 
-    items = items.where((voucher) {
-      final String? voucherId =
-      voucher['id']?.toString();
+            return !redeemedVoucherIds
+                .contains(
+              voucherId,
+            );
+          },
+        ).toList();
 
-      if (voucherId == null ||
-          voucherId.isEmpty) {
-        return true;
-      }
-
-      final bool alreadyRedeemed =
-      redeemedVoucherIds.contains(
-        voucherId,
-      );
-
-      if (alreadyRedeemed) {
-        debugPrint(
-          'Hiding already redeemed voucher: '
-              '$voucherId - ${voucher['title']}',
-        );
-      }
-
-      return !alreadyRedeemed;
-    }).toList();
-
-    // =========================================================
+    // ---------------------------------------------------------
     // CATEGORY FILTER
-    // =========================================================
+    // ---------------------------------------------------------
 
-    if (selectedTab != 'All Rewards') {
-      items = items.where((item) {
-        final String category =
-            item['category']
-                ?.toString()
-                .toLowerCase() ??
-                '';
+    switch (selectedTab) {
+      case 'All Rewards':
+        break;
 
-        return category ==
-            selectedTab.toLowerCase();
-      }).toList();
+      case 'Vouchers':
+        break;
+
+      case 'Food':
+        items =
+            items.where(
+                  (item) {
+                final String category =
+                    item['category']
+                        ?.toString()
+                        .trim()
+                        .toLowerCase() ??
+                        '';
+
+                return category ==
+                    'food & dining' ||
+                    category == 'cafes';
+              },
+            ).toList();
+        break;
+
+      case 'Attractions':
+        items =
+            items.where(
+                  (item) {
+                final String category =
+                    item['category']
+                        ?.toString()
+                        .trim()
+                        .toLowerCase() ??
+                        '';
+
+                return category ==
+                    'attractions';
+              },
+            ).toList();
+        break;
+
+      case 'Shopping':
+        items =
+            items.where(
+                  (item) {
+                final String category =
+                    item['category']
+                        ?.toString()
+                        .trim()
+                        .toLowerCase() ??
+                        '';
+
+                return category ==
+                    'shopping';
+              },
+            ).toList();
+        break;
+
+      default:
+        items =
+            items.where(
+                  (item) {
+                final String category =
+                    item['category']
+                        ?.toString()
+                        .trim()
+                        .toLowerCase() ??
+                        '';
+
+                return category ==
+                    selectedTab
+                        .trim()
+                        .toLowerCase();
+              },
+            ).toList();
     }
 
     return items;
   }
-  // =========================================================
+
+  // ===========================================================
   // CATEGORY ICON
-  // =========================================================
+  // ===========================================================
 
   IconData _getCategoryIcon(
       String category,
       ) {
     switch (category) {
       case 'Food':
-        return Icons.restaurant_rounded;
+        return Icons
+            .restaurant_rounded;
 
       case 'Attractions':
-        return Icons.attractions_rounded;
+        return Icons
+            .attractions_rounded;
 
       case 'Shopping':
-        return Icons.shopping_bag_rounded;
+        return Icons
+            .shopping_bag_rounded;
 
       case 'History':
-        return Icons.history_rounded;
+        return Icons
+            .history_rounded;
 
       case 'Vouchers':
-        return Icons.confirmation_number_rounded;
+        return Icons
+            .confirmation_number_rounded;
 
       default:
-        return Icons.grid_view_rounded;
+        return Icons
+            .grid_view_rounded;
     }
   }
 
-  // =========================================================
+  // ===========================================================
+  // IMAGE URL
+  // ===========================================================
+
+  String _getImageUrl(
+      Map<String, dynamic> item,
+      ) {
+    final dynamic raw =
+    item['image_url'];
+
+    if (raw == null) {
+      return '';
+    }
+
+    final String imagePath =
+    raw.toString().trim();
+
+    if (imagePath.isEmpty) {
+      return '';
+    }
+
+    try {
+      return StorageHelper
+          .getVoucherUrl(
+        imagePath,
+      );
+    } catch (e) {
+      debugPrint(
+        'Voucher image URL failed: $e',
+      );
+
+      return imagePath;
+    }
+  }
+
+  // ===========================================================
+  // HISTORY TAP
+  // ===========================================================
+
+  void _showHistoryVoucher(
+      Map<String, dynamic> item,
+      ) {
+    _showClaimModal(
+      item,
+      isHistoryItem: true,
+    );
+  }
+
+  // ===========================================================
+  // CLAIM MODAL
+  // ===========================================================
+
+  void _showClaimModal(
+      Map<String, dynamic> item, {
+        required bool isHistoryItem,
+      }) {
+    final String code =
+    item['code']
+        ?.toString()
+        .trim()
+        .isNotEmpty ==
+        true
+        ? item['code'].toString()
+        : 'Voucher code unavailable';
+
+    final String category =
+        item['category']
+            ?.toString() ??
+            'Voucher';
+
+    final String points =
+        item['points']
+            ?.toString() ??
+            item['points_required']
+                ?.toString() ??
+            '0';
+
+    final String title =
+        item['title']
+            ?.toString() ??
+            'Voucher';
+
+    final String provider =
+        item['provider']
+            ?.toString() ??
+            item['business_name']
+                ?.toString() ??
+            'Local Partner';
+
+    showDialog(
+      context: context,
+      builder: (
+          dialogContext,
+          ) {
+        return Dialog(
+          backgroundColor:
+          Colors.transparent,
+          insetPadding:
+          const EdgeInsets
+              .symmetric(
+            horizontal: 24,
+          ),
+          child: Container(
+            padding:
+            const EdgeInsets.all(
+              20,
+            ),
+            decoration:
+            BoxDecoration(
+              color:
+              AppColors.card,
+              borderRadius:
+              BorderRadius.circular(
+                24,
+              ),
+            ),
+            child: Column(
+              mainAxisSize:
+              MainAxisSize.min,
+              children: [
+                // ------------------------------------------------
+                // ICON
+                // ------------------------------------------------
+
+                Container(
+                  width: 64,
+                  height: 64,
+                  decoration:
+                  BoxDecoration(
+                    color:
+                    AppColors
+                        .trailGreenSoft,
+                    shape:
+                    BoxShape.circle,
+                  ),
+                  child:
+                  const Icon(
+                    Icons
+                        .check_rounded,
+                    color:
+                    AppColors
+                        .trailGreen,
+                    size: 38,
+                  ),
+                ),
+
+                const SizedBox(
+                  height: 14,
+                ),
+
+                Text(
+                  isHistoryItem
+                      ? 'Voucher Redeemed'
+                      : 'Voucher Claimed!',
+                  textAlign:
+                  TextAlign.center,
+                  style:
+                  const TextStyle(
+                    fontSize: 21,
+                    fontWeight:
+                    FontWeight.w800,
+                    color:
+                    AppColors
+                        .textDark,
+                  ),
+                ),
+
+                const SizedBox(
+                  height: 5,
+                ),
+
+                Text(
+                  provider,
+                  textAlign:
+                  TextAlign.center,
+                  style:
+                  const TextStyle(
+                    fontSize: 12,
+                    color:
+                    AppColors
+                        .textGray,
+                  ),
+                ),
+
+                const SizedBox(
+                  height: 18,
+                ),
+
+                // ------------------------------------------------
+                // QR CODE
+                // ------------------------------------------------
+
+                Container(
+                  padding:
+                  const EdgeInsets
+                      .all(
+                    12,
+                  ),
+                  decoration:
+                  BoxDecoration(
+                    color:
+                    Colors.white,
+                    borderRadius:
+                    BorderRadius
+                        .circular(
+                      16,
+                    ),
+                    border:
+                    Border.all(
+                      color:
+                      AppColors
+                          .cardBorder,
+                    ),
+                  ),
+                  child:
+                  code !=
+                      'Voucher code unavailable'
+                      ? QrImageView(
+                    data: code,
+                    version:
+                    QrVersions
+                        .auto,
+                    size: 150,
+                    backgroundColor:
+                    Colors
+                        .white,
+                    eyeStyle:
+                    const QrEyeStyle(
+                      eyeShape:
+                      QrEyeShape
+                          .square,
+                      color:
+                      AppColors
+                          .blueInfo,
+                    ),
+                    dataModuleStyle:
+                    const QrDataModuleStyle(
+                      dataModuleShape:
+                      QrDataModuleShape
+                          .square,
+                      color:
+                      AppColors
+                          .blueInfo,
+                    ),
+                  )
+                      : const SizedBox(
+                    width: 150,
+                    height: 150,
+                    child:
+                    Center(
+                      child:
+                      Icon(
+                        Icons
+                            .qr_code_rounded,
+                        size:
+                        100,
+                        color:
+                        AppColors
+                            .textFaint,
+                      ),
+                    ),
+                  ),
+                ),
+
+                const SizedBox(
+                  height: 15,
+                ),
+
+                Text(
+                  title,
+                  maxLines: 2,
+                  overflow:
+                  TextOverflow.ellipsis,
+                  textAlign:
+                  TextAlign.center,
+                  style:
+                  const TextStyle(
+                    fontSize: 14,
+                    fontWeight:
+                    FontWeight.w700,
+                    color:
+                    AppColors
+                        .textDark,
+                  ),
+                ),
+
+                const SizedBox(
+                  height: 8,
+                ),
+
+                // ------------------------------------------------
+                // DETAILS
+                // ------------------------------------------------
+
+                Row(
+                  mainAxisAlignment:
+                  MainAxisAlignment
+                      .center,
+                  children: [
+                    Container(
+                      padding:
+                      const EdgeInsets
+                          .symmetric(
+                        horizontal: 9,
+                        vertical: 5,
+                      ),
+                      decoration:
+                      BoxDecoration(
+                        color: AppColors
+                            .xpOrangeSoft,
+                        borderRadius:
+                        BorderRadius
+                            .circular(
+                          9,
+                        ),
+                      ),
+                      child:
+                      Text(
+                        '$points pts',
+                        style:
+                        const TextStyle(
+                          color:
+                          AppColors
+                              .xpOrange,
+                          fontSize: 11,
+                          fontWeight:
+                          FontWeight
+                              .w700,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(
+                      width: 6,
+                    ),
+                    Container(
+                      padding:
+                      const EdgeInsets
+                          .symmetric(
+                        horizontal: 9,
+                        vertical: 5,
+                      ),
+                      decoration:
+                      BoxDecoration(
+                        color: AppColors
+                            .blueInfoSoft,
+                        borderRadius:
+                        BorderRadius
+                            .circular(
+                          9,
+                        ),
+                      ),
+                      child:
+                      Text(
+                        isHistoryItem
+                            ? 'Redeemed'
+                            : category,
+                        style:
+                        const TextStyle(
+                          color:
+                          AppColors
+                              .blueInfo,
+                          fontSize: 10,
+                          fontWeight:
+                          FontWeight
+                              .w700,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+
+                const SizedBox(
+                  height: 14,
+                ),
+
+                const Text(
+                  'Present QR to cashier or use code:',
+                  textAlign:
+                  TextAlign.center,
+                  style:
+                  TextStyle(
+                    color:
+                    AppColors
+                        .textGray,
+                    fontSize: 11,
+                  ),
+                ),
+
+                const SizedBox(
+                  height: 6,
+                ),
+
+                SelectableText(
+                  code,
+                  textAlign:
+                  TextAlign.center,
+                  style:
+                  const TextStyle(
+                    color:
+                    AppColors
+                        .blueInfo,
+                    fontSize: 16,
+                    fontWeight:
+                    FontWeight.w800,
+                    letterSpacing: 1.2,
+                  ),
+                ),
+
+                const SizedBox(
+                  height: 18,
+                ),
+
+                SizedBox(
+                  width:
+                  double.infinity,
+                  child:
+                  ElevatedButton(
+                    style:
+                    ElevatedButton
+                        .styleFrom(
+                      backgroundColor:
+                      AppColors
+                          .blueInfo,
+                      foregroundColor:
+                      Colors.white,
+                      elevation: 0,
+                      minimumSize:
+                      const Size(
+                        double.infinity,
+                        46,
+                      ),
+                      shape:
+                      RoundedRectangleBorder(
+                        borderRadius:
+                        BorderRadius
+                            .circular(
+                          12,
+                        ),
+                      ),
+                    ),
+                    onPressed: () {
+                      Navigator.of(
+                        dialogContext,
+                      ).pop();
+                    },
+                    child:
+                    const Text(
+                      'Done',
+                      style:
+                      TextStyle(
+                        fontWeight:
+                        FontWeight
+                            .w700,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  // ===========================================================
+  // CODE ENTRY DIALOG
+  // ===========================================================
+
+  void _showCodeDialog() {
+    _voucherCodeController.clear();
+
+    showDialog(
+      context: context,
+      builder: (
+          dialogContext,
+          ) {
+        return AlertDialog(
+          backgroundColor:
+          AppColors.card,
+          shape:
+          RoundedRectangleBorder(
+            borderRadius:
+            BorderRadius.circular(
+              20,
+            ),
+          ),
+          title:
+          const Text(
+            'Enter Voucher Code',
+            style:
+            TextStyle(
+              fontWeight:
+              FontWeight.w800,
+              color:
+              AppColors.textDark,
+            ),
+          ),
+          content:
+          TextField(
+            controller:
+            _voucherCodeController,
+            textCapitalization:
+            TextCapitalization
+                .characters,
+            decoration:
+            InputDecoration(
+              hintText:
+              'e.g. MG-FOOD-100',
+              filled: true,
+              fillColor:
+              AppColors
+                  .background,
+              border:
+              OutlineInputBorder(
+                borderRadius:
+                BorderRadius
+                    .circular(
+                  12,
+                ),
+                borderSide:
+                BorderSide.none,
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () {
+                Navigator.of(
+                  dialogContext,
+                ).pop();
+              },
+              child:
+              const Text(
+                'Cancel',
+              ),
+            ),
+            ElevatedButton(
+              style:
+              ElevatedButton
+                  .styleFrom(
+                backgroundColor:
+                AppColors
+                    .blueInfo,
+                foregroundColor:
+                Colors.white,
+                elevation: 0,
+              ),
+              onPressed:
+              _isRedeeming
+                  ? null
+                  : () async {
+                Navigator.of(
+                  dialogContext,
+                ).pop();
+
+                await _redeemVoucherByCode();
+              },
+              child:
+              const Text(
+                'Redeem',
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  // ===========================================================
   // BUILD
-  // =========================================================
+  // ===========================================================
 
   @override
   Widget build(
       BuildContext context,
       ) {
-    return AnimatedBuilder(
-      animation: state,
-      builder: (context, _) {
-        final displayedItems =
-        _getDisplayedItems();
+    final displayedItems =
+    _getDisplayedItems();
 
-        return Scaffold(
-          backgroundColor:
-          AppColors.background,
+    final List<String>
+    categories = [
+      'All Rewards',
+      'Vouchers',
+      'Food',
+      'Attractions',
+      'Shopping',
+    ];
 
-          // ===================================================
-          // APP BAR
-          // ===================================================
+    return Scaffold(
+      backgroundColor:
+      AppColors.background,
+      appBar: AppBar(
+        backgroundColor:
+        AppColors.background,
+        elevation: 0,
+        centerTitle: false,
+        title:
+        const Text(
+          'Rewards',
+          style:
+          TextStyle(
+            color:
+            AppColors.textDark,
+            fontSize: 21,
+            fontWeight:
+            FontWeight.w800,
+          ),
+        ),
+        actions: [
+          // -----------------------------------------------------
+          // XP
+          // -----------------------------------------------------
 
-          appBar: buildAppHeader(
-            'Redeem Rewards',
-            trailing: Material(
-              color: Colors.transparent,
-              child: InkWell(
-                borderRadius:
-                BorderRadius.circular(
-                  12,
-                ),
-                onTap: () {
-                  setState(() {
-                    selectedTab =
-                    'History';
-                  });
-                },
-                child: Container(
-                  padding:
-                  const EdgeInsets.all(
-                    9,
-                  ),
-                  decoration:
-                  BoxDecoration(
-                    color:
-                    selectedTab ==
-                        'History'
-                        ? rewardBlueSoft
-                        : AppColors.card,
-                    borderRadius:
-                    BorderRadius.circular(
-                      12,
-                    ),
-                    border:
-                    Border.all(
-                      color:
-                      selectedTab ==
-                          'History'
-                          ? rewardBlue
-                          : AppColors
-                          .cardBorder,
-                    ),
-                  ),
-                  child: Icon(
-                    Icons.history_rounded,
-                    size: 20,
-                    color:
-                    selectedTab ==
-                        'History'
-                        ? rewardBlue
-                        : AppColors
-                        .textDark,
-                  ),
-                ),
+          Container(
+            margin:
+            const EdgeInsets.only(
+              right: 6,
+              top: 10,
+              bottom: 10,
+            ),
+            padding:
+            const EdgeInsets
+                .symmetric(
+              horizontal: 10,
+            ),
+            decoration:
+            BoxDecoration(
+              color:
+              AppColors.xpOrangeSoft,
+              borderRadius:
+              BorderRadius.circular(
+                18,
               ),
+            ),
+            child:
+            Row(
+              mainAxisSize:
+              MainAxisSize.min,
+              children: [
+                const Icon(
+                  Icons
+                      .stars_rounded,
+                  size: 17,
+                  color:
+                  AppColors.xpOrange,
+                ),
+                const SizedBox(
+                  width: 4,
+                ),
+                Text(
+                  '${state.userPoints}',
+                  style:
+                  const TextStyle(
+                    color:
+                    AppColors
+                        .xpOrange,
+                    fontSize: 12,
+                    fontWeight:
+                    FontWeight.w800,
+                  ),
+                ),
+              ],
             ),
           ),
 
-          body: Column(
-            children: [
-              // =================================================
-              // BALANCE
-              // =================================================
+          // -----------------------------------------------------
+          // CODE BUTTON
+          // -----------------------------------------------------
 
-              AnimatedBuilder(
-                animation:
-                _shakeController,
-                builder: (
-                    context,
-                    child,
-                    ) {
-                  final value =
-                      math.sin(
-                        _shakeController
-                            .value *
-                            math.pi *
-                            8,
-                      ) *
-                          5 *
-                          (1 -
-                              _shakeController
-                                  .value);
+          IconButton(
+            tooltip:
+            'Redeem code',
+            icon:
+            const Icon(
+              Icons
+                  .confirmation_number_outlined,
+              color:
+              AppColors.textDark,
+            ),
+            onPressed:
+            _showCodeDialog,
+          ),
 
-                  return Transform.translate(
-                    offset: Offset(
-                      value,
-                      0,
-                    ),
-                    child: child,
-                  );
-                },
-                child: Container(
-                  margin:
-                  const EdgeInsets.fromLTRB(
-                    20,
-                    4,
-                    20,
-                    0,
-                  ),
+          // -----------------------------------------------------
+          // HISTORY
+          // -----------------------------------------------------
+
+          IconButton(
+            tooltip:
+            'Redemption history',
+            icon:
+            Icon(
+              Icons
+                  .history_rounded,
+              color:
+              selectedTab ==
+                  'History'
+                  ? AppColors
+                  .blueInfo
+                  : AppColors
+                  .textDark,
+            ),
+            onPressed: () {
+              setState(() {
+                selectedTab =
+                selectedTab ==
+                    'History'
+                    ? 'All Rewards'
+                    : 'History';
+              });
+            },
+          ),
+        ],
+      ),
+      body: _isLoading
+          ? const Center(
+        child:
+        CircularProgressIndicator(
+          color:
+          AppColors
+              .blueInfo,
+        ),
+      )
+          : RefreshIndicator(
+        color:
+        AppColors.blueInfo,
+        onRefresh:
+        _loadData,
+        child:
+        CustomScrollView(
+          physics:
+          const AlwaysScrollableScrollPhysics(),
+          slivers: [
+            // ------------------------------------------------
+            // HEADER
+            // ------------------------------------------------
+
+            SliverToBoxAdapter(
+              child:
+              Padding(
+                padding:
+                const EdgeInsets
+                    .fromLTRB(
+                  16,
+                  4,
+                  16,
+                  12,
+                ),
+                child:
+                Container(
                   padding:
-                  const EdgeInsets.all(
-                    20,
+                  const EdgeInsets
+                      .all(
+                    16,
                   ),
                   decoration:
                   BoxDecoration(
                     color:
-                    AppColors.card,
+                    AppColors
+                        .blueInfo,
                     borderRadius:
-                    BorderRadius.circular(
+                    BorderRadius
+                        .circular(
                       20,
                     ),
-                    border:
-                    Border.all(
-                      color:
-                      AppColors.cardBorder,
-                    ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black
-                            .withOpacity(
-                          0.05,
-                        ),
-                        blurRadius:
-                        16,
-                        offset:
-                        const Offset(
-                          0,
-                          6,
-                        ),
-                      ),
-                    ],
                   ),
-                  child: Row(
-                    mainAxisAlignment:
-                    MainAxisAlignment
-                        .spaceBetween,
+                  child:
+                  Row(
                     children: [
-                      Column(
-                        crossAxisAlignment:
-                        CrossAxisAlignment
-                            .start,
-                        children: [
-                          const Text(
-                            'Your Balance',
-                            style:
-                            TextStyle(
-                              color:
-                              AppColors
-                                  .textGray,
-                              fontSize:
-                              12,
-                            ),
-                          ),
-                          const SizedBox(
-                            height: 4,
-                          ),
-                          Text(
-                            '${state.userPoints} Points',
-                            style:
-                            const TextStyle(
-                              color:
-                              AppColors
-                                  .textDark,
-                              fontSize:
-                              24,
-                              fontWeight:
-                              FontWeight
-                                  .w800,
-                            ),
-                          ),
-                        ],
-                      ),
                       Container(
-                        padding:
-                        const EdgeInsets
-                            .all(
-                          12,
-                        ),
+                        width: 52,
+                        height: 52,
                         decoration:
-                        const BoxDecoration(
-                          color:
-                          rewardBlueSoft,
+                        BoxDecoration(
+                          color: Colors
+                              .white
+                              .withOpacity(
+                            0.18,
+                          ),
                           shape:
-                          BoxShape.circle,
+                          BoxShape
+                              .circle,
                         ),
                         child:
                         const Icon(
                           Icons
                               .card_giftcard_rounded,
-                          color:
-                          rewardBlue,
-                          size: 32,
+                          color: Colors
+                              .white,
+                          size: 28,
+                        ),
+                      ),
+                      const SizedBox(
+                        width: 13,
+                      ),
+                      Expanded(
+                        child:
+                        Column(
+                          crossAxisAlignment:
+                          CrossAxisAlignment
+                              .start,
+                          children: [
+                            const Text(
+                              'Redeem your XP',
+                              style:
+                              TextStyle(
+                                color:
+                                Colors.white,
+                                fontSize:
+                                17,
+                                fontWeight:
+                                FontWeight.w800,
+                              ),
+                            ),
+                            const SizedBox(
+                              height: 3,
+                            ),
+                            Text(
+                              'Use your travel XP to unlock exclusive rewards.',
+                              style:
+                              TextStyle(
+                                color: Colors
+                                    .white
+                                    .withOpacity(
+                                  0.88,
+                                ),
+                                fontSize:
+                                11,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     ],
                   ),
                 ),
               ),
+            ),
 
-              const SizedBox(
-                height: 16,
-              ),
+            // ------------------------------------------------
+            // CATEGORY CHIPS
+            // ------------------------------------------------
 
-              // =================================================
-              // CATEGORY TABS
-              // =================================================
+            if (selectedTab !=
+                'History')
+              SliverToBoxAdapter(
+                child:
+                SizedBox(
+                  height: 50,
+                  child:
+                  ListView
+                      .separated(
+                    padding:
+                    const EdgeInsets
+                        .symmetric(
+                      horizontal:
+                      16,
+                    ),
+                    scrollDirection:
+                    Axis.horizontal,
+                    itemCount:
+                    categories
+                        .length,
+                    separatorBuilder:
+                        (
+                        _,
+                        __,
+                        ) =>
+                    const SizedBox(
+                      width: 7,
+                    ),
+                    itemBuilder:
+                        (
+                        context,
+                        index,
+                        ) {
+                      final category =
+                      categories[
+                      index];
 
-              SingleChildScrollView(
-                scrollDirection:
-                Axis.horizontal,
-                padding:
-                const EdgeInsets
-                    .symmetric(
-                  horizontal: 20,
-                ),
-                child: Row(
-                  children: [
-                    'All Rewards',
-                    'Vouchers',
-                    'Food',
-                    'Attractions',
-                    'Shopping',
-                  ].map((tab) {
-                    final selected =
-                        selectedTab ==
-                            tab;
-
-                    return Padding(
-                      padding:
-                      const EdgeInsets
-                          .only(
-                        right: 8,
-                      ),
-                      child:
-                      _CategoryChip(
+                      return _CategoryChip(
                         label:
-                        tab,
+                        category,
                         icon:
                         _getCategoryIcon(
-                          tab,
+                          category,
                         ),
                         selected:
-                        selected,
-                        onTap: () {
-                          setState(() {
-                            selectedTab =
-                                tab;
-                          });
+                        selectedTab ==
+                            category,
+                        onTap:
+                            () {
+                          setState(
+                                () {
+                              selectedTab =
+                                  category;
+                            },
+                          );
                         },
-                      ),
-                    );
-                  }).toList(),
+                      );
+                    },
+                  ),
                 ),
               ),
 
-              const SizedBox(
-                height: 12,
-              ),
+            // ------------------------------------------------
+            // HISTORY HEADER
+            // ------------------------------------------------
 
-              // =================================================
-              // HISTORY HEADER
-              // =================================================
-
-              if (selectedTab ==
-                  'History')
+            if (selectedTab ==
+                'History')
+              SliverToBoxAdapter(
+                child:
                 Padding(
                   padding:
                   const EdgeInsets
                       .fromLTRB(
-                    20,
-                    0,
-                    20,
-                    4,
+                    16,
+                    10,
+                    16,
+                    8,
                   ),
-                  child: Row(
+                  child:
+                  Row(
                     children: [
-                      Container(
-                        padding:
-                        const EdgeInsets
-                            .all(
-                          8,
-                        ),
-                        decoration:
-                        BoxDecoration(
-                          color:
-                          rewardBlueSoft,
-                          borderRadius:
-                          BorderRadius
-                              .circular(
-                            10,
-                          ),
-                        ),
-                        child:
-                        const Icon(
-                          Icons
-                              .history_rounded,
-                          color:
-                          rewardBlue,
-                          size: 20,
-                        ),
+                      const Icon(
+                        Icons
+                            .history_rounded,
+                        size: 20,
+                        color:
+                        AppColors
+                            .blueInfo,
                       ),
                       const SizedBox(
-                        width: 10,
+                        width: 7,
                       ),
                       const Text(
                         'Redemption History',
@@ -1770,312 +2025,141 @@ class _RewardRedemptionPageState extends State<RewardRedemptionPage>
                       ),
                       const Spacer(),
                       Text(
-                        '${_redemptionHistory.length} records',
+                        '${_redemptionHistory.length} redeemed',
                         style:
                         const TextStyle(
                           color:
                           AppColors
                               .textGray,
                           fontSize:
-                          11,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-
-              // =================================================
-              // VOUCHER CODE
-              // =================================================
-
-              if (selectedTab !=
-                  'History')
-                Padding(
-                  padding:
-                  const EdgeInsets
-                      .symmetric(
-                    horizontal: 20,
-                  ),
-                  child: Container(
-                    padding:
-                    const EdgeInsets
-                        .all(
-                      14,
-                    ),
-                    decoration:
-                    BoxDecoration(
-                      color:
-                      AppColors.card,
-                      borderRadius:
-                      BorderRadius
-                          .circular(
-                        16,
-                      ),
-                      border:
-                      Border.all(
-                        color:
-                        AppColors
-                            .cardBorder,
-                      ),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.black
-                              .withOpacity(
-                            0.04,
-                          ),
-                          blurRadius:
                           10,
-                          offset:
-                          const Offset(
-                            0,
-                            4,
-                          ),
-                        ),
-                      ],
-                    ),
-                    child: Row(
-                      children: [
-                        Container(
-                          padding:
-                          const EdgeInsets
-                              .all(
-                            10,
-                          ),
-                          decoration:
-                          BoxDecoration(
-                            color:
-                            rewardBlueSoft,
-                            borderRadius:
-                            BorderRadius
-                                .circular(
-                              10,
-                            ),
-                          ),
-                          child:
-                          const Icon(
-                            Icons
-                                .confirmation_number_outlined,
-                            color:
-                            rewardBlue,
-                            size: 22,
-                          ),
-                        ),
-                        const SizedBox(
-                          width: 10,
-                        ),
-                        const Expanded(
-                          child: Column(
-                            crossAxisAlignment:
-                            CrossAxisAlignment
-                                .start,
-                            children: [
-                              Text(
-                                'Have a voucher code?',
-                                style:
-                                TextStyle(
-                                  fontSize:
-                                  13,
-                                  fontWeight:
-                                  FontWeight
-                                      .w700,
-                                  color:
-                                  AppColors
-                                      .textDark,
-                                ),
-                              ),
-                              SizedBox(
-                                height: 2,
-                              ),
-                              Text(
-                                'Enter your code to redeem a voucher',
-                                style:
-                                TextStyle(
-                                  fontSize:
-                                  10,
-                                  color:
-                                  AppColors
-                                      .textGray,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(
-                          width: 6,
-                        ),
-                        SizedBox(
-                          width: 82,
-                          height: 38,
-                          child:
-                          ElevatedButton(
-                            onPressed:
-                            _isRedeeming
-                                ? null
-                                : _showVoucherCodeDialog,
-                            style:
-                            ElevatedButton
-                                .styleFrom(
-                              backgroundColor:
-                              rewardBlue,
-                              foregroundColor:
-                              Colors.white,
-                              disabledBackgroundColor:
-                              rewardBlue
-                                  .withOpacity(
-                                0.5,
-                              ),
-                              elevation: 0,
-                              padding:
-                              EdgeInsets
-                                  .zero,
-                              shape:
-                              RoundedRectangleBorder(
-                                borderRadius:
-                                BorderRadius
-                                    .circular(
-                                  10,
-                                ),
-                              ),
-                            ),
-                            child:
-                            const Text(
-                              'Enter Code',
-                              textAlign:
-                              TextAlign
-                                  .center,
-                              style:
-                              TextStyle(
-                                fontSize:
-                                10,
-                                fontWeight:
-                                FontWeight
-                                    .w700,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-
-              const SizedBox(
-                height: 12,
-              ),
-
-              // =================================================
-              // REWARD LIST
-              // =================================================
-
-              Expanded(
-                child: _isLoading
-                    ? const Center(
-                  child:
-                  CircularProgressIndicator(
-                    color:
-                    rewardBlue,
-                  ),
-                )
-                    : displayedItems
-                    .isEmpty
-                    ? Center(
-                  child: Column(
-                    mainAxisSize:
-                    MainAxisSize
-                        .min,
-                    children: [
-                      Container(
-                        padding:
-                        const EdgeInsets
-                            .all(
-                          18,
-                        ),
-                        decoration:
-                        const BoxDecoration(
-                          color:
-                          rewardBlueSoft,
-                          shape:
-                          BoxShape
-                              .circle,
-                        ),
-                        child:
-                        Icon(
-                          selectedTab ==
-                              'History'
-                              ? Icons
-                              .history_rounded
-                              : _getCategoryIcon(
-                            selectedTab,
-                          ),
-                          color:
-                          rewardBlue,
-                          size:
-                          32,
-                        ),
-                      ),
-                      const SizedBox(
-                        height: 12,
-                      ),
-                      Text(
-                        selectedTab ==
-                            'History'
-                            ? 'No redeemed rewards yet.'
-                            : 'No rewards available.',
-                        style:
-                        const TextStyle(
-                          color:
-                          AppColors
-                              .textGray,
                           fontWeight:
                           FontWeight
                               .w600,
                         ),
                       ),
-                      if (selectedTab !=
-                          'History' &&
-                          _vouchers
-                              .isEmpty)
-                        const Padding(
-                          padding:
-                          EdgeInsets
-                              .only(
-                            top: 6,
-                          ),
-                          child:
-                          Text(
-                            'Please check that your vouchers are active.',
-                            style:
-                            TextStyle(
-                              color:
-                              AppColors
-                                  .textFaint,
-                              fontSize:
-                              10,
-                            ),
-                          ),
-                        ),
                     ],
                   ),
-                )
-                    : RefreshIndicator(
-                  color:
-                  rewardBlue,
-                  onRefresh:
-                  _loadData,
+                ),
+              ),
+
+            // ------------------------------------------------
+            // EMPTY STATE
+            // ------------------------------------------------
+
+            if (displayedItems.isEmpty)
+              SliverFillRemaining(
+                hasScrollBody:
+                false,
+                child:
+                Center(
                   child:
-                  ListView.builder(
+                  Padding(
                     padding:
                     const EdgeInsets
-                        .fromLTRB(
-                      20,
-                      0,
-                      20,
-                      20,
+                        .all(
+                      30,
                     ),
-                    itemCount:
-                    displayedItems
-                        .length,
-                    itemBuilder:
+                    child:
+                    Column(
+                      mainAxisSize:
+                      MainAxisSize
+                          .min,
+                      children: [
+                        Container(
+                          width: 76,
+                          height: 76,
+                          decoration:
+                          BoxDecoration(
+                            color:
+                            AppColors
+                                .blueInfoSoft,
+                            shape:
+                            BoxShape
+                                .circle,
+                          ),
+                          child:
+                          Icon(
+                            selectedTab ==
+                                'History'
+                                ? Icons
+                                .history_rounded
+                                : Icons
+                                .card_giftcard_rounded,
+                            color:
+                            AppColors
+                                .blueInfo,
+                            size: 36,
+                          ),
+                        ),
+                        const SizedBox(
+                          height: 15,
+                        ),
+                        Text(
+                          selectedTab ==
+                              'History'
+                              ? 'No redeemed vouchers yet'
+                              : 'No rewards available',
+                          textAlign:
+                          TextAlign
+                              .center,
+                          style:
+                          const TextStyle(
+                            color:
+                            AppColors
+                                .textDark,
+                            fontSize:
+                            16,
+                            fontWeight:
+                            FontWeight
+                                .w800,
+                          ),
+                        ),
+                        const SizedBox(
+                          height: 5,
+                        ),
+                        Text(
+                          selectedTab ==
+                              'History'
+                              ? 'Redeemed vouchers will appear here.'
+                              : 'Check back later for new rewards.',
+                          textAlign:
+                          TextAlign
+                              .center,
+                          style:
+                          const TextStyle(
+                            color:
+                            AppColors
+                                .textGray,
+                            fontSize:
+                            11,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+
+            // ------------------------------------------------
+            // REWARD LIST
+            // ------------------------------------------------
+
+            if (displayedItems
+                .isNotEmpty)
+              SliverPadding(
+                padding:
+                const EdgeInsets
+                    .fromLTRB(
+                  16,
+                  8,
+                  16,
+                  24,
+                ),
+                sliver:
+                SliverList(
+                  delegate:
+                  SliverChildBuilderDelegate(
                         (
                         context,
                         index,
@@ -2090,29 +2174,25 @@ class _RewardRedemptionPageState extends State<RewardRedemptionPage>
                               'History';
 
                       final String
-                      imgUrl =
-                          item['image_url']
-                              ?.toString() ??
-                              '';
-
-                      final String
                       category =
                           item['category']
                               ?.toString() ??
-                              'Vouchers';
+                              'Voucher';
 
                       return Padding(
                         padding:
                         const EdgeInsets
                             .only(
-                          bottom: 12,
+                          bottom: 10,
                         ),
                         child:
                         _RewardCard(
                           item:
                           item,
                           imgUrl:
-                          imgUrl,
+                          _getImageUrl(
+                            item,
+                          ),
                           category:
                           category,
                           isHistory:
@@ -2121,367 +2201,28 @@ class _RewardRedemptionPageState extends State<RewardRedemptionPage>
                           _isRedeeming,
                           onRedeem:
                               () =>
-                              _redeemReward(
+                              _redeemVoucher(
                                 item,
                               ),
                           onHistoryTap:
                           isHistory
                               ? () =>
-                              _showClaimModal(
-                                context,
+                              _showHistoryVoucher(
                                 item,
                               )
                               : null,
                         ),
                       );
                     },
+                    childCount:
+                    displayedItems
+                        .length,
                   ),
                 ),
               ),
-            ],
-          ),
-        );
-      },
-    );
-  }
-
-  // =========================================================
-  // CLAIM MODAL
-  // =========================================================
-
-  void _showClaimModal(
-      BuildContext context,
-      Map<String, dynamic> item,
-      ) {
-    final String imageUrl =
-        item['image_url']?.toString() ??
-            '';
-
-    final String code =
-        item['code']?.toString() ??
-            'REDEEMED';
-
-    final String title =
-        item['title']?.toString() ??
-            'Voucher';
-
-    final String provider =
-        item['provider']?.toString() ??
-            'Local Partner';
-
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor:
-      Colors.transparent,
-      shape:
-      const RoundedRectangleBorder(
-        borderRadius:
-        BorderRadius.vertical(
-          top: Radius.circular(24),
+          ],
         ),
       ),
-      builder: (_) {
-        return Container(
-          decoration:
-          const BoxDecoration(
-            color:
-            AppColors.card,
-            borderRadius:
-            BorderRadius.vertical(
-              top: Radius.circular(24),
-            ),
-          ),
-          child: Padding(
-            padding:
-            const EdgeInsets.all(24),
-            child: Column(
-              mainAxisSize:
-              MainAxisSize.min,
-              children: [
-                TweenAnimationBuilder<
-                    double>(
-                  tween: Tween(
-                    begin: 0,
-                    end: 1,
-                  ),
-                  duration:
-                  const Duration(
-                    milliseconds: 600,
-                  ),
-                  curve:
-                  Curves.elasticOut,
-                  builder: (
-                      context,
-                      scale,
-                      child,
-                      ) {
-                    return Transform.scale(
-                      scale: scale,
-                      child: child,
-                    );
-                  },
-                  child: Container(
-                    padding:
-                    const EdgeInsets.all(
-                      12,
-                    ),
-                    decoration:
-                    const BoxDecoration(
-                      color:
-                      AppColors
-                          .trailGreenSoft,
-                      shape:
-                      BoxShape.circle,
-                    ),
-                    child:
-                    const Icon(
-                      Icons
-                          .check_circle_rounded,
-                      color:
-                      AppColors
-                          .trailGreen,
-                      size: 40,
-                    ),
-                  ),
-                ),
-                const SizedBox(
-                  height: 12,
-                ),
-                const Text(
-                  'Voucher Claimed!',
-                  style:
-                  TextStyle(
-                    fontSize: 18,
-                    fontWeight:
-                    FontWeight.w800,
-                    color:
-                    AppColors
-                        .textDark,
-                  ),
-                ),
-                const SizedBox(
-                  height: 4,
-                ),
-                Text(
-                  '$title ($provider)',
-                  textAlign:
-                  TextAlign.center,
-                  style:
-                  const TextStyle(
-                    color:
-                    AppColors
-                        .textGray,
-                    fontSize: 13,
-                  ),
-                ),
-                const SizedBox(
-                  height: 16,
-                ),
-                Container(
-                  padding:
-                  const EdgeInsets.all(
-                    16,
-                  ),
-                  decoration:
-                  BoxDecoration(
-                    color:
-                    AppColors.card,
-                    borderRadius:
-                    BorderRadius.circular(
-                      16,
-                    ),
-                    border:
-                    Border.all(
-                      color:
-                      AppColors
-                          .cardBorder,
-                    ),
-                  ),
-                  child: Column(
-                    children: [
-                      if (imageUrl
-                          .isNotEmpty)
-                        ClipRRect(
-                          borderRadius:
-                          BorderRadius
-                              .circular(
-                            12,
-                          ),
-                          child:
-                          Image.network(
-                            imageUrl,
-                            height: 160,
-                            width:
-                            double.infinity,
-                            fit:
-                            BoxFit.cover,
-                            errorBuilder:
-                                (
-                                _,
-                                error,
-                                __,
-                                ) {
-                              return Container(
-                                height: 160,
-                                width:
-                                double.infinity,
-                                decoration:
-                                BoxDecoration(
-                                  color:
-                                  rewardBlueSoft,
-                                  borderRadius:
-                                  BorderRadius
-                                      .circular(
-                                    12,
-                                  ),
-                                ),
-                                child:
-                                const Icon(
-                                  Icons
-                                      .confirmation_number_rounded,
-                                  color:
-                                  rewardBlue,
-                                  size:
-                                  48,
-                                ),
-                              );
-                            },
-                          ),
-                        ),
-                      if (imageUrl
-                          .isNotEmpty)
-                        const SizedBox(
-                          height: 16,
-                        ),
-                      SizedBox(
-                        width: 140,
-                        height: 140,
-                        child:
-                        CustomPaint(
-                          painter:
-                          QrCodePainter(
-                            code:
-                            code,
-                            color:
-                            rewardBlue,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(
-                        height: 12,
-                      ),
-                      const Text(
-                        'Present QR to cashier or use code:',
-                        textAlign:
-                        TextAlign.center,
-                        style:
-                        TextStyle(
-                          fontSize: 10,
-                          color:
-                          AppColors
-                              .textGray,
-                        ),
-                      ),
-                      const SizedBox(
-                        height: 6,
-                      ),
-                      Container(
-                        padding:
-                        const EdgeInsets
-                            .symmetric(
-                          horizontal:
-                          16,
-                          vertical: 8,
-                        ),
-                        decoration:
-                        BoxDecoration(
-                          color:
-                          rewardBlueSoft,
-                          borderRadius:
-                          BorderRadius
-                              .circular(
-                            8,
-                          ),
-                        ),
-                        child:
-                        SelectableText(
-                          code,
-                          textAlign:
-                          TextAlign.center,
-                          style:
-                          const TextStyle(
-                            fontSize:
-                            18,
-                            fontWeight:
-                            FontWeight
-                                .w800,
-                            color:
-                            rewardBlue,
-                            letterSpacing:
-                            2,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(
-                  height: 20,
-                ),
-                SizedBox(
-                  width:
-                  double.infinity,
-                  child:
-                  ElevatedButton(
-                    style:
-                    ElevatedButton
-                        .styleFrom(
-                      backgroundColor:
-                      rewardBlue,
-                      foregroundColor:
-                      Colors.white,
-                      padding:
-                      const EdgeInsets
-                          .symmetric(
-                        vertical: 12,
-                      ),
-                      shape:
-                      RoundedRectangleBorder(
-                        borderRadius:
-                        BorderRadius
-                            .circular(
-                          12,
-                        ),
-                      ),
-                    ),
-                    onPressed: () =>
-                        Navigator.pop(
-                          context,
-                        ),
-                    child:
-                    const Text(
-                      'Done',
-                      style:
-                      TextStyle(
-                        fontWeight:
-                        FontWeight
-                            .w700,
-                      ),
-                    ),
-                  ),
-                ),
-                SizedBox(
-                  height:
-                  MediaQuery.of(
-                    context,
-                  ).padding.bottom,
-                ),
-              ],
-            ),
-          ),
-        );
-      },
     );
   }
 }
@@ -2494,8 +2235,8 @@ class _GiftRedemptionAnimation
     extends StatefulWidget {
   final Map<String, dynamic> item;
 
-  final Future<void> Function()
-  onSuccess;
+  final Future<void>
+  Function() onSuccess;
 
   const _GiftRedemptionAnimation({
     required this.item,
@@ -2503,19 +2244,25 @@ class _GiftRedemptionAnimation
   });
 
   @override
-  State<_GiftRedemptionAnimation>
+  State<
+      _GiftRedemptionAnimation>
   createState() =>
       _GiftRedemptionAnimationState();
 }
 
 class _GiftRedemptionAnimationState
-    extends State<_GiftRedemptionAnimation>
+    extends State<
+        _GiftRedemptionAnimation>
     with SingleTickerProviderStateMixin {
   late AnimationController
   _controller;
 
   bool _hasOpened = false;
   bool _hasClosed = false;
+
+  // ===========================================================
+  // INIT
+  // ===========================================================
 
   @override
   void initState() {
@@ -2530,23 +2277,30 @@ class _GiftRedemptionAnimationState
           ),
         );
 
-    _controller.addListener(() {
-      if (!mounted) return;
+    _controller.addListener(
+          () {
+        if (!mounted) return;
 
-      if (_controller.value >=
-          0.30 &&
-          !_hasOpened) {
-        _hasOpened = true;
+        // IMPORTANT:
+        // Voucher reveal begins at 0.38.
+        // Success sound therefore plays here.
+        if (_controller.value >=
+            0.38 &&
+            !_hasOpened) {
+          _hasOpened = true;
 
-        HapticFeedback
-            .heavyImpact();
+          HapticFeedback
+              .heavyImpact();
 
-        widget.onSuccess();
-      }
-    });
+          widget.onSuccess();
+        }
+      },
+    );
 
     _controller.addStatusListener(
-          (status) {
+          (
+          status,
+          ) {
         if (status ==
             AnimationStatus
                 .completed &&
@@ -2575,19 +2329,25 @@ class _GiftRedemptionAnimationState
     _controller.forward();
   }
 
+  // ===========================================================
+  // DISPOSE
+  // ===========================================================
+
   @override
   void dispose() {
     _controller.dispose();
+
     super.dispose();
   }
 
-  // =========================================================
+  // ===========================================================
   // PARTICLES
-  // =========================================================
+  // ===========================================================
 
   List<Widget> _buildParticles() {
     final double progress =
-    ((_controller.value - 0.32) /
+    ((_controller.value -
+        0.32) /
         0.55)
         .clamp(
       0.0,
@@ -2598,8 +2358,8 @@ class _GiftRedemptionAnimationState
       return [];
     }
 
-    final List<Widget> particles =
-    [];
+    final List<Widget>
+    particles = [];
 
     for (int i = 0;
     i < 22;
@@ -2623,7 +2383,8 @@ class _GiftRedemptionAnimationState
               distance;
 
       final double opacity =
-      (1 - progress).clamp(
+      (1 - progress)
+          .clamp(
         0.0,
         1.0,
       );
@@ -2637,12 +2398,15 @@ class _GiftRedemptionAnimationState
         Positioned(
           left: 165 + x,
           top: 215 + y,
-          child: Opacity(
+          child:
+          Opacity(
             opacity: opacity,
             child:
             Transform.rotate(
-              angle: rotation,
-              child: Icon(
+              angle:
+              rotation,
+              child:
+              Icon(
                 i % 2 == 0
                     ? Icons
                     .star_rounded
@@ -2666,9 +2430,9 @@ class _GiftRedemptionAnimationState
     return particles;
   }
 
-  // =========================================================
+  // ===========================================================
   // BUILD
-  // =========================================================
+  // ===========================================================
 
   @override
   Widget build(
@@ -2688,6 +2452,10 @@ class _GiftRedemptionAnimationState
               ) {
             final double value =
                 _controller.value;
+
+            // -------------------------------------------------
+            // GIFT SHAKE
+            // -------------------------------------------------
 
             double shake = 0;
 
@@ -2711,6 +2479,10 @@ class _GiftRedemptionAnimationState
                       (1 - progress);
             }
 
+            // -------------------------------------------------
+            // GIFT LID
+            // -------------------------------------------------
+
             double lidY = 0;
 
             if (value >= 0.28) {
@@ -2722,17 +2494,25 @@ class _GiftRedemptionAnimationState
                 1.0,
               );
 
-              lidY = -100 *
-                  Curves
-                      .easeOutBack
-                      .transform(
-                    progress,
-                  );
+              lidY =
+                  -100 *
+                      Curves
+                          .easeOutBack
+                          .transform(
+                        progress,
+                      );
             }
 
-            double voucherY = 65;
+            // -------------------------------------------------
+            // VOUCHER
+            // -------------------------------------------------
+
+            double voucherY =
+            65;
+
             double voucherScale =
             0.15;
+
             double voucherOpacity =
             0;
 
@@ -2769,6 +2549,10 @@ class _GiftRedemptionAnimationState
                   );
             }
 
+            // -------------------------------------------------
+            // SUCCESS CHECK
+            // -------------------------------------------------
+
             double checkScale =
             0;
 
@@ -2789,6 +2573,10 @@ class _GiftRedemptionAnimationState
                   );
             }
 
+            // -------------------------------------------------
+            // SUCCESS TEXT
+            // -------------------------------------------------
+
             double textOpacity =
             0;
 
@@ -2805,17 +2593,22 @@ class _GiftRedemptionAnimationState
             return SizedBox(
               width: 330,
               height: 480,
-              child: Stack(
+              child:
+              Stack(
                 clipBehavior:
                 Clip.none,
                 alignment:
                 Alignment.center,
                 children: [
+                  // -------------------------------------------
+                  // PARTICLES
+                  // -------------------------------------------
+
                   ..._buildParticles(),
 
-                  // =================================================
+                  // -------------------------------------------
                   // VOUCHER
-                  // =================================================
+                  // -------------------------------------------
 
                   Positioned(
                     top:
@@ -2831,10 +2624,8 @@ class _GiftRedemptionAnimationState
                         voucherScale,
                         child:
                         Container(
-                          width:
-                          230,
-                          height:
-                          105,
+                          width: 230,
+                          height: 105,
                           padding:
                           const EdgeInsets
                               .all(
@@ -2864,13 +2655,12 @@ class _GiftRedemptionAnimationState
                               ),
                             ],
                           ),
-                          child: Row(
+                          child:
+                          Row(
                             children: [
                               Container(
-                                width:
-                                68,
-                                height:
-                                68,
+                                width: 68,
+                                height: 68,
                                 decoration:
                                 BoxDecoration(
                                   color:
@@ -2889,8 +2679,7 @@ class _GiftRedemptionAnimationState
                                   color:
                                   AppColors
                                       .blueInfo,
-                                  size:
-                                  34,
+                                  size: 34,
                                 ),
                               ),
                               const SizedBox(
@@ -2907,8 +2696,7 @@ class _GiftRedemptionAnimationState
                                       .start,
                                   children: [
                                     Text(
-                                      widget
-                                          .item[
+                                      widget.item[
                                       'title']
                                           ?.toString() ??
                                           'Voucher',
@@ -2933,7 +2721,7 @@ class _GiftRedemptionAnimationState
                                       height: 5,
                                     ),
                                     Text(
-                                      '${widget.item['points']} pts',
+                                      '${widget.item['points'] ?? widget.item['points_required'] ?? 0} pts',
                                       style:
                                       const TextStyle(
                                         color:
@@ -2956,9 +2744,9 @@ class _GiftRedemptionAnimationState
                     ),
                   ),
 
-                  // =================================================
+                  // -------------------------------------------
                   // GIFT BOX
-                  // =================================================
+                  // -------------------------------------------
 
                   Positioned(
                     bottom: 85,
@@ -2973,19 +2761,22 @@ class _GiftRedemptionAnimationState
                       SizedBox(
                         width: 190,
                         height: 190,
-                        child: Stack(
+                        child:
+                        Stack(
                           alignment:
                           Alignment
                               .bottomCenter,
                           children: [
+                            // ---------------------------------
+                            // BOX
+                            // ---------------------------------
+
                             Positioned(
                               bottom: 0,
                               child:
                               Container(
-                                width:
-                                155,
-                                height:
-                                105,
+                                width: 155,
+                                height: 105,
                                 decoration:
                                 BoxDecoration(
                                   color:
@@ -3021,32 +2812,24 @@ class _GiftRedemptionAnimationState
                                 Stack(
                                   children: [
                                     Positioned(
-                                      left:
-                                      63,
-                                      top:
-                                      0,
-                                      bottom:
-                                      0,
+                                      left: 63,
+                                      top: 0,
+                                      bottom: 0,
                                       child:
                                       Container(
-                                        width:
-                                        28,
+                                        width: 28,
                                         color:
                                         AppColors
                                             .xpOrange,
                                       ),
                                     ),
                                     Positioned(
-                                      left:
-                                      0,
-                                      right:
-                                      0,
-                                      top:
-                                      40,
+                                      left: 0,
+                                      right: 0,
+                                      top: 40,
                                       child:
                                       Container(
-                                        height:
-                                        25,
+                                        height: 25,
                                         color:
                                         AppColors
                                             .xpOrange,
@@ -3058,19 +2841,21 @@ class _GiftRedemptionAnimationState
                                         Icons
                                             .card_giftcard_rounded,
                                         color:
-                                        Colors
-                                            .white,
-                                        size:
-                                        48,
+                                        Colors.white,
+                                        size: 48,
                                       ),
                                     ),
                                   ],
                                 ),
                               ),
                             ),
+
+                            // ---------------------------------
+                            // LID
+                            // ---------------------------------
+
                             Positioned(
-                              bottom:
-                              98,
+                              bottom: 98,
                               child:
                               Transform
                                   .translate(
@@ -3081,10 +2866,8 @@ class _GiftRedemptionAnimationState
                                 ),
                                 child:
                                 Container(
-                                  width:
-                                  175,
-                                  height:
-                                  40,
+                                  width: 175,
+                                  height: 40,
                                   decoration:
                                   BoxDecoration(
                                     color:
@@ -3100,16 +2883,12 @@ class _GiftRedemptionAnimationState
                                   Stack(
                                     children: [
                                       Positioned(
-                                        left:
-                                        73,
-                                        top:
-                                        0,
-                                        bottom:
-                                        0,
+                                        left: 73,
+                                        top: 0,
+                                        bottom: 0,
                                         child:
                                         Container(
-                                          width:
-                                          28,
+                                          width: 28,
                                           color:
                                           AppColors
                                               .xpOrange,
@@ -3120,6 +2899,11 @@ class _GiftRedemptionAnimationState
                                 ),
                               ),
                             ),
+
+                            // ---------------------------------
+                            // BOW
+                            // ---------------------------------
+
                             Positioned(
                               bottom:
                               130 +
@@ -3133,10 +2917,8 @@ class _GiftRedemptionAnimationState
                                     -0.45,
                                     child:
                                     Container(
-                                      width:
-                                      42,
-                                      height:
-                                      30,
+                                      width: 42,
+                                      height: 30,
                                       decoration:
                                       BoxDecoration(
                                         color:
@@ -3151,10 +2933,8 @@ class _GiftRedemptionAnimationState
                                     ),
                                   ),
                                   Container(
-                                    width:
-                                    22,
-                                    height:
-                                    22,
+                                    width: 22,
+                                    height: 22,
                                     decoration:
                                     const BoxDecoration(
                                       color:
@@ -3171,10 +2951,8 @@ class _GiftRedemptionAnimationState
                                     0.45,
                                     child:
                                     Container(
-                                      width:
-                                      42,
-                                      height:
-                                      30,
+                                      width: 42,
+                                      height: 30,
                                       decoration:
                                       BoxDecoration(
                                         color:
@@ -3197,9 +2975,9 @@ class _GiftRedemptionAnimationState
                     ),
                   ),
 
-                  // =================================================
+                  // -------------------------------------------
                   // SUCCESS CHECK
-                  // =================================================
+                  // -------------------------------------------
 
                   Positioned(
                     bottom: 28,
@@ -3221,7 +2999,8 @@ class _GiftRedemptionAnimationState
                         ),
                         child:
                         const Icon(
-                          Icons.check_rounded,
+                          Icons
+                              .check_rounded,
                           color:
                           Colors.white,
                           size: 40,
@@ -3229,6 +3008,10 @@ class _GiftRedemptionAnimationState
                       ),
                     ),
                   ),
+
+                  // -------------------------------------------
+                  // SUCCESS TEXT
+                  // -------------------------------------------
 
                   Positioned(
                     bottom: 0,
@@ -3242,16 +3025,15 @@ class _GiftRedemptionAnimationState
                       const Text(
                         'Voucher Claimed!',
                         textAlign:
-                        TextAlign.center,
+                        TextAlign
+                            .center,
                         style:
                         TextStyle(
                           color:
                           Colors.white,
-                          fontSize:
-                          20,
+                          fontSize: 20,
                           fontWeight:
-                          FontWeight
-                              .w800,
+                          FontWeight.w800,
                         ),
                       ),
                     ),
@@ -3295,16 +3077,19 @@ class _CategoryChip
       ),
       curve:
       Curves.easeOut,
-      child: Material(
+      child:
+      Material(
         color:
         Colors.transparent,
-        child: InkWell(
+        child:
+        InkWell(
           onTap: onTap,
           borderRadius:
           BorderRadius.circular(
             20,
           ),
-          child: Container(
+          child:
+          Container(
             padding:
             const EdgeInsets
                 .symmetric(
@@ -3329,7 +3114,8 @@ class _CategoryChip
                     : AppColors
                     .cardBorder,
               ),
-              boxShadow: selected
+              boxShadow:
+              selected
                   ? [
                 BoxShadow(
                   color: AppColors
@@ -3348,7 +3134,8 @@ class _CategoryChip
               ]
                   : null,
             ),
-            child: Row(
+            child:
+            Row(
               mainAxisSize:
               MainAxisSize.min,
               children: [
@@ -3372,8 +3159,7 @@ class _CategoryChip
                         : AppColors
                         .textDark,
                     fontSize: 11,
-                    fontWeight:
-                    selected
+                    fontWeight: selected
                         ? FontWeight
                         .w800
                         : FontWeight
@@ -3413,24 +3199,51 @@ class _RewardCard
     this.onHistoryTap,
   });
 
+  // ===========================================================
+  // CATEGORY ICON
+  // ===========================================================
+
   IconData _categoryIcon() {
-    switch (category.toLowerCase()) {
+    switch (category
+        .trim()
+        .toLowerCase()) {
       case 'food':
-        return Icons.restaurant_rounded;
+      case 'food & dining':
+      case 'cafes':
+        return Icons
+            .restaurant_rounded;
 
       case 'attractions':
-        return Icons.attractions_rounded;
+        return Icons
+            .attractions_rounded;
 
       case 'shopping':
-        return Icons.shopping_bag_rounded;
+        return Icons
+            .shopping_bag_rounded;
+
+      case 'hotels & accommodation':
+        return Icons.hotel_rounded;
+
+      case 'transport':
+        return Icons
+            .directions_bus_rounded;
+
+      case 'services':
+        return Icons
+            .miscellaneous_services_rounded;
 
       default:
-        return Icons.local_offer_rounded;
+        return Icons
+            .local_offer_rounded;
     }
   }
 
+  // ===========================================================
+  // DATE
+  // ===========================================================
+
   String _formatDate() {
-    final raw =
+    final dynamic raw =
     item['redeemed_at'];
 
     if (raw == null) {
@@ -3438,12 +3251,12 @@ class _RewardCard
     }
 
     try {
-      final date =
+      final DateTime date =
       DateTime.parse(
         raw.toString(),
       );
 
-      final local =
+      final DateTime local =
       date.toLocal();
 
       return '${local.day.toString().padLeft(2, '0')}/'
@@ -3454,14 +3267,29 @@ class _RewardCard
     }
   }
 
+  // ===========================================================
+  // BUILD
+  // ===========================================================
+
   @override
   Widget build(
       BuildContext context,
       ) {
+    final int points =
+    item['points_required'] is num
+        ? (item['points_required']
+    as num)
+        .toInt()
+        : item['points'] is num
+        ? (item['points'] as num)
+        .toInt()
+        : 0;
+
     return Material(
       color:
       Colors.transparent,
-      child: InkWell(
+      child:
+      InkWell(
         onTap: isHistory
             ? onHistoryTap
             : null,
@@ -3469,7 +3297,8 @@ class _RewardCard
         BorderRadius.circular(
           16,
         ),
-        child: Container(
+        child:
+        Container(
           padding:
           const EdgeInsets.all(
             12,
@@ -3493,8 +3322,7 @@ class _RewardCard
                     .withOpacity(
                   0.05,
                 ),
-                blurRadius:
-                12,
+                blurRadius: 12,
                 offset:
                 const Offset(
                   0,
@@ -3503,24 +3331,25 @@ class _RewardCard
               ),
             ],
           ),
-          child: Row(
+          child:
+          Row(
             crossAxisAlignment:
             CrossAxisAlignment
                 .center,
             children: [
-              // =================================================
+              // ------------------------------------------------
               // IMAGE
-              // =================================================
+              // ------------------------------------------------
 
               SizedBox(
                 width: 58,
                 height: 58,
-                child: Container(
+                child:
+                Container(
                   decoration:
                   BoxDecoration(
-                    color:
-                    AppColors
-                        .blueInfo,
+                    color: AppColors
+                        .blueInfoSoft,
                     borderRadius:
                     BorderRadius
                         .circular(
@@ -3538,8 +3367,8 @@ class _RewardCard
                         .isNotEmpty
                         ? Image.network(
                       imgUrl,
-                      fit:
-                      BoxFit.cover,
+                      fit: BoxFit
+                          .cover,
                       errorBuilder:
                           (
                           _,
@@ -3551,8 +3380,7 @@ class _RewardCard
                           color:
                           AppColors
                               .blueInfo,
-                          size:
-                          26,
+                          size: 26,
                         );
                       },
                     )
@@ -3571,14 +3399,16 @@ class _RewardCard
                 width: 10,
               ),
 
-              // =================================================
+              // ------------------------------------------------
               // DETAILS
-              // =================================================
+              // ------------------------------------------------
 
               Expanded(
-                child: Column(
+                child:
+                Column(
                   mainAxisSize:
-                  MainAxisSize.min,
+                  MainAxisSize
+                      .min,
                   crossAxisAlignment:
                   CrossAxisAlignment
                       .start,
@@ -3594,16 +3424,17 @@ class _RewardCard
                       style:
                       const TextStyle(
                         fontWeight:
-                        FontWeight.w700,
-                        fontSize:
-                        13,
+                        FontWeight
+                            .w700,
+                        fontSize: 13,
                         color:
                         AppColors
                             .textDark,
                       ),
                     ),
+
                     Text(
-                      'at ${item['provider']?.toString() ?? 'Local Partner'}',
+                      'at ${item['provider']?.toString() ?? item['business_name']?.toString() ?? 'Local Partner'}',
                       maxLines: 1,
                       overflow:
                       TextOverflow
@@ -3613,10 +3444,14 @@ class _RewardCard
                         color:
                         AppColors
                             .textGray,
-                        fontSize:
-                        11,
+                        fontSize: 11,
                       ),
                     ),
+
+                    // ------------------------------------------
+                    // HISTORY DATE
+                    // ------------------------------------------
+
                     if (isHistory)
                       Padding(
                         padding:
@@ -3624,7 +3459,8 @@ class _RewardCard
                             .only(
                           top: 3,
                         ),
-                        child: Row(
+                        child:
+                        Row(
                           children: [
                             const Icon(
                               Icons
@@ -3651,9 +3487,15 @@ class _RewardCard
                           ],
                         ),
                       ),
+
                     const SizedBox(
                       height: 5,
                     ),
+
+                    // ------------------------------------------
+                    // POINTS + CATEGORY
+                    // ------------------------------------------
+
                     Row(
                       children: [
                         Flexible(
@@ -3679,7 +3521,7 @@ class _RewardCard
                             ),
                             child:
                             Text(
-                              '${item['points']} pts',
+                              '$points pts',
                               maxLines:
                               1,
                               overflow:
@@ -3699,9 +3541,11 @@ class _RewardCard
                             ),
                           ),
                         ),
+
                         const SizedBox(
                           width: 5,
                         ),
+
                         Flexible(
                           child:
                           Container(
@@ -3725,7 +3569,12 @@ class _RewardCard
                             ),
                             child:
                             Text(
-                              category,
+                              // IMPORTANT:
+                              // History shows Redeemed,
+                              // not the original category.
+                              isHistory
+                                  ? 'Redeemed'
+                                  : category,
                               maxLines:
                               1,
                               overflow:
@@ -3755,9 +3604,9 @@ class _RewardCard
                 width: 6,
               ),
 
-              // =================================================
+              // ------------------------------------------------
               // RIGHT SIDE
-              // =================================================
+              // ------------------------------------------------
 
               if (!isHistory)
                 SizedBox(
@@ -3809,8 +3658,8 @@ class _RewardCard
                       CircularProgressIndicator(
                         strokeWidth:
                         2,
-                        color:
-                        Colors.white,
+                        color: Colors
+                            .white,
                       ),
                     )
                         : const Text(
@@ -3829,6 +3678,10 @@ class _RewardCard
                   ),
                 )
               else
+              // ----------------------------------------------
+              // HISTORY ICON
+              // ----------------------------------------------
+
                 Container(
                   padding:
                   const EdgeInsets
@@ -3859,174 +3712,5 @@ class _RewardCard
         ),
       ),
     );
-  }
-}
-
-// =============================================================
-// QR CODE MATRIX PAINTER
-// =============================================================
-
-class QrCodePainter
-    extends CustomPainter {
-  final String code;
-  final Color color;
-
-  QrCodePainter({
-    required this.code,
-    required this.color,
-  });
-
-  @override
-  void paint(
-      Canvas canvas,
-      Size size,
-      ) {
-    final paint = Paint()
-      ..color = color
-      ..style =
-          PaintingStyle.fill;
-
-    final double tileSize =
-        size.width / 15;
-
-    _drawFinderPattern(
-      canvas,
-      paint,
-      const Offset(
-        0,
-        0,
-      ),
-      tileSize * 5,
-    );
-
-    _drawFinderPattern(
-      canvas,
-      paint,
-      Offset(
-        size.width -
-            tileSize * 5,
-        0,
-      ),
-      tileSize * 5,
-    );
-
-    _drawFinderPattern(
-      canvas,
-      paint,
-      Offset(
-        0,
-        size.height -
-            tileSize * 5,
-      ),
-      tileSize * 5,
-    );
-
-    final bytes =
-    code.isEmpty
-        ? [0]
-        : code.codeUnits;
-
-    for (int r = 0;
-    r < 15;
-    r++) {
-      for (int c = 0;
-      c < 15;
-      c++) {
-        if ((r < 5 &&
-            c < 5) ||
-            (r < 5 &&
-                c >= 10) ||
-            (r >= 10 &&
-                c < 5)) {
-          continue;
-        }
-
-        final int hashVal =
-            r * 15 +
-                c +
-                bytes[
-                r %
-                    bytes.length] +
-                bytes[
-                c %
-                    bytes.length];
-
-        if (hashVal % 2 ==
-            0) {
-          canvas.drawRect(
-            Rect.fromLTWH(
-              c * tileSize,
-              r * tileSize,
-              tileSize * 0.9,
-              tileSize * 0.9,
-            ),
-            paint,
-          );
-        }
-      }
-    }
-  }
-
-  void _drawFinderPattern(
-      Canvas canvas,
-      Paint paint,
-      Offset offset,
-      double size,
-      ) {
-    canvas.drawRect(
-      Rect.fromLTWH(
-        offset.dx,
-        offset.dy,
-        size,
-        size,
-      ),
-      paint,
-    );
-
-    final whitePaint = Paint()
-      ..color =
-          Colors.white;
-
-    final double innerMargin =
-        size * 0.2;
-
-    canvas.drawRect(
-      Rect.fromLTWH(
-        offset.dx +
-            innerMargin,
-        offset.dy +
-            innerMargin,
-        size -
-            innerMargin * 2,
-        size -
-            innerMargin * 2,
-      ),
-      whitePaint,
-    );
-
-    final double centerMargin =
-        size * 0.35;
-
-    canvas.drawRect(
-      Rect.fromLTWH(
-        offset.dx +
-            centerMargin,
-        offset.dy +
-            centerMargin,
-        size -
-            centerMargin * 2,
-        size -
-            centerMargin * 2,
-      ),
-      paint,
-    );
-  }
-
-  @override
-  bool shouldRepaint(
-      covariant CustomPainter
-      oldDelegate,
-      ) {
-    return false;
   }
 }

@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
-import 'package:share_plus/share_plus.dart';
+
 import 'digital_passport.dart';
 import 'app_theme.dart';
 
@@ -46,7 +46,13 @@ class _PassportGalleryPageState
   final SupabaseClient _supabase =
       Supabase.instance.client;
 
+  // ================================================================
+  // SUPABASE STORAGE BUCKETS
+  // ================================================================
+
   static const String _badgeBucket = 'Badges';
+
+  // ALL postcard images are stored in this bucket.
   static const String _postcardBucket =
       'postcard-collection';
 
@@ -56,6 +62,7 @@ class _PassportGalleryPageState
   String _userName = 'Traveller';
   String _userRole = 'Explorer';
   String? _avatarUrl;
+
   int _xp = 0;
 
   int _visitedAttractions = 0;
@@ -68,6 +75,17 @@ class _PassportGalleryPageState
 
   List<Map<String, dynamic>> _badges = [];
   List<Map<String, dynamic>> _achievements = [];
+
+  /*
+   * POSTCARDS
+   *
+   * The postcards table is the catalogue.
+   *
+   * There is NO user_postcards table.
+   *
+   * A postcard is unlocked automatically based on
+   * the user's verified xp_checkins.
+   */
   List<Map<String, dynamic>> _postcards = [];
 
   @override
@@ -92,7 +110,9 @@ class _PassportGalleryPageState
       final user = _supabase.auth.currentUser;
 
       if (user == null) {
-        throw Exception('No logged-in user found.');
+        throw Exception(
+          'No logged-in user found.',
+        );
       }
 
       final userId = user.id;
@@ -142,40 +162,45 @@ class _PassportGalleryPageState
 
       _avatarUrl =
       avatar != null && avatar.isNotEmpty
-          ? avatar
+          ? _imageUrl(
+        avatar,
+        bucket: null,
+      )
           : null;
 
-      _xp = _toInt(profileResponse['xp']);
+      _xp = _toInt(
+        profileResponse['xp'],
+      );
 
       // ==============================================================
-      // 2. VERIFIED CHECK-INS
+      // 2. XP CHECK-INS
       // ==============================================================
 
       try {
         final checkinResponse = await _supabase
-            .from('trip_checkins')
+            .from('xp_checkins')
             .select('''
               id,
               checked_in_at,
-              is_verified,
+              xp_awarded,
               distance_from_place_m,
-              itinerary_items (
+              place_id,
+              places (
                 id,
-                place_id,
-                places (
-                  id,
-                  name,
-                  city,
-                  state,
-                  address,
-                  image_path,
-                  latitude,
-                  longitude
-                )
+                name,
+                city,
+                state,
+                address,
+                image_path,
+                image_url,
+                latitude,
+                longitude
               )
             ''')
-            .eq('user_id', userId)
-            .eq('is_verified', true)
+            .eq(
+          'user_id',
+          userId,
+        )
             .order(
           'checked_in_at',
           ascending: false,
@@ -188,43 +213,62 @@ class _PassportGalleryPageState
             .whereType<Map>()
             .map(
               (item) =>
-          Map<String, dynamic>.from(item),
+          Map<String, dynamic>.from(
+            item,
+          ),
         )
             .toList();
 
         _recentVisits =
             _allCheckins.take(6).toList();
 
-        _visitedAttractions =
-            _allCheckins.length;
-
+        final Set<String> visitedPlaceIds = {};
         final Set<String> states = {};
 
         for (final checkin in _allCheckins) {
-          final itineraryItem =
-          _asMap(
-            checkin['itinerary_items'],
-          );
-
           final place =
           _asMap(
-            itineraryItem?['places'],
+            checkin['places'],
           );
 
+          if (place == null) {
+            continue;
+          }
+
+          final placeId =
+              place['id']
+                  ?.toString()
+                  .trim() ??
+                  '';
+
+          if (placeId.isNotEmpty) {
+            visitedPlaceIds.add(
+              placeId,
+            );
+          }
+
           final state =
-          place?['state']
+          place['state']
               ?.toString()
               .trim();
 
           if (state != null &&
               state.isNotEmpty) {
-            states.add(state);
+            states.add(
+              _normalize(state),
+            );
           }
         }
 
-        _visitedStates = states.length;
+        _visitedAttractions =
+            visitedPlaceIds.length;
+
+        _visitedStates =
+            states.length;
       } catch (e) {
-        debugPrint('CHECKINS ERROR: $e');
+        debugPrint(
+          'XP CHECKINS ERROR: $e',
+        );
 
         _allCheckins = [];
         _recentVisits = [];
@@ -237,17 +281,18 @@ class _PassportGalleryPageState
       // ==============================================================
 
       try {
-        final badgeResponse = await _supabase
+        final badgeResponse =
+        await _supabase
             .from('badges')
             .select('''
-              id,
-              name,
-              description,
-              icon_name,
-              image_url,
-              xp_required,
-              created_at
-            ''')
+                  id,
+                  name,
+                  description,
+                  icon_name,
+                  image_url,
+                  xp_required,
+                  created_at
+                ''')
             .order(
           'xp_required',
           ascending: true,
@@ -264,19 +309,22 @@ class _PassportGalleryPageState
         )
             .toList();
 
-        _badges = allBadges.where((badge) {
-          final requiredXp =
-          _toInt(
-            badge['xp_required'],
-          );
+        _badges =
+            allBadges.where((badge) {
+              final requiredXp =
+              _toInt(
+                badge['xp_required'],
+              );
 
-          return _xp >= requiredXp;
-        }).toList();
+              return _xp >= requiredXp;
+            }).toList();
 
         _unlockedBadges =
             _badges.length;
       } catch (e) {
-        debugPrint('BADGES ERROR: $e');
+        debugPrint(
+          'BADGES ERROR: $e',
+        );
 
         _badges = [];
         _unlockedBadges = 0;
@@ -302,7 +350,10 @@ class _PassportGalleryPageState
                     reward_xp
                   )
                 ''')
-            .eq('user_id', userId)
+            .eq(
+          'user_id',
+          userId,
+        )
             .order(
           'unlocked_at',
           ascending: false,
@@ -320,42 +371,56 @@ class _PassportGalleryPageState
                 .toList();
       } catch (e) {
         debugPrint(
-          'ACHIEVEMENTS ERROR - optional table may not exist: $e',
+          'ACHIEVEMENTS ERROR: $e',
         );
 
         _achievements = [];
       }
 
       // ==============================================================
-      // 5. COLLECTED POSTCARDS
+      // 5. POSTCARDS
+      // ==============================================================
+      //
+      // The postcards table contains:
+      //
+      // id
+      // title
+      // location
+      // image_url
+      // points_required
+      // created_at
+      // place_id
+      //
+      // image_url stores the FILE NAME inside:
+      //
+      // postcard-collection
+      //
+      // Example:
+      //
+      // image_url = Pulau_Pinang.jpeg
+      //
+      // Storage:
+      //
+      // postcard-collection/
+      //      Pulau_Pinang.jpeg
+      //
       // ==============================================================
 
       try {
         final postcardResponse =
         await _supabase
-            .from('reward_redemptions')
+            .from('postcards')
             .select('''
                   id,
-                  status,
-                  redeemed_at,
-                  postcard_id,
-                  postcards (
-                    id,
-                    title,
-                    location,
-                    image_url,
-                    points_required,
-                    created_at
-                  )
+                  title,
+                  location,
+                  image_url,
+                  points_required,
+                  created_at,
+                  place_id
                 ''')
-            .eq('user_id', userId)
-            .not(
-          'postcard_id',
-          'is',
-          null,
-        )
             .order(
-          'redeemed_at',
+          'created_at',
           ascending: false,
         );
 
@@ -369,8 +434,51 @@ class _PassportGalleryPageState
               ),
             )
                 .toList();
+
+        debugPrint(
+          '================================================',
+        );
+
+        debugPrint(
+          'POSTCARD CATALOGUE',
+        );
+
+        debugPrint(
+          'Total postcards: ${_postcards.length}',
+        );
+
+        for (final postcard in _postcards) {
+          final imagePath =
+              postcard['image_url']
+                  ?.toString()
+                  .trim() ??
+                  '';
+
+          final imageUrl =
+          _postcardImageUrl(
+            imagePath,
+          );
+
+          debugPrint(
+            'POSTCARD: '
+                '${postcard['title']} | '
+                'location=${postcard['location']} | '
+                'image=$imagePath',
+          );
+
+          debugPrint(
+            'POSTCARD STORAGE URL: '
+                '$imageUrl',
+          );
+        }
+
+        debugPrint(
+          '================================================',
+        );
       } catch (e) {
-        debugPrint('POSTCARDS ERROR: $e');
+        debugPrint(
+          'POSTCARDS ERROR: $e',
+        );
 
         _postcards = [];
       }
@@ -386,7 +494,10 @@ class _PassportGalleryPageState
             .select(
           'id, trail_id, progress_percent, is_completed',
         )
-            .eq('user_id', userId)
+            .eq(
+          'user_id',
+          userId,
+        )
             .eq(
           'is_completed',
           true,
@@ -396,7 +507,7 @@ class _PassportGalleryPageState
             (trailResponse as List).length;
       } catch (e) {
         debugPrint(
-          'TRAILS ERROR - optional table may not exist: $e',
+          'TRAILS ERROR: $e',
         );
 
         _completedTrails = 0;
@@ -414,6 +525,7 @@ class _PassportGalleryPageState
       debugPrint(
         'PASSPORT ERROR: $e',
       );
+
       debugPrint(
         'PASSPORT STACK TRACE: $stackTrace',
       );
@@ -430,12 +542,125 @@ class _PassportGalleryPageState
   }
 
   // ==================================================================
+  // POSTCARD UNLOCK LOGIC
+  // ==================================================================
+
+  bool _isPostcardUnlocked(
+      Map<String, dynamic> postcard,
+      ) {
+    final postcardPlaceId =
+        postcard['place_id']
+            ?.toString()
+            .trim() ??
+            '';
+
+    final postcardLocation =
+    _normalize(
+      postcard['location'],
+    );
+
+    for (final checkin in _allCheckins) {
+      final place =
+      _asMap(
+        checkin['places'],
+      );
+
+      if (place == null) {
+        continue;
+      }
+
+      final checkedPlaceId =
+          place['id']
+              ?.toString()
+              .trim() ??
+              '';
+
+      final state =
+      _normalize(
+        place['state'],
+      );
+
+      final city =
+      _normalize(
+        place['city'],
+      );
+
+      // ============================================================
+      // OPTION 1: Specific place postcard
+      // ============================================================
+
+      if (postcardPlaceId.isNotEmpty &&
+          checkedPlaceId.isNotEmpty &&
+          postcardPlaceId ==
+              checkedPlaceId) {
+        return true;
+      }
+
+      // ============================================================
+      // OPTION 2: State postcard
+      //
+      // Penang check-in:
+      //
+      // place.state = Penang
+      //
+      // postcard.location = Penang
+      //
+      // => unlocked
+      // ============================================================
+
+      if (postcardPlaceId.isEmpty &&
+          postcardLocation.isNotEmpty &&
+          postcardLocation == state) {
+        return true;
+      }
+
+      // ============================================================
+      // OPTION 3: City postcard
+      // ============================================================
+
+      if (postcardPlaceId.isEmpty &&
+          postcardLocation.isNotEmpty &&
+          postcardLocation == city) {
+        return true;
+      }
+    }
+
+    return false;
+  }
+
+  // ==================================================================
+  // UNLOCKED POSTCARDS
+  // ==================================================================
+
+  List<Map<String, dynamic>>
+  get _unlockedPostcards {
+    return _postcards
+        .where(
+      _isPostcardUnlocked,
+    )
+        .toList();
+  }
+
+  // ==================================================================
+  // NORMALIZE
+  // ==================================================================
+
+  String _normalize(dynamic value) {
+    return value
+        ?.toString()
+        .trim()
+        .toLowerCase() ??
+        '';
+  }
+
+  // ==================================================================
   // SAFE HELPERS
   // ==================================================================
 
   String _formatRole(dynamic role) {
     final value =
-        role?.toString().trim() ?? 'user';
+        role?.toString().trim() ??
+            'user';
 
     if (value.isEmpty) {
       return 'Explorer';
@@ -502,7 +727,10 @@ class _PassportGalleryPageState
   // IMAGE URL HELPERS
   // ==================================================================
 
-  String _imageUrl(dynamic image) {
+  String _imageUrl(
+      dynamic image, {
+        String? bucket,
+      }) {
     final value =
         image?.toString().trim() ?? '';
 
@@ -515,52 +743,168 @@ class _PassportGalleryPageState
       return value;
     }
 
-    return value;
-  }
-
-  String _badgeImageUrl(dynamic image) {
-    final value =
-        image?.toString().trim() ?? '';
-
-    if (value.isEmpty) {
+    if (bucket == null ||
+        bucket.isEmpty) {
       return '';
-    }
-
-    if (value.startsWith('http://') ||
-        value.startsWith('https://')) {
-      return value;
     }
 
     try {
+      var storagePath = value;
+
+      final bucketPrefix =
+          '$bucket/';
+
+      if (storagePath.startsWith(
+        bucketPrefix,
+      )) {
+        storagePath =
+            storagePath.substring(
+              bucketPrefix.length,
+            );
+      }
+
       return _supabase.storage
-          .from(_badgeBucket)
-          .getPublicUrl(value);
+          .from(bucket)
+          .getPublicUrl(
+        storagePath,
+      );
     } catch (e) {
       debugPrint(
-        'BADGE IMAGE URL ERROR: $e',
+        'IMAGE URL ERROR: $e',
       );
 
       return '';
     }
   }
 
-  String _postcardImageUrl(dynamic image) {
+  // ==================================================================
+  // BADGE IMAGE URL
+  // ==================================================================
+
+  String _badgeImageUrl(
+      dynamic image,
+      ) {
+    return _imageUrl(
+      image,
+      bucket: _badgeBucket,
+    );
+  }
+
+  // ==================================================================
+  // POSTCARD IMAGE URL
+  // ==================================================================
+  //
+  // IMPORTANT:
+  //
+  // All postcard images come from:
+  //
+  // postcard-collection
+  //
+  // Database example:
+  //
+  // image_url = Pulau_Pinang.jpeg
+  //
+  // becomes:
+  //
+  // https://dqzjtmlnpzlamctqwdew.supabase.co/
+  // storage/v1/object/public/
+  // postcard-collection/Pulau_Pinang.jpeg
+  //
+  // ==================================================================
+
+  String _postcardImageUrl(
+      dynamic image,
+      ) {
     final value =
         image?.toString().trim() ?? '';
 
     if (value.isEmpty) {
+      debugPrint(
+        'POSTCARD IMAGE ERROR: image_url is empty.',
+      );
+
       return '';
     }
 
+    // ---------------------------------------------------------------
+    // Already a complete URL
+    // ---------------------------------------------------------------
+
     if (value.startsWith('http://') ||
         value.startsWith('https://')) {
+      debugPrint(
+        'POSTCARD IMAGE URL: $value',
+      );
+
       return value;
     }
 
     try {
-      return _supabase.storage
+      var storagePath = value;
+
+      // -------------------------------------------------------------
+      // Remove bucket prefix if accidentally stored.
+      //
+      // postcard-collection/Pulau_Pinang.jpeg
+      //
+      // becomes:
+      //
+      // Pulau_Pinang.jpeg
+      // -------------------------------------------------------------
+
+      final bucketPrefix =
+          '$_postcardBucket/';
+
+      if (storagePath.startsWith(
+        bucketPrefix,
+      )) {
+        storagePath =
+            storagePath.substring(
+              bucketPrefix.length,
+            );
+      }
+
+      // -------------------------------------------------------------
+      // Compatibility fix for the OLD database value.
+      //
+      // Old:
+      // penang_postcard.jpeg
+      //
+      // Actual Storage:
+      // Pulau_Pinang.jpeg
+      //
+      // -------------------------------------------------------------
+
+      if (_normalize(storagePath) ==
+          'penang_postcard.jpeg') {
+        storagePath =
+        'Pulau_Pinang.jpeg';
+
+        debugPrint(
+          'POSTCARD IMAGE: '
+              'Converted old Penang filename '
+              'to Pulau_Pinang.jpeg',
+        );
+      }
+
+      final publicUrl =
+      _supabase.storage
           .from(_postcardBucket)
-          .getPublicUrl(value);
+          .getPublicUrl(
+        storagePath,
+      );
+
+      debugPrint(
+        'POSTCARD IMAGE PATH: '
+            '$storagePath',
+      );
+
+      debugPrint(
+        'POSTCARD IMAGE URL: '
+            '$publicUrl',
+      );
+
+      return publicUrl;
     } catch (e) {
       debugPrint(
         'POSTCARD IMAGE URL ERROR: $e',
@@ -598,11 +942,70 @@ class _PassportGalleryPageState
   }
 
   // ==================================================================
+  // STAMPS
+  // ==================================================================
+
+  List<Map<String, dynamic>>
+  get _uniqueStampPlaces {
+    final Map<String,
+        Map<String, dynamic>>
+    byPlace = {};
+
+    for (final checkin
+    in _allCheckins.reversed) {
+      final place =
+      _asMap(
+        checkin['places'],
+      );
+
+      if (place == null) {
+        continue;
+      }
+
+      final placeId =
+          place['id']
+              ?.toString()
+              .trim() ??
+              '';
+
+      if (placeId.isEmpty) {
+        continue;
+      }
+
+      byPlace[placeId] =
+          checkin;
+    }
+
+    final list =
+    byPlace.values.toList();
+
+    list.sort((a, b) {
+      final aDate =
+          a['checked_in_at']
+              ?.toString() ??
+              '';
+
+      final bDate =
+          b['checked_in_at']
+              ?.toString() ??
+              '';
+
+      return bDate.compareTo(
+        aDate,
+      );
+    });
+
+    return list;
+  }
+
+  // ==================================================================
   // BUILD
   // ==================================================================
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(
+      BuildContext context,
+      ) {
     if (_loading) {
       return Scaffold(
         backgroundColor:
@@ -611,9 +1014,11 @@ class _PassportGalleryPageState
           title: const Text(
             'My Travel Passport',
             style: TextStyle(
-              fontWeight: FontWeight.w800,
+              fontWeight:
+              FontWeight.w800,
               fontSize: 18,
-              color: MalaysiaGoColors.navy,
+              color:
+              MalaysiaGoColors.navy,
             ),
           ),
           backgroundColor:
@@ -623,9 +1028,11 @@ class _PassportGalleryPageState
           elevation: 0,
         ),
         body: const Center(
-          child: CircularProgressIndicator(
+          child:
+          CircularProgressIndicator(
             color:
-            MalaysiaGoColors.primaryBlue,
+            MalaysiaGoColors
+                .primaryBlue,
           ),
         ),
       );
@@ -639,9 +1046,11 @@ class _PassportGalleryPageState
           title: const Text(
             'My Travel Passport',
             style: TextStyle(
-              fontWeight: FontWeight.w800,
+              fontWeight:
+              FontWeight.w800,
               fontSize: 18,
-              color: MalaysiaGoColors.navy,
+              color:
+              MalaysiaGoColors.navy,
             ),
           ),
           backgroundColor:
@@ -653,18 +1062,25 @@ class _PassportGalleryPageState
         body: Center(
           child: Padding(
             padding:
-            const EdgeInsets.all(24),
+            const EdgeInsets.all(
+              24,
+            ),
             child: Column(
               mainAxisAlignment:
-              MainAxisAlignment.center,
+              MainAxisAlignment
+                  .center,
               children: [
                 const Icon(
-                  Icons.travel_explore_rounded,
+                  Icons
+                      .travel_explore_rounded,
                   size: 54,
                   color:
-                  MalaysiaGoColors.greyText,
+                  MalaysiaGoColors
+                      .greyText,
                 ),
-                const SizedBox(height: 16),
+                const SizedBox(
+                  height: 16,
+                ),
                 const Text(
                   'Unable to load your passport',
                   textAlign:
@@ -674,32 +1090,42 @@ class _PassportGalleryPageState
                     FontWeight.w800,
                     fontSize: 17,
                     color:
-                    MalaysiaGoColors.navy,
+                    MalaysiaGoColors
+                        .navy,
                   ),
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(
+                  height: 8,
+                ),
                 Text(
                   _error!,
                   textAlign:
                   TextAlign.center,
-                  style: const TextStyle(
+                  style:
+                  const TextStyle(
                     color:
-                    MalaysiaGoColors.greyText,
+                    MalaysiaGoColors
+                        .greyText,
                     fontSize: 12,
                   ),
                 ),
-                const SizedBox(height: 20),
+                const SizedBox(
+                  height: 20,
+                ),
                 ElevatedButton(
-                  onPressed: _loadPassport,
+                  onPressed:
+                  _loadPassport,
                   style:
-                  ElevatedButton.styleFrom(
+                  ElevatedButton
+                      .styleFrom(
                     backgroundColor:
                     MalaysiaGoColors
                         .primaryBlue,
                     foregroundColor:
                     Colors.white,
                   ),
-                  child: const Text(
+                  child:
+                  const Text(
                     'Try Again',
                   ),
                 ),
@@ -717,9 +1143,11 @@ class _PassportGalleryPageState
         title: const Text(
           'My Travel Passport',
           style: TextStyle(
-            fontWeight: FontWeight.w800,
+            fontWeight:
+            FontWeight.w800,
             fontSize: 18,
-            color: MalaysiaGoColors.navy,
+            color:
+            MalaysiaGoColors.navy,
           ),
         ),
         backgroundColor:
@@ -731,8 +1159,10 @@ class _PassportGalleryPageState
       ),
       body: RefreshIndicator(
         color:
-        MalaysiaGoColors.primaryBlue,
-        onRefresh: _loadPassport,
+        MalaysiaGoColors
+            .primaryBlue,
+        onRefresh:
+        _loadPassport,
         child: ListView(
           physics:
           const AlwaysScrollableScrollPhysics(),
@@ -746,68 +1176,105 @@ class _PassportGalleryPageState
           children: [
             _buildProfileCard(),
 
-            const SizedBox(height: 16),
+            const SizedBox(
+              height: 16,
+            ),
 
             _buildStats(),
 
-            const SizedBox(height: 22),
+            const SizedBox(
+              height: 22,
+            ),
 
             _buildSectionTitle(
               'Recently Visited',
               'Your verified tourism check-ins',
             ),
 
-            const SizedBox(height: 10),
+            const SizedBox(
+              height: 10,
+            ),
 
             _buildRecentlyVisited(),
 
-            const SizedBox(height: 22),
+            const SizedBox(
+              height: 22,
+            ),
+
+            _buildSectionTitle(
+              'Travel Stamps',
+              'One stamp per place you\'ve checked into',
+            ),
+
+            const SizedBox(
+              height: 10,
+            ),
+
+            _buildPassportStamps(),
+
+            const SizedBox(
+              height: 22,
+            ),
 
             _buildSectionTitle(
               'Travel Map',
-              'Places you have explored',
+              'Where you\'ve recently checked in',
             ),
 
-            const SizedBox(height: 10),
+            const SizedBox(
+              height: 10,
+            ),
 
             _buildTravelMap(),
 
-            const SizedBox(height: 22),
+            const SizedBox(
+              height: 22,
+            ),
 
             _buildSectionTitle(
               'Achievements',
               'Your tourism milestones',
             ),
 
-            const SizedBox(height: 10),
+            const SizedBox(
+              height: 10,
+            ),
 
             _buildAchievements(),
 
-            const SizedBox(height: 22),
+            const SizedBox(
+              height: 22,
+            ),
 
             _buildSectionTitle(
               'Badges',
               'Badges you have unlocked',
             ),
 
-            const SizedBox(height: 10),
+            const SizedBox(
+              height: 10,
+            ),
 
             _buildBadges(),
 
-            const SizedBox(height: 22),
+            const SizedBox(
+              height: 22,
+            ),
 
             _buildSectionTitle(
               'Collected Postcards',
-              'Memories saved to your passport',
+              'Postcards automatically collected from your travels',
             ),
 
-            const SizedBox(height: 10),
+            const SizedBox(
+              height: 10,
+            ),
 
             _buildPostcards(),
 
-            const SizedBox(height: 22),
-
-            _buildShareButton(),
+            const SizedBox(
+              height: 30,
+            ),
           ],
         ),
       ),
@@ -826,7 +1293,9 @@ class _PassportGalleryPageState
         children: [
           ClipRRect(
             borderRadius:
-            BorderRadius.circular(30),
+            BorderRadius.circular(
+              30,
+            ),
             child:
             _avatarUrl != null &&
                 _avatarUrl!.isNotEmpty
@@ -846,9 +1315,9 @@ class _PassportGalleryPageState
               radius: 29,
             ),
           ),
-
-          const SizedBox(width: 14),
-
+          const SizedBox(
+            width: 14,
+          ),
           Expanded(
             child: Column(
               crossAxisAlignment:
@@ -859,28 +1328,32 @@ class _PassportGalleryPageState
                   maxLines: 1,
                   overflow:
                   TextOverflow.ellipsis,
-                  style: const TextStyle(
+                  style:
+                  const TextStyle(
                     fontWeight:
                     FontWeight.w800,
                     fontSize: 16,
                     color:
-                    MalaysiaGoColors.navy,
+                    MalaysiaGoColors
+                        .navy,
                   ),
                 ),
-
-                const SizedBox(height: 2),
-
+                const SizedBox(
+                  height: 2,
+                ),
                 Text(
                   _userRole,
-                  style: const TextStyle(
+                  style:
+                  const TextStyle(
                     color:
-                    MalaysiaGoColors.greyText,
+                    MalaysiaGoColors
+                        .greyText,
                     fontSize: 12,
                   ),
                 ),
-
-                const SizedBox(height: 8),
-
+                const SizedBox(
+                  height: 8,
+                ),
                 Row(
                   children: [
                     const Icon(
@@ -890,7 +1363,9 @@ class _PassportGalleryPageState
                           .goldDark,
                       size: 15,
                     ),
-                    const SizedBox(width: 4),
+                    const SizedBox(
+                      width: 4,
+                    ),
                     Text(
                       '$_xp XP',
                       style:
@@ -903,7 +1378,9 @@ class _PassportGalleryPageState
                         fontSize: 12,
                       ),
                     ),
-                    const SizedBox(width: 8),
+                    const SizedBox(
+                      width: 8,
+                    ),
                     Text(
                       'Level $_level',
                       style:
@@ -918,15 +1395,18 @@ class _PassportGalleryPageState
                     ),
                   ],
                 ),
-
-                const SizedBox(height: 7),
-
+                const SizedBox(
+                  height: 7,
+                ),
                 ClipRRect(
                   borderRadius:
-                  BorderRadius.circular(10),
+                  BorderRadius.circular(
+                    10,
+                  ),
                   child:
                   LinearProgressIndicator(
-                    value: _levelProgress,
+                    value:
+                    _levelProgress,
                     minHeight: 5,
                     backgroundColor:
                     MalaysiaGoColors
@@ -939,31 +1419,39 @@ class _PassportGalleryPageState
               ],
             ),
           ),
-
-          const SizedBox(width: 10),
-
+          const SizedBox(
+            width: 10,
+          ),
           GestureDetector(
-            onTap: () {
-              Navigator.push(
+            onTap: () async {
+              await Navigator.push(
                 context,
                 MaterialPageRoute(
-                  builder: (context) =>
+                  builder: (_) =>
                   const DigitalTravelPassportPage(),
                 ),
               );
+
+              if (mounted) {
+                await _loadPassport();
+              }
             },
             child: Container(
               width: 58,
               height: 76,
-              decoration: BoxDecoration(
+              decoration:
+              BoxDecoration(
                 gradient:
                 MalaysiaGoColors
                     .heroGradient,
                 borderRadius:
-                BorderRadius.circular(10),
+                BorderRadius.circular(
+                  10,
+                ),
                 border: Border.all(
                   color:
-                  MalaysiaGoColors.yellow,
+                  MalaysiaGoColors
+                      .yellow,
                   width: 1.5,
                 ),
                 boxShadow: [
@@ -971,15 +1459,21 @@ class _PassportGalleryPageState
                     color:
                     MalaysiaGoColors
                         .deepBlue
-                        .withOpacity(0.25),
+                        .withOpacity(
+                      0.25,
+                    ),
                     blurRadius: 10,
                     offset:
-                    const Offset(3, 4),
+                    const Offset(
+                      3,
+                      4,
+                    ),
                   ),
                 ],
               ),
               child: Stack(
-                alignment: Alignment.center,
+                alignment:
+                Alignment.center,
                 children: [
                   Positioned(
                     top: 13,
@@ -990,15 +1484,18 @@ class _PassportGalleryPageState
                       BoxDecoration(
                         shape:
                         BoxShape.circle,
-                        border: Border.all(
+                        border:
+                        Border.all(
                           color:
                           MalaysiaGoColors
                               .yellow,
                           width: 1.5,
                         ),
                       ),
-                      child: const Icon(
-                        Icons.language_rounded,
+                      child:
+                      const Icon(
+                        Icons
+                            .language_rounded,
                         color:
                         MalaysiaGoColors
                             .yellow,
@@ -1010,8 +1507,10 @@ class _PassportGalleryPageState
                     bottom: 12,
                     child: Text(
                       'MY',
-                      style: TextStyle(
-                        color: Colors.white,
+                      style:
+                      TextStyle(
+                        color:
+                        Colors.white,
                         fontSize: 10,
                         fontWeight:
                         FontWeight.w900,
@@ -1036,34 +1535,45 @@ class _PassportGalleryPageState
     return Row(
       children: [
         Expanded(
-          child: _buildPassportStat(
+          child:
+          _buildPassportStat(
             'Attractions',
             '$_visitedAttractions',
             'Visited',
-            MalaysiaGoColors.primaryBlue,
+            MalaysiaGoColors
+                .primaryBlue,
           ),
         ),
-        const SizedBox(width: 7),
+        const SizedBox(
+          width: 7,
+        ),
         Expanded(
-          child: _buildPassportStat(
+          child:
+          _buildPassportStat(
             'Trails',
             '$_completedTrails',
             'Completed',
             MalaysiaGoColors.green,
           ),
         ),
-        const SizedBox(width: 7),
+        const SizedBox(
+          width: 7,
+        ),
         Expanded(
-          child: _buildPassportStat(
+          child:
+          _buildPassportStat(
             'States',
             '$_visitedStates',
             'Visited',
             MalaysiaGoColors.yellow,
           ),
         ),
-        const SizedBox(width: 7),
+        const SizedBox(
+          width: 7,
+        ),
         Expanded(
-          child: _buildPassportStat(
+          child:
+          _buildPassportStat(
             'Badges',
             '$_unlockedBadges',
             'Unlocked',
@@ -1092,13 +1602,17 @@ class _PassportGalleryPageState
             topLabel,
             textAlign:
             TextAlign.center,
-            style: const TextStyle(
+            style:
+            const TextStyle(
               fontSize: 9,
               color:
-              MalaysiaGoColors.greyText,
+              MalaysiaGoColors
+                  .greyText,
             ),
           ),
-          const SizedBox(height: 4),
+          const SizedBox(
+            height: 4,
+          ),
           Text(
             value,
             style: TextStyle(
@@ -1108,13 +1622,17 @@ class _PassportGalleryPageState
               color: accent,
             ),
           ),
-          const SizedBox(height: 2),
+          const SizedBox(
+            height: 2,
+          ),
           Text(
             bottomLabel,
-            style: const TextStyle(
+            style:
+            const TextStyle(
               fontSize: 9,
               color:
-              MalaysiaGoColors.greyText,
+              MalaysiaGoColors
+                  .greyText,
             ),
           ),
         ],
@@ -1136,7 +1654,8 @@ class _PassportGalleryPageState
       children: [
         Text(
           title,
-          style: const TextStyle(
+          style:
+          const TextStyle(
             fontWeight:
             FontWeight.w800,
             fontSize: 15,
@@ -1144,13 +1663,17 @@ class _PassportGalleryPageState
             MalaysiaGoColors.navy,
           ),
         ),
-        const SizedBox(height: 2),
+        const SizedBox(
+          height: 2,
+        ),
         Text(
           subtitle,
-          style: const TextStyle(
+          style:
+          const TextStyle(
             fontSize: 11,
             color:
-            MalaysiaGoColors.greyText,
+            MalaysiaGoColors
+                .greyText,
           ),
         ),
       ],
@@ -1185,14 +1708,9 @@ class _PassportGalleryPageState
           final checkin =
           _recentVisits[index];
 
-          final itineraryItem =
-          _asMap(
-            checkin['itinerary_items'],
-          );
-
           final place =
           _asMap(
-            itineraryItem?['places'],
+            checkin['places'],
           );
 
           final title =
@@ -1210,9 +1728,18 @@ class _PassportGalleryPageState
                   ?.toString() ??
                   '';
 
+          final rawImage =
+              place?['image_path'] ??
+                  place?['image_url'];
+
           final image =
-          _imageUrl(
-            place?['image_path'],
+          _placeImageUrl(
+            rawImage,
+          );
+
+          final xpAwarded =
+          _toInt(
+            checkin['xp_awarded'],
           );
 
           return Container(
@@ -1230,14 +1757,22 @@ class _PassportGalleryPageState
             BoxDecoration(
               color: Colors.white,
               borderRadius:
-              BorderRadius.circular(16),
+              BorderRadius.circular(
+                16,
+              ),
               boxShadow: [
                 BoxShadow(
-                  color: Colors.black
-                      .withOpacity(0.04),
+                  color:
+                  Colors.black
+                      .withOpacity(
+                    0.04,
+                  ),
                   blurRadius: 10,
                   offset:
-                  const Offset(0, 4),
+                  const Offset(
+                    0,
+                    4,
+                  ),
                 ),
               ],
             ),
@@ -1250,7 +1785,9 @@ class _PassportGalleryPageState
                   const BorderRadius
                       .vertical(
                     top:
-                    Radius.circular(16),
+                    Radius.circular(
+                      16,
+                    ),
                   ),
                   child: SizedBox(
                     height: 88,
@@ -1269,11 +1806,13 @@ class _PassportGalleryPageState
                         : _placePlaceholder(),
                   ),
                 ),
-
                 Expanded(
                   child: Padding(
                     padding:
-                    const EdgeInsets.all(9),
+                    const EdgeInsets
+                        .all(
+                      9,
+                    ),
                     child: Column(
                       crossAxisAlignment:
                       CrossAxisAlignment
@@ -1296,11 +1835,9 @@ class _PassportGalleryPageState
                                 .navy,
                           ),
                         ),
-
                         const SizedBox(
                           height: 2,
                         ),
-
                         Text(
                           '$city${state.isNotEmpty ? ', $state' : ''}',
                           maxLines: 1,
@@ -1315,12 +1852,10 @@ class _PassportGalleryPageState
                                 .greyText,
                           ),
                         ),
-
                         const Spacer(),
-
-                        const Row(
+                        Row(
                           children: [
-                            Icon(
+                            const Icon(
                               Icons
                                   .verified_rounded,
                               size: 12,
@@ -1328,10 +1863,10 @@ class _PassportGalleryPageState
                               MalaysiaGoColors
                                   .green,
                             ),
-                            SizedBox(
+                            const SizedBox(
                               width: 3,
                             ),
-                            Text(
+                            const Text(
                               'Verified',
                               style:
                               TextStyle(
@@ -1344,6 +1879,23 @@ class _PassportGalleryPageState
                                     .green,
                               ),
                             ),
+                            const Spacer(),
+                            if (xpAwarded >
+                                0)
+                              Text(
+                                '+$xpAwarded XP',
+                                style:
+                                const TextStyle(
+                                  fontSize:
+                                  8,
+                                  fontWeight:
+                                  FontWeight
+                                      .w800,
+                                  color:
+                                  MalaysiaGoColors
+                                      .goldDark,
+                                ),
+                              ),
                           ],
                         ),
                       ],
@@ -1358,6 +1910,32 @@ class _PassportGalleryPageState
     );
   }
 
+  // ==================================================================
+  // PLACE IMAGE
+  // ==================================================================
+
+  String _placeImageUrl(
+      dynamic image,
+      ) {
+    final value =
+        image?.toString().trim() ?? '';
+
+    if (value.isEmpty) {
+      return '';
+    }
+
+    if (value.startsWith(
+      'http://',
+    ) ||
+        value.startsWith(
+          'https://',
+        )) {
+      return value;
+    }
+
+    return value;
+  }
+
   Widget _placePlaceholder() {
     return Container(
       color:
@@ -1366,7 +1944,8 @@ class _PassportGalleryPageState
         child: Icon(
           Icons.photo_rounded,
           color:
-          MalaysiaGoColors.primaryBlue,
+          MalaysiaGoColors
+              .primaryBlue,
           size: 28,
         ),
       ),
@@ -1374,25 +1953,222 @@ class _PassportGalleryPageState
   }
 
   // ==================================================================
+  // TRAVEL STAMPS
+  // ==================================================================
+
+  Widget _buildPassportStamps() {
+    final stamps =
+        _uniqueStampPlaces;
+
+    if (stamps.isEmpty) {
+      return _buildEmptyCard(
+        icon:
+        Icons.local_activity_outlined,
+        title:
+        'No stamps yet',
+        message:
+        'Check in at a place to unlock your first passport stamp.',
+      );
+    }
+
+    return SizedBox(
+      height: 128,
+      child: ListView.builder(
+        scrollDirection:
+        Axis.horizontal,
+        itemCount:
+        stamps.length,
+        itemBuilder:
+            (context, index) {
+          final checkin =
+          stamps[index];
+
+          final place =
+          _asMap(
+            checkin['places'],
+          );
+
+          final name =
+              place?['name']
+                  ?.toString() ??
+                  'Visited Place';
+
+          final rawDate =
+          checkin['checked_in_at']
+              ?.toString();
+
+          final dateLabel =
+          _formatStampDate(
+            rawDate,
+          );
+
+          return Container(
+            width: 108,
+            margin: EdgeInsets.only(
+              right:
+              index ==
+                  stamps.length -
+                      1
+                  ? 0
+                  : 10,
+            ),
+            child: Transform.rotate(
+              angle:
+              (index.isEven
+                  ? -1
+                  : 1) *
+                  0.05,
+              child: Container(
+                padding:
+                const EdgeInsets
+                    .all(
+                  10,
+                ),
+                decoration:
+                BoxDecoration(
+                  color:
+                  MalaysiaGoColors
+                      .greenSoft,
+                  borderRadius:
+                  BorderRadius.circular(
+                    14,
+                  ),
+                  border:
+                  Border.all(
+                    color:
+                    MalaysiaGoColors
+                        .green
+                        .withOpacity(
+                      0.55,
+                    ),
+                    width: 1.6,
+                  ),
+                ),
+                child: Column(
+                  mainAxisAlignment:
+                  MainAxisAlignment
+                      .center,
+                  children: [
+                    const Icon(
+                      Icons
+                          .travel_explore_rounded,
+                      color:
+                      MalaysiaGoColors
+                          .green,
+                      size: 26,
+                    ),
+                    const SizedBox(
+                      height: 6,
+                    ),
+                    Text(
+                      name,
+                      maxLines: 2,
+                      textAlign:
+                      TextAlign.center,
+                      overflow:
+                      TextOverflow
+                          .ellipsis,
+                      style:
+                      const TextStyle(
+                        fontWeight:
+                        FontWeight.w800,
+                        fontSize: 10.5,
+                        color:
+                        MalaysiaGoColors
+                            .green,
+                      ),
+                    ),
+                    const SizedBox(
+                      height: 4,
+                    ),
+                    Text(
+                      dateLabel,
+                      style:
+                      const TextStyle(
+                        fontSize: 8.5,
+                        fontWeight:
+                        FontWeight.w700,
+                        color:
+                        MalaysiaGoColors
+                            .green,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  String _formatStampDate(
+      String? raw,
+      ) {
+    if (raw == null ||
+        raw.isEmpty) {
+      return '';
+    }
+
+    final parsed =
+    DateTime.tryParse(raw);
+
+    if (parsed == null) {
+      return '';
+    }
+
+    const months = [
+      'JAN',
+      'FEB',
+      'MAR',
+      'APR',
+      'MAY',
+      'JUN',
+      'JUL',
+      'AUG',
+      'SEP',
+      'OCT',
+      'NOV',
+      'DEC',
+    ];
+
+    return '${months[parsed.month - 1]} ${parsed.day}';
+  }
+
+  // ==================================================================
   // TRAVEL MAP
   // ==================================================================
 
   Widget _buildTravelMap() {
-    final markers = <Marker>[];
+    final List<Marker> markers =
+    [];
 
-    for (final checkin in _allCheckins) {
+    final Set<String>
+    addedPlaceIds = {};
+
+    for (final checkin
+    in _allCheckins) {
       try {
-        final itineraryItem =
-        _asMap(
-          checkin['itinerary_items'],
-        );
-
         final place =
         _asMap(
-          itineraryItem?['places'],
+          checkin['places'],
         );
 
         if (place == null) {
+          continue;
+        }
+
+        final placeId =
+            place['id']
+                ?.toString()
+                .trim() ??
+                '';
+
+        if (placeId.isNotEmpty &&
+            addedPlaceIds.contains(
+              placeId,
+            )) {
           continue;
         }
 
@@ -1429,15 +2205,22 @@ class _PassportGalleryPageState
             ? placeName
             : 'Visited Place';
 
+        if (placeId.isNotEmpty) {
+          addedPlaceIds.add(
+            placeId,
+          );
+        }
+
         markers.add(
           Marker(
             point: LatLng(
               latitude,
               longitude,
             ),
-            width: 48,
-            height: 56,
-            child: GestureDetector(
+            width: 55,
+            height: 70,
+            child:
+            GestureDetector(
               onTap: () {
                 _showPlaceNavigation(
                   placeName:
@@ -1453,8 +2236,8 @@ class _PassportGalleryPageState
                 MainAxisSize.min,
                 children: [
                   Container(
-                    width: 40,
-                    height: 40,
+                    width: 42,
+                    height: 42,
                     decoration:
                     BoxDecoration(
                       color:
@@ -1462,14 +2245,16 @@ class _PassportGalleryPageState
                           .primaryBlue,
                       shape:
                       BoxShape.circle,
-                      border: Border.all(
+                      border:
+                      Border.all(
                         color:
                         Colors.white,
                         width: 3,
                       ),
                       boxShadow: [
                         BoxShadow(
-                          color: Colors.black
+                          color: Colors
+                              .black
                               .withOpacity(
                             0.22,
                           ),
@@ -1482,25 +2267,21 @@ class _PassportGalleryPageState
                         ),
                       ],
                     ),
-                    child: const Icon(
+                    child:
+                    const Icon(
                       Icons
                           .location_on_rounded,
-                      color: Colors.white,
-                      size: 22,
+                      color:
+                      Colors.white,
+                      size: 23,
                     ),
                   ),
                   Container(
                     width: 3,
                     height: 8,
-                    decoration:
-                    BoxDecoration(
-                      color:
-                      MalaysiaGoColors
-                          .primaryBlue,
-                      borderRadius:
-                      BorderRadius
-                          .circular(3),
-                    ),
+                    color:
+                    MalaysiaGoColors
+                        .primaryBlue,
                   ),
                 ],
               ),
@@ -1514,41 +2295,71 @@ class _PassportGalleryPageState
       }
     }
 
+    final LatLng initialCenter =
+    markers.isNotEmpty
+        ? markers.first.point
+        : const LatLng(
+      4.2105,
+      101.9758,
+    );
+
+    final double initialZoom =
+    markers.isNotEmpty
+        ? 11
+        : 5.4;
+
     return SoftCard(
-      padding: EdgeInsets.zero,
+      padding:
+      EdgeInsets.zero,
       child: ClipRRect(
         borderRadius:
-        BorderRadius.circular(16),
+        BorderRadius.circular(
+          16,
+        ),
         child: SizedBox(
           height: 270,
           child: Stack(
             children: [
               FlutterMap(
                 options:
-                const MapOptions(
+                MapOptions(
                   initialCenter:
-                  LatLng(
-                    4.2105,
-                    101.9758,
-                  ),
-                  initialZoom: 5.5,
-                  minZoom: 4.0,
-                  maxZoom: 18.0,
+                  initialCenter,
+                  initialZoom:
+                  initialZoom,
+                  minZoom: 3,
+                  maxZoom: 19,
                 ),
                 children: [
                   TileLayer(
                     urlTemplate:
                     'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
                     userAgentPackageName:
-                    'malaysia_go_application',
+                    'com.example.malaysia_go_application',
                   ),
-                  if (markers.isNotEmpty)
-                    MarkerLayer(
-                      markers: markers,
-                    ),
+                  MarkerLayer(
+                    markers:
+                    markers,
+                  ),
+                  RichAttributionWidget(
+                    attributions: [
+                      TextSourceAttribution(
+                        'OpenStreetMap contributors',
+                        onTap: () {
+                          launchUrl(
+                            Uri.parse(
+                              'https://www.openstreetmap.org/copyright',
+                            ),
+                            mode:
+                            LaunchMode
+                                .externalApplication,
+                          );
+                        },
+                      ),
+                    ],
+                  ),
                 ],
               ),
-
               Positioned(
                 left: 10,
                 bottom: 10,
@@ -1562,13 +2373,18 @@ class _PassportGalleryPageState
                   decoration:
                   BoxDecoration(
                     color: Colors.white
-                        .withOpacity(0.94),
+                        .withOpacity(
+                      0.94,
+                    ),
                     borderRadius:
                     BorderRadius
-                        .circular(10),
+                        .circular(
+                      10,
+                    ),
                     boxShadow: [
                       BoxShadow(
-                        color: Colors.black
+                        color: Colors
+                            .black
                             .withOpacity(
                           0.10,
                         ),
@@ -1597,7 +2413,8 @@ class _PassportGalleryPageState
                         width: 4,
                       ),
                       Text(
-                        '${markers.length} visited ${markers.length == 1 ? 'place' : 'places'}',
+                        '${markers.length} '
+                            '${markers.length == 1 ? 'place' : 'places'} visited',
                         style:
                         const TextStyle(
                           fontSize: 10,
@@ -1612,31 +2429,6 @@ class _PassportGalleryPageState
                   ),
                 ),
               ),
-
-              Positioned(
-                right: 7,
-                bottom: 5,
-                child: Container(
-                  padding:
-                  const EdgeInsets
-                      .symmetric(
-                    horizontal: 5,
-                    vertical: 2,
-                  ),
-                  color: Colors.white
-                      .withOpacity(0.85),
-                  child: const Text(
-                    '© OpenStreetMap contributors',
-                    style: TextStyle(
-                      fontSize: 7,
-                      color:
-                      MalaysiaGoColors
-                          .greyText,
-                    ),
-                  ),
-                ),
-              ),
-
               if (markers.isEmpty)
                 Positioned(
                   top: 10,
@@ -1657,10 +2449,13 @@ class _PassportGalleryPageState
                       ),
                       borderRadius:
                       BorderRadius
-                          .circular(10),
+                          .circular(
+                        10,
+                      ),
                       boxShadow: [
                         BoxShadow(
-                          color: Colors.black
+                          color: Colors
+                              .black
                               .withOpacity(
                             0.08,
                           ),
@@ -1673,18 +2468,23 @@ class _PassportGalleryPageState
                         ),
                       ],
                     ),
-                    child: const Row(
+                    child:
+                    const Row(
                       children: [
                         Icon(
-                          Icons.map_outlined,
+                          Icons
+                              .map_outlined,
                           size: 17,
                           color:
                           MalaysiaGoColors
                               .primaryBlue,
                         ),
-                        SizedBox(width: 7),
+                        SizedBox(
+                          width: 7,
+                        ),
                         Expanded(
-                          child: Text(
+                          child:
+                          Text(
                             'No verified locations to display yet.',
                             style:
                             TextStyle(
@@ -1720,12 +2520,15 @@ class _PassportGalleryPageState
   }) {
     showModalBottomSheet(
       context: context,
-      backgroundColor: Colors.white,
+      backgroundColor:
+      Colors.white,
       shape:
       const RoundedRectangleBorder(
         borderRadius:
         BorderRadius.vertical(
-          top: Radius.circular(24),
+          top: Radius.circular(
+            24,
+          ),
         ),
       ),
       builder: (context) {
@@ -1756,9 +2559,12 @@ class _PassportGalleryPageState
                             .softBlue,
                         borderRadius:
                         BorderRadius
-                            .circular(14),
+                            .circular(
+                          14,
+                        ),
                       ),
-                      child: const Icon(
+                      child:
+                      const Icon(
                         Icons
                             .location_on_rounded,
                         color:
@@ -1766,9 +2572,9 @@ class _PassportGalleryPageState
                             .primaryBlue,
                       ),
                     ),
-
-                    const SizedBox(width: 12),
-
+                    const SizedBox(
+                      width: 12,
+                    ),
                     Expanded(
                       child: Text(
                         placeName,
@@ -1779,8 +2585,7 @@ class _PassportGalleryPageState
                         style:
                         const TextStyle(
                           fontWeight:
-                          FontWeight
-                              .w800,
+                          FontWeight.w800,
                           fontSize: 16,
                           color:
                           MalaysiaGoColors
@@ -1790,11 +2595,12 @@ class _PassportGalleryPageState
                     ),
                   ],
                 ),
-
-                const SizedBox(height: 20),
-
+                const SizedBox(
+                  height: 20,
+                ),
                 SizedBox(
-                  width: double.infinity,
+                  width:
+                  double.infinity,
                   child:
                   ElevatedButton.icon(
                     onPressed: () {
@@ -1809,11 +2615,13 @@ class _PassportGalleryPageState
                         longitude,
                       );
                     },
-                    icon: const Icon(
+                    icon:
+                    const Icon(
                       Icons
                           .navigation_rounded,
                     ),
-                    label: const Text(
+                    label:
+                    const Text(
                       'Navigate to this place',
                     ),
                     style:
@@ -1833,24 +2641,29 @@ class _PassportGalleryPageState
                       RoundedRectangleBorder(
                         borderRadius:
                         BorderRadius
-                            .circular(14),
+                            .circular(
+                          14,
+                        ),
                       ),
                       elevation: 0,
                     ),
                   ),
                 ),
-
-                const SizedBox(height: 8),
-
+                const SizedBox(
+                  height: 8,
+                ),
                 SizedBox(
-                  width: double.infinity,
-                  child: TextButton(
+                  width:
+                  double.infinity,
+                  child:
+                  TextButton(
                     onPressed: () {
                       Navigator.pop(
                         context,
                       );
                     },
-                    child: const Text(
+                    child:
+                    const Text(
                       'Cancel',
                       style:
                       TextStyle(
@@ -1869,7 +2682,8 @@ class _PassportGalleryPageState
     );
   }
 
-  Future<void> _openGoogleNavigation({
+  Future<void>
+  _openGoogleNavigation({
     required double latitude,
     required double longitude,
   }) async {
@@ -1888,9 +2702,11 @@ class _PassportGalleryPageState
             .externalApplication,
       );
 
-      if (!launched && mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(
+      if (!launched &&
+          mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(
           const SnackBar(
             content: Text(
               'Could not open Google Maps.',
@@ -1907,8 +2723,9 @@ class _PassportGalleryPageState
         return;
       }
 
-      ScaffoldMessenger.of(context)
-          .showSnackBar(
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(
         const SnackBar(
           content: Text(
             'Could not open Google Maps.',
@@ -1939,7 +2756,8 @@ class _PassportGalleryPageState
       child: ListView.builder(
         scrollDirection:
         Axis.horizontal,
-        itemCount: _badges.length,
+        itemCount:
+        _badges.length,
         itemBuilder:
             (context, index) {
           final badge =
@@ -1975,30 +2793,41 @@ class _PassportGalleryPageState
             margin: EdgeInsets.only(
               right:
               index ==
-                  _badges.length - 1
+                  _badges.length -
+                      1
                   ? 0
                   : 10,
             ),
             padding:
-            const EdgeInsets.all(13),
+            const EdgeInsets.all(
+              13,
+            ),
             decoration:
             BoxDecoration(
               color: Colors.white,
               borderRadius:
-              BorderRadius.circular(16),
+              BorderRadius.circular(
+                16,
+              ),
               boxShadow: [
                 BoxShadow(
                   color: Colors.black
-                      .withOpacity(0.04),
+                      .withOpacity(
+                    0.04,
+                  ),
                   blurRadius: 10,
                   offset:
-                  const Offset(0, 4),
+                  const Offset(
+                    0,
+                    4,
+                  ),
                 ),
               ],
             ),
             child: Column(
               mainAxisAlignment:
-              MainAxisAlignment.center,
+              MainAxisAlignment
+                  .center,
               children: [
                 Container(
                   width: 55,
@@ -2044,27 +2873,30 @@ class _PassportGalleryPageState
                     size: 29,
                   ),
                 ),
-
-                const SizedBox(height: 8),
-
+                const SizedBox(
+                  height: 8,
+                ),
                 Text(
                   name,
                   maxLines: 1,
                   overflow:
-                  TextOverflow.ellipsis,
+                  TextOverflow
+                      .ellipsis,
                   textAlign:
                   TextAlign.center,
-                  style: const TextStyle(
+                  style:
+                  const TextStyle(
                     fontWeight:
                     FontWeight.w800,
                     fontSize: 11,
                     color:
-                    MalaysiaGoColors.navy,
+                    MalaysiaGoColors
+                        .navy,
                   ),
                 ),
-
-                const SizedBox(height: 3),
-
+                const SizedBox(
+                  height: 3,
+                ),
                 if (description
                     .isNotEmpty)
                   Text(
@@ -2083,9 +2915,9 @@ class _PassportGalleryPageState
                           .greyText,
                     ),
                   ),
-
-                const SizedBox(height: 4),
-
+                const SizedBox(
+                  height: 4,
+                ),
                 Text(
                   '$requiredXp XP',
                   style:
@@ -2109,47 +2941,56 @@ class _PassportGalleryPageState
   IconData _getBadgeIcon(
       String iconName,
       ) {
-    switch (iconName.toLowerCase()) {
+    switch (
+    iconName.toLowerCase()) {
       case 'star':
         return Icons.star_rounded;
 
       case 'trophy':
-        return Icons.emoji_events_rounded;
+        return Icons
+            .emoji_events_rounded;
 
       case 'location':
       case 'location_on':
-        return Icons.location_on_rounded;
+        return Icons
+            .location_on_rounded;
 
       case 'map':
         return Icons.map_rounded;
 
       case 'explore':
-        return Icons.explore_rounded;
+        return Icons
+            .explore_rounded;
 
       case 'flag':
         return Icons.flag_rounded;
 
       case 'travel':
-        return Icons.flight_takeoff_rounded;
+        return Icons
+            .flight_takeoff_rounded;
 
       case 'camera':
-        return Icons.camera_alt_rounded;
+        return Icons
+            .camera_alt_rounded;
 
       case 'heart':
-        return Icons.favorite_rounded;
+        return Icons
+            .favorite_rounded;
 
       case 'bolt':
         return Icons.bolt_rounded;
 
       case 'award':
-        return Icons.workspace_premium_rounded;
+        return Icons
+            .workspace_premium_rounded;
 
       case 'tourist':
         return Icons.tour_rounded;
 
       case 'medal':
       default:
-        return Icons.military_tech_rounded;
+        return Icons
+            .military_tech_rounded;
     }
   }
 
@@ -2170,10 +3011,11 @@ class _PassportGalleryPageState
     }
 
     return Column(
-      children: _achievements
-          .take(5)
-          .map(
-            (achievementRecord) {
+      children:
+      _achievements.take(5).map(
+            (
+            achievementRecord,
+            ) {
           final achievement =
           _asMap(
             achievementRecord[
@@ -2181,7 +3023,8 @@ class _PassportGalleryPageState
           );
 
           final title =
-              achievement?['title']
+              achievement?[
+              'title']
                   ?.toString() ??
                   'Achievement';
 
@@ -2199,11 +3042,14 @@ class _PassportGalleryPageState
 
           return Container(
             margin:
-            const EdgeInsets.only(
+            const EdgeInsets
+                .only(
               bottom: 9,
             ),
             padding:
-            const EdgeInsets.all(13),
+            const EdgeInsets.all(
+              13,
+            ),
             decoration:
             BoxDecoration(
               color: Colors.white,
@@ -2219,7 +3065,10 @@ class _PassportGalleryPageState
                   ),
                   blurRadius: 8,
                   offset:
-                  const Offset(0, 3),
+                  const Offset(
+                    0,
+                    3,
+                  ),
                 ),
               ],
             ),
@@ -2236,7 +3085,8 @@ class _PassportGalleryPageState
                     shape:
                     BoxShape.circle,
                   ),
-                  child: const Icon(
+                  child:
+                  const Icon(
                     Icons
                         .emoji_events_rounded,
                     color:
@@ -2245,11 +3095,9 @@ class _PassportGalleryPageState
                     size: 23,
                   ),
                 ),
-
                 const SizedBox(
                   width: 12,
                 ),
-
                 Expanded(
                   child: Column(
                     crossAxisAlignment:
@@ -2269,7 +3117,6 @@ class _PassportGalleryPageState
                               .navy,
                         ),
                       ),
-
                       if (description
                           .isNotEmpty)
                         Padding(
@@ -2278,7 +3125,8 @@ class _PassportGalleryPageState
                               .only(
                             top: 3,
                           ),
-                          child: Text(
+                          child:
+                          Text(
                             description,
                             maxLines: 2,
                             overflow:
@@ -2286,7 +3134,8 @@ class _PassportGalleryPageState
                                 .ellipsis,
                             style:
                             const TextStyle(
-                              fontSize: 10,
+                              fontSize:
+                              10,
                               color:
                               MalaysiaGoColors
                                   .greyText,
@@ -2296,14 +3145,14 @@ class _PassportGalleryPageState
                     ],
                   ),
                 ),
-
                 if (rewardXp > 0)
                   Text(
                     '+$rewardXp XP',
                     style:
                     const TextStyle(
                       fontWeight:
-                      FontWeight.w800,
+                      FontWeight
+                          .w800,
                       fontSize: 10,
                       color:
                       MalaysiaGoColors
@@ -2314,8 +3163,7 @@ class _PassportGalleryPageState
             ),
           );
         },
-      )
-          .toList(),
+      ).toList(),
     );
   }
 
@@ -2324,14 +3172,17 @@ class _PassportGalleryPageState
   // ==================================================================
 
   Widget _buildPostcards() {
-    if (_postcards.isEmpty) {
+    final unlocked =
+        _unlockedPostcards;
+
+    if (unlocked.isEmpty) {
       return _buildEmptyCard(
         icon:
         Icons.photo_album_outlined,
         title:
         'No postcards collected',
         message:
-        'Redeemed postcards from the Rewards section will appear here.',
+        'Check in at a tourism place to automatically unlock the postcard for that state.',
       );
     }
 
@@ -2341,21 +3192,11 @@ class _PassportGalleryPageState
         scrollDirection:
         Axis.horizontal,
         itemCount:
-        _postcards.length,
+        unlocked.length,
         itemBuilder:
             (context, index) {
-          final redemption =
-          _postcards[index];
-
           final postcard =
-          _asMap(
-            redemption['postcards'],
-          );
-
-          if (postcard == null) {
-            return const SizedBox
-                .shrink();
-          }
+          unlocked[index];
 
           final title =
               postcard['title']
@@ -2372,18 +3213,22 @@ class _PassportGalleryPageState
             postcard['image_url'],
           );
 
-          final status =
-              redemption['status']
-                  ?.toString()
-                  .trim() ??
-                  'redeemed';
+          debugPrint(
+            'DISPLAYING POSTCARD: '
+                '$title',
+          );
+
+          debugPrint(
+            'DISPLAY IMAGE: '
+                '$image',
+          );
 
           return Container(
             width: 180,
             margin: EdgeInsets.only(
               right:
               index ==
-                  _postcards.length -
+                  unlocked.length -
                       1
                   ? 0
                   : 10,
@@ -2391,39 +3236,121 @@ class _PassportGalleryPageState
             decoration:
             BoxDecoration(
               borderRadius:
-              BorderRadius.circular(17),
+              BorderRadius.circular(
+                17,
+              ),
               color: Colors.white,
               boxShadow: [
                 BoxShadow(
                   color: Colors.black
-                      .withOpacity(0.05),
+                      .withOpacity(
+                    0.05,
+                  ),
                   blurRadius: 10,
                   offset:
-                  const Offset(0, 4),
+                  const Offset(
+                    0,
+                    4,
+                  ),
                 ),
               ],
             ),
             child: ClipRRect(
               borderRadius:
-              BorderRadius.circular(17),
+              BorderRadius.circular(
+                17,
+              ),
               child: Stack(
                 children: [
+                  // ==================================================
+                  // POSTCARD IMAGE
+                  // ==================================================
+
                   Positioned.fill(
                     child:
                     image.isNotEmpty
                         ? Image.network(
                       image,
-                      fit: BoxFit.cover,
+                      fit:
+                      BoxFit.cover,
+                      loadingBuilder:
+                          (
+                          context,
+                          child,
+                          loadingProgress,
+                          ) {
+                        if (loadingProgress ==
+                            null) {
+                          debugPrint(
+                            'POSTCARD IMAGE LOADED: '
+                                '$image',
+                          );
+
+                          return child;
+                        }
+
+                        return Container(
+                          decoration:
+                          const BoxDecoration(
+                            gradient:
+                            MalaysiaGoColors
+                                .heroGradient,
+                          ),
+                          child:
+                          const Center(
+                            child:
+                            CircularProgressIndicator(
+                              color:
+                              Colors.white,
+                              strokeWidth:
+                              2,
+                            ),
+                          ),
+                        );
+                      },
                       errorBuilder:
-                          (_, __, ___) {
+                          (
+                          context,
+                          error,
+                          stackTrace,
+                          ) {
+                        debugPrint(
+                          '================================================',
+                        );
+
+                        debugPrint(
+                          'POSTCARD IMAGE FAILED',
+                        );
+
+                        debugPrint(
+                          'URL: $image',
+                        );
+
+                        debugPrint(
+                          'ERROR: $error',
+                        );
+
+                        debugPrint(
+                          'STACK: $stackTrace',
+                        );
+
+                        debugPrint(
+                          '================================================',
+                        );
+
                         return _postcardPlaceholder();
                       },
                     )
                         : _postcardPlaceholder(),
                   ),
 
+                  // ==================================================
+                  // DARK GRADIENT
+                  // ==================================================
+
                   Positioned.fill(
-                    child: DecoratedBox(
+                    child:
+                    DecoratedBox(
                       decoration:
                       BoxDecoration(
                         gradient:
@@ -2435,7 +3362,8 @@ class _PassportGalleryPageState
                           Alignment
                               .bottomCenter,
                           colors: [
-                            Colors.transparent,
+                            Colors
+                                .transparent,
                             Colors.black
                                 .withOpacity(
                               0.78,
@@ -2445,6 +3373,10 @@ class _PassportGalleryPageState
                       ),
                     ),
                   ),
+
+                  // ==================================================
+                  // TITLE
+                  // ==================================================
 
                   Positioned(
                     left: 11,
@@ -2471,7 +3403,6 @@ class _PassportGalleryPageState
                             fontSize: 13,
                           ),
                         ),
-
                         if (location
                             .isNotEmpty)
                           Padding(
@@ -2493,9 +3424,11 @@ class _PassportGalleryPageState
                                   width: 3,
                                 ),
                                 Expanded(
-                                  child: Text(
+                                  child:
+                                  Text(
                                     location,
-                                    maxLines: 1,
+                                    maxLines:
+                                    1,
                                     overflow:
                                     TextOverflow
                                         .ellipsis,
@@ -2507,7 +3440,8 @@ class _PassportGalleryPageState
                                       fontWeight:
                                       FontWeight
                                           .w600,
-                                      fontSize: 10,
+                                      fontSize:
+                                      10,
                                     ),
                                   ),
                                 ),
@@ -2517,6 +3451,10 @@ class _PassportGalleryPageState
                       ],
                     ),
                   ),
+
+                  // ==================================================
+                  // UNLOCKED BADGE
+                  // ==================================================
 
                   Positioned(
                     top: 9,
@@ -2536,35 +3474,39 @@ class _PassportGalleryPageState
                         ),
                         borderRadius:
                         BorderRadius
-                            .circular(10),
+                            .circular(
+                          10,
+                        ),
                       ),
-                      child: Row(
+                      child:
+                      const Row(
                         mainAxisSize:
-                        MainAxisSize.min,
+                        MainAxisSize
+                            .min,
                         children: [
-                          const Icon(
+                          Icon(
                             Icons
-                                .collections_bookmark_rounded,
+                                .check_circle_rounded,
                             size: 11,
                             color:
                             MalaysiaGoColors
-                                .primaryBlue,
+                                .green,
                           ),
-                          const SizedBox(
+                          SizedBox(
                             width: 3,
                           ),
                           Text(
-                            status
-                                .toUpperCase(),
+                            'UNLOCKED',
                             style:
-                            const TextStyle(
-                              fontSize: 7,
+                            TextStyle(
+                              fontSize:
+                              7,
                               fontWeight:
                               FontWeight
                                   .w900,
                               color:
                               MalaysiaGoColors
-                                  .primaryBlue,
+                                  .green,
                             ),
                           ),
                         ],
@@ -2591,127 +3533,12 @@ class _PassportGalleryPageState
       child: const Center(
         child: Icon(
           Icons.photo_rounded,
-          color: Colors.white70,
+          color:
+          Colors.white70,
           size: 40,
         ),
       ),
     );
-  }
-
-  // ==================================================================
-  // SHARE
-  // ==================================================================
-
-  Widget _buildShareButton() {
-    return SizedBox(
-      width: double.infinity,
-      child: ElevatedButton.icon(
-        style:
-        ElevatedButton.styleFrom(
-          backgroundColor:
-          MalaysiaGoColors
-              .primaryBlue,
-          foregroundColor:
-          Colors.white,
-          padding:
-          const EdgeInsets
-              .symmetric(
-            vertical: 14,
-          ),
-          shape:
-          RoundedRectangleBorder(
-            borderRadius:
-            BorderRadius.circular(14),
-          ),
-          elevation: 0,
-        ),
-        onPressed: _sharePassport,
-        icon: const Icon(
-          Icons.ios_share_rounded,
-          size: 18,
-        ),
-        label: const Text(
-          'Share My Passport',
-          style: TextStyle(
-            fontWeight:
-            FontWeight.w700,
-          ),
-        ),
-      ),
-    );
-  }
-
-  Future<void> _sharePassport() async {
-    try {
-      final user =
-          _supabase.auth.currentUser;
-
-      if (user == null) {
-        if (!mounted) return;
-
-        ScaffoldMessenger.of(context)
-            .showSnackBar(
-          const SnackBar(
-            content: Text(
-              'Please log in before sharing your passport.',
-            ),
-          ),
-        );
-
-        return;
-      }
-
-      final response =
-      await _supabase
-          .from('passport_shares')
-          .insert({
-        'user_id': user.id,
-      })
-          .select('id')
-          .single();
-
-      final shareId =
-      response['id']?.toString();
-
-      if (shareId == null ||
-          shareId.isEmpty) {
-        throw Exception(
-          'Could not create passport share link.',
-        );
-      }
-
-      const supabaseUrl =
-          'https://dqzjtmlnpzlamctqwdew.supabase.co';
-
-      final passportUrl =
-          '$supabaseUrl/functions/v1/bright-action/$shareId';
-
-      // Only ONE share action.
-      await SharePlus.instance.share(
-        ShareParams(
-          text:
-          '🇲🇾 Check out my Malaysia GO Travel Passport!\n\n'
-              '$passportUrl',
-          subject:
-          'My Malaysia GO Travel Passport',
-        ),
-      );
-    } catch (e) {
-      debugPrint(
-        'SHARE PASSPORT ERROR: $e',
-      );
-
-      if (!mounted) return;
-
-      ScaffoldMessenger.of(context)
-          .showSnackBar(
-        SnackBar(
-          content: Text(
-            'Unable to create passport link: $e',
-          ),
-        ),
-      );
-    }
   }
 
   // ==================================================================
@@ -2726,15 +3553,20 @@ class _PassportGalleryPageState
     return Container(
       width: double.infinity,
       padding:
-      const EdgeInsets.all(22),
+      const EdgeInsets.all(
+        22,
+      ),
       decoration:
       BoxDecoration(
         color: Colors.white,
         borderRadius:
-        BorderRadius.circular(16),
+        BorderRadius.circular(
+          16,
+        ),
         border: Border.all(
           color:
-          MalaysiaGoColors.cardBorder,
+          MalaysiaGoColors
+              .cardBorder,
         ),
       ),
       child: Column(
@@ -2743,16 +3575,18 @@ class _PassportGalleryPageState
             icon,
             size: 34,
             color:
-            MalaysiaGoColors.greyText,
+            MalaysiaGoColors
+                .greyText,
           ),
-
-          const SizedBox(height: 8),
-
+          const SizedBox(
+            height: 8,
+          ),
           Text(
             title,
             textAlign:
             TextAlign.center,
-            style: const TextStyle(
+            style:
+            const TextStyle(
               fontWeight:
               FontWeight.w800,
               fontSize: 12,
@@ -2760,17 +3594,19 @@ class _PassportGalleryPageState
               MalaysiaGoColors.navy,
             ),
           ),
-
-          const SizedBox(height: 4),
-
+          const SizedBox(
+            height: 4,
+          ),
           Text(
             message,
             textAlign:
             TextAlign.center,
-            style: const TextStyle(
+            style:
+            const TextStyle(
               fontSize: 10,
               color:
-              MalaysiaGoColors.greyText,
+              MalaysiaGoColors
+                  .greyText,
             ),
           ),
         ],

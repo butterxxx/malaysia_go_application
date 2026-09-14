@@ -10,7 +10,7 @@ import '../../utils/app_navigation.dart';
 import '../../widgets/bottom_navbar.dart';
 import '../../widgets/main_homepage_widget.dart';
 import 'transport_home_page.dart';
-
+import '../redemption_reward.dart';
 
 class MalaysiaGoHomePage extends StatefulWidget {
   const MalaysiaGoHomePage({
@@ -140,8 +140,12 @@ class _MalaysiaGoHomePageState
         return;
 
       case HomeFeatureType.rewardsAchievements:
-        _showComingSoon(
-          'Rewards & Achievements',
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) =>
+            const RewardRedemptionPage(),
+          ),
         );
         return;
     }

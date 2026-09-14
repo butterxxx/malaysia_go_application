@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-import '../database/database_link.dart';
 import 'ai_moderation_service.dart';
+import 'database/database_link.dart';
 
 class AiModerationReportScreen extends StatefulWidget {
   final Map<String, dynamic> user;
@@ -19,14 +19,14 @@ class AiModerationReportScreen extends StatefulWidget {
 
 class _AiModerationReportScreenState
     extends State<AiModerationReportScreen> {
-  static const Color navy = Color(0xFF102257);
-  static const Color primaryBlue = Color(0xFF2E7CF6);
-  static const Color greyText = Color(0xFF7A8499);
-
   bool _loading = true;
-  bool _analysing = false;
+  bool _runningAi = false;
 
   List<Map<String, dynamic>> _reports = [];
+
+  UserBehaviourAnalysis? _analysis;
+
+  String? _error;
 
   @override
   void initState() {
@@ -34,23 +34,22 @@ class _AiModerationReportScreenState
     _loadReports();
   }
 
-  Future<void> _loadReports() async {
-    if (!mounted) return;
+  String get userId {
+    return widget.user['id']?.toString() ?? '';
+  }
 
+  String get userName {
+    return widget.user['full_name']?.toString() ??
+        'Unknown User';
+  }
+
+  Future<void> _loadReports() async {
     setState(() {
       _loading = true;
+      _error = null;
     });
 
     try {
-      final userId =
-      widget.user['id']?.toString();
-
-      if (userId == null || userId.isEmpty) {
-        throw Exception(
-          'User ID is missing.',
-        );
-      }
-
       final response = await DatabaseLink.client
           .from('ai_moderation')
           .select('*')
@@ -64,9 +63,7 @@ class _AiModerationReportScreenState
 
       setState(() {
         _reports =
-        List<Map<String, dynamic>>.from(
-          response,
-        );
+        List<Map<String, dynamic>>.from(response);
         _loading = false;
       });
     } catch (e) {
@@ -74,184 +71,305 @@ class _AiModerationReportScreenState
 
       setState(() {
         _loading = false;
+        _error = e.toString();
       });
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            'Unable to load AI moderation reports: $e',
-          ),
-        ),
-      );
     }
   }
 
-  Future<void> _runAiModeration() async {
-    final userId =
-    widget.user['id']?.toString();
+  Future<List<Map<String, dynamic>>> _loadPosts() async {
+    final response = await DatabaseLink.client
+        .from('posts')
+        .select('*')
+        .eq('user_id', userId)
+        .order(
+      'created_at',
+      ascending: false,
+    );
 
-    if (userId == null || userId.isEmpty) {
-      _showMessage('User ID is missing.');
+    return List<Map<String, dynamic>>.from(response);
+  }
+
+  Future<List<Map<String, dynamic>>> _loadComments() async {
+    final response = await DatabaseLink.client
+        .from('comments')
+        .select('*')
+        .eq('user_id', userId)
+        .order(
+      'created_at',
+      ascending: false,
+    );
+
+    return List<Map<String, dynamic>>.from(response);
+  }
+
+  Future<List<Map<String, dynamic>>>
+  _loadModerationHistory() async {
+    final response = await DatabaseLink.client
+        .from('ai_moderation')
+        .select(
+      '''
+          content_id,
+          content_type,
+          risk_score,
+          risk_level,
+          detected_categories,
+          reason,
+          admin_action,
+          created_at
+          ''',
+    )
+        .eq('user_id', userId)
+        .order(
+      'created_at',
+      ascending: false,
+    )
+        .limit(50);
+
+    return List<Map<String, dynamic>>.from(response);
+  }
+
+  Future<List<Map<String, dynamic>>> _loadCheckins() async {
+    final response = await DatabaseLink.client
+        .from('xp_checkins')
+        .select('*')
+        .eq('user_id', userId)
+        .order(
+      'checked_in_at',
+      ascending: false,
+    );
+
+    return List<Map<String, dynamic>>.from(response);
+  }
+
+  Future<List<Map<String, dynamic>>>
+  _loadEventAttendance() async {
+    final response = await DatabaseLink.client
+        .from('event_attendance')
+        .select('*')
+        .eq('user_id', userId)
+        .order(
+      'checked_in_at',
+      ascending: false,
+    );
+
+    return List<Map<String, dynamic>>.from(response);
+  }
+
+  Future<List<Map<String, dynamic>>> _loadTrips() async {
+    final response = await DatabaseLink.client
+        .from('trips')
+        .select('*')
+        .eq('user_id', userId)
+        .order(
+      'created_at',
+      ascending: false,
+    );
+
+    return List<Map<String, dynamic>>.from(response);
+  }
+
+  Future<void> _runAiModeration() async {
+    if (userId.isEmpty) {
+      _showMessage('Invalid user ID.');
       return;
     }
 
     setState(() {
-      _analysing = true;
+      _runningAi = true;
+      _error = null;
+      _analysis = null;
     });
 
     try {
-      final posts = await _loadUserPosts(
-        userId,
+      debugPrint(
+        '========== AI USER BEHAVIOUR ANALYSIS ==========',
       );
 
-      if (posts.isEmpty) {
-        _showMessage(
-          'No analysable community content was found for this user.',
-        );
+      debugPrint('User ID: $userId');
 
-        if (mounted) {
-          setState(() {
-            _analysing = false;
-          });
-        }
+      final posts = await _loadPosts();
 
-        return;
-      }
+      debugPrint(
+        'Posts: ${posts.length}',
+      );
 
-      int analysedCount = 0;
+      final comments = await _loadComments();
 
-      for (final post in posts) {
-        final text = _extractText(post);
+      debugPrint(
+        'Comments: ${comments.length}',
+      );
 
-        if (text.trim().isEmpty) {
-          continue;
-        }
+      final moderationHistory =
+      await _loadModerationHistory();
 
-        final contentId =
-        post['id']?.toString();
+      debugPrint(
+        'Previous moderation records: '
+            '${moderationHistory.length}',
+      );
 
-        await AiModerationService()
-            .analyseAndSave(
-          userId: userId,
-          contentId: contentId,
-          contentType: 'post',
-          contentText: text,
-        );
+      final checkins = await _loadCheckins();
 
-        analysedCount++;
-      }
+      debugPrint(
+        'XP check-ins: ${checkins.length}',
+      );
+
+      final eventAttendance =
+      await _loadEventAttendance();
+
+      debugPrint(
+        'Event attendance: '
+            '${eventAttendance.length}',
+      );
+
+      final trips = await _loadTrips();
+
+      debugPrint(
+        'Trips: ${trips.length}',
+      );
+
+      final profile = {
+        'id': widget.user['id'],
+        'full_name': widget.user['full_name'],
+        'role': widget.user['role'],
+        'is_active': widget.user['is_active'],
+        'xp': widget.user['xp'],
+        'points': widget.user['points'],
+        'ai_flag_count':
+        widget.user['ai_flag_count'],
+        'created_at':
+        widget.user['created_at'],
+      };
+
+      final service = AiModerationService();
+
+      final analysis =
+      await service.analyseUserBehaviour(
+        userId: userId,
+        profile: profile,
+        posts: posts,
+        comments: comments,
+        moderationHistory: moderationHistory,
+        checkins: checkins,
+        eventAttendance: eventAttendance,
+        trips: trips,
+      );
+
+      debugPrint(
+        'Overall risk: '
+            '${analysis.overallUserRisk}',
+      );
+
+      debugPrint(
+        'Behaviour score: '
+            '${analysis.behaviourScore}',
+      );
+
+      debugPrint(
+        'Post results: '
+            '${analysis.postResults.length}',
+      );
+
+      debugPrint(
+        'Comment results: '
+            '${analysis.commentResults.length}',
+      );
+
+      await service.saveAllResults(
+        userId: userId,
+        analysis: analysis,
+      );
+
+      if (!mounted) return;
+
+      setState(() {
+        _analysis = analysis;
+        _runningAi = false;
+      });
 
       await _loadReports();
 
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              '$analysedCount post(s) analysed by AI.',
-            ),
-          ),
-        );
-      }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              'AI moderation failed: $e',
-            ),
-          ),
-        );
-      }
-    } finally {
-      if (mounted) {
-        setState(() {
-          _analysing = false;
-        });
-      }
+      if (!mounted) return;
+
+      _showMessage(
+        'AI behaviour analysis completed.',
+      );
+    } catch (e, stackTrace) {
+      debugPrint(
+        'AI moderation error: $e',
+      );
+
+      debugPrint(
+        stackTrace.toString(),
+      );
+
+      if (!mounted) return;
+
+      setState(() {
+        _runningAi = false;
+        _error = e.toString();
+      });
+
+      _showMessage(
+        'AI moderation failed: $e',
+      );
     }
   }
 
-  Future<List<Map<String, dynamic>>> _loadUserPosts(
-      String userId,
+  Future<void> _setAdminAction(
+      String reportId,
+      String action,
       ) async {
     try {
-      final response = await DatabaseLink.client
-          .from('posts')
-          .select('*')
-          .eq('user_id', userId)
-          .order(
-        'created_at',
-        ascending: false,
+      final currentUser =
+          DatabaseLink.client.auth.currentUser;
+
+      await DatabaseLink.client
+          .from('ai_moderation')
+          .update({
+        'admin_action': action,
+        'reviewed_by': currentUser?.id,
+        'reviewed_at': DateTime.now().toIso8601String(),
+      })
+          .eq('id', reportId);
+
+      await _loadReports();
+
+      if (!mounted) return;
+
+      _showMessage(
+        'Admin action "$action" recorded.',
       );
-
-      return List<Map<String, dynamic>>.from(
-        response,
+    } catch (e) {
+      _showMessage(
+        'Failed to update admin action: $e',
       );
-    } catch (_) {
-      return [];
     }
-  }
-
-  String _extractText(
-      Map<String, dynamic> post,
-      ) {
-    const possibleFields = [
-      'content',
-      'caption',
-      'text',
-      'body',
-      'description',
-      'message',
-      'title',
-    ];
-
-    for (final field in possibleFields) {
-      final value = post[field];
-
-      if (value != null &&
-          value.toString().trim().isNotEmpty) {
-        return value.toString().trim();
-      }
-    }
-
-    return '';
-  }
-
-  Future<void> _keepActive() async {
-    await _setAdminAction(
-      action: 'kept_active',
-    );
   }
 
   Future<void> _deactivateUser() async {
-    final confirmed =
-    await showDialog<bool>(
+    final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) {
         return AlertDialog(
           title: const Text(
-            'Deactivate User?',
+            'Deactivate User',
           ),
-          content: const Text(
-            'The AI report is only a recommendation. '
-                'Are you sure you want to deactivate this account?',
+          content: Text(
+            'Are you sure you want to deactivate '
+                '$userName?',
           ),
           actions: [
             TextButton(
-              onPressed: () =>
-                  Navigator.pop(context, false),
+              onPressed: () {
+                Navigator.pop(context, false);
+              },
               child: const Text('Cancel'),
             ),
             ElevatedButton(
-              onPressed: () =>
-                  Navigator.pop(context, true),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: Colors.red,
-                foregroundColor: Colors.white,
-              ),
-              child: const Text(
-                'Deactivate',
-              ),
+              onPressed: () {
+                Navigator.pop(context, true);
+              },
+              child: const Text('Deactivate'),
             ),
           ],
         );
@@ -263,105 +381,51 @@ class _AiModerationReportScreenState
     }
 
     try {
-      final currentUser =
-          Supabase.instance.client.auth.currentUser;
-
       await DatabaseLink.client
           .from('profiles')
           .update({
         'is_active': false,
         'updated_at':
         DateTime.now().toIso8601String(),
-      }).eq(
-        'id',
-        widget.user['id'],
-      );
+      })
+          .eq('id', userId);
 
-      await _setAdminAction(
-        action: 'deactivated',
-        reviewedBy: currentUser?.id,
-      );
-
-      if (!mounted) return;
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'User account deactivated.',
-          ),
-        ),
-      );
-
-      Navigator.pop(context, true);
-    } catch (e) {
-      if (!mounted) return;
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            'Failed to deactivate user: $e',
-          ),
-        ),
-      );
-    }
-  }
-
-  Future<void> _setAdminAction({
-    required String action,
-    String? reviewedBy,
-  }) async {
-    try {
       final currentUser =
-          Supabase.instance.client.auth.currentUser;
+          DatabaseLink.client.auth.currentUser;
 
-      final adminId =
-          reviewedBy ?? currentUser?.id;
+      final latestReport =
+      _reports.isNotEmpty ? _reports.first : null;
 
-      final userId =
-      widget.user['id']?.toString();
-
-      if (userId == null) return;
-
-      final latest = await DatabaseLink.client
-          .from('ai_moderation')
-          .select('id')
-          .eq('user_id', userId)
-          .order(
-        'created_at',
-        ascending: false,
-      )
-          .limit(1);
-
-      if (latest.isEmpty) {
-        _showMessage(
-          'There is no AI moderation report to review.',
+      if (latestReport != null) {
+        await DatabaseLink.client
+            .from('ai_moderation')
+            .update({
+          'admin_action': 'deactivated',
+          'reviewed_by': currentUser?.id,
+          'reviewed_at':
+          DateTime.now().toIso8601String(),
+        })
+            .eq(
+          'id',
+          latestReport['id'].toString(),
         );
-        return;
       }
 
-      await DatabaseLink.client
-          .from('ai_moderation')
-          .update({
-        'admin_action': action,
-        'reviewed_by': adminId,
-        'reviewed_at':
-        DateTime.now().toIso8601String(),
-      }).eq(
-        'id',
-        latest.first['id'],
+      if (!mounted) return;
+
+      _showMessage(
+        '$userName has been deactivated.',
       );
 
       await _loadReports();
     } catch (e) {
       _showMessage(
-        'Failed to save admin action: $e',
+        'Failed to deactivate user: $e',
       );
     }
   }
 
-  void _showMessage(
-      String message,
-      ) {
+  void _showMessage(String message) {
     if (!mounted) return;
 
     ScaffoldMessenger.of(context).showSnackBar(
@@ -371,10 +435,8 @@ class _AiModerationReportScreenState
     );
   }
 
-  Color _riskColor(
-      String level,
-      ) {
-    switch (level.toUpperCase()) {
+  Color _riskColor(String risk) {
+    switch (risk.toUpperCase()) {
       case 'HIGH':
         return Colors.red;
       case 'MEDIUM':
@@ -384,241 +446,55 @@ class _AiModerationReportScreenState
     }
   }
 
-  String _formatScore(
-      dynamic value,
-      ) {
-    double score = 0;
-
-    if (value is num) {
-      score = value.toDouble();
-    } else {
-      score =
-          double.tryParse(
-            value?.toString() ?? '',
-          ) ??
-              0;
+  Widget _buildBehaviourSummary() {
+    if (_analysis == null) {
+      return const SizedBox.shrink();
     }
 
-    if (score <= 1) {
-      score *= 100;
-    }
+    final analysis = _analysis!;
 
-    return '${score.toStringAsFixed(0)}%';
-  }
+    final riskColor =
+    _riskColor(analysis.overallUserRisk);
 
-  String _formatDate(
-      dynamic value,
-      ) {
-    if (value == null) {
-      return '-';
-    }
-
-    final date = DateTime.tryParse(
-      value.toString(),
-    );
-
-    if (date == null) {
-      return value.toString();
-    }
-
-    return '${date.day.toString().padLeft(2, '0')}/'
-        '${date.month.toString().padLeft(2, '0')}/'
-        '${date.year} '
-        '${date.hour.toString().padLeft(2, '0')}:'
-        '${date.minute.toString().padLeft(2, '0')}';
-  }
-
-  @override
-  Widget build(
-      BuildContext context,
-      ) {
-    final name =
-        widget.user['full_name']?.toString() ??
-            'Unknown User';
-
-    final email =
-        widget.user['email']?.toString() ??
-            '-';
-
-    final active =
-        widget.user['is_active'] != false;
-
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text(
-          'AI Moderation Report',
-        ),
-        backgroundColor: navy,
-        foregroundColor: Colors.white,
-      ),
-      body: _loading
-          ? const Center(
-        child: CircularProgressIndicator(),
-      )
-          : RefreshIndicator(
-        onRefresh: _loadReports,
-        child: ListView(
-          padding: const EdgeInsets.all(20),
+    return Card(
+      margin: const EdgeInsets.only(bottom: 20),
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          crossAxisAlignment:
+          CrossAxisAlignment.start,
           children: [
-            _buildUserHeader(
-              name,
-              email,
-              active,
-            ),
-
-            const SizedBox(height: 20),
-
-            SizedBox(
-              height: 50,
-              child: ElevatedButton.icon(
-                onPressed: _analysing
-                    ? null
-                    : _runAiModeration,
-                icon: _analysing
-                    ? const SizedBox(
-                  width: 18,
-                  height: 18,
-                  child:
-                  CircularProgressIndicator(
-                    strokeWidth: 2,
-                    color: Colors.white,
-                  ),
-                )
-                    : const Icon(
-                  Icons.auto_awesome,
-                ),
-                label: Text(
-                  _analysing
-                      ? 'Analysing Content...'
-                      : 'Run AI Moderation',
-                ),
-                style:
-                ElevatedButton.styleFrom(
-                  backgroundColor:
-                  primaryBlue,
-                  foregroundColor:
-                  Colors.white,
-                ),
-              ),
-            ),
-
-            const SizedBox(height: 24),
-
-            const Text(
-              'Moderation Results',
-              style: TextStyle(
-                fontSize: 20,
-                fontWeight: FontWeight.bold,
-                color: navy,
-              ),
-            ),
-
-            const SizedBox(height: 12),
-
-            if (_reports.isEmpty)
-              _buildEmptyState()
-            else
-              ..._reports.map(
-                _buildReportCard,
-              ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildUserHeader(
-      String name,
-      String email,
-      bool active,
-      ) {
-    return Container(
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius:
-        BorderRadius.circular(16),
-        border: Border.all(
-          color: Colors.grey.shade200,
-        ),
-        boxShadow: [
-          BoxShadow(
-            color:
-            Colors.black.withOpacity(0.04),
-            blurRadius: 10,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
-      child: Row(
-        children: [
-          CircleAvatar(
-            radius: 28,
-            backgroundColor:
-            primaryBlue.withOpacity(0.12),
-            child: Text(
-              name.isNotEmpty
-                  ? name[0].toUpperCase()
-                  : '?',
-              style: const TextStyle(
-                color: primaryBlue,
-                fontSize: 22,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-          ),
-
-          const SizedBox(width: 14),
-
-          Expanded(
-            child: Column(
-              crossAxisAlignment:
-              CrossAxisAlignment.start,
+            Row(
               children: [
-                Text(
-                  name,
-                  style: const TextStyle(
-                    fontSize: 17,
-                    fontWeight: FontWeight.bold,
-                    color: navy,
+                const Icon(
+                  Icons.psychology,
+                  size: 28,
+                ),
+                const SizedBox(width: 10),
+                const Expanded(
+                  child: Text(
+                    'Overall AI Behaviour Assessment',
+                    style: TextStyle(
+                      fontSize: 19,
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
                 ),
-
-                const SizedBox(height: 4),
-
-                Text(
-                  email,
-                  style: const TextStyle(
-                    color: greyText,
-                  ),
-                ),
-
-                const SizedBox(height: 8),
-
                 Container(
-                  padding:
-                  const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 5,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 7,
                   ),
                   decoration: BoxDecoration(
-                    color: active
-                        ? Colors.green
-                        .withOpacity(0.1)
-                        : Colors.red
-                        .withOpacity(0.1),
+                    color:
+                    riskColor.withOpacity(0.12),
                     borderRadius:
                     BorderRadius.circular(20),
                   ),
                   child: Text(
-                    active
-                        ? 'ACTIVE'
-                        : 'INACTIVE',
+                    analysis.overallUserRisk,
                     style: TextStyle(
-                      color: active
-                          ? Colors.green
-                          : Colors.red,
-                      fontSize: 11,
+                      color: riskColor,
                       fontWeight:
                       FontWeight.bold,
                     ),
@@ -626,45 +502,132 @@ class _AiModerationReportScreenState
                 ),
               ],
             ),
-          ),
-        ],
+
+            const SizedBox(height: 20),
+
+            Text(
+              'Behaviour Score: '
+                  '${(analysis.behaviourScore * 100).toStringAsFixed(0)}%',
+              style: const TextStyle(
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+
+            const SizedBox(height: 8),
+
+            LinearProgressIndicator(
+              value: analysis.behaviourScore,
+            ),
+
+            const SizedBox(height: 18),
+
+            const Text(
+              'Behaviour Summary',
+              style: TextStyle(
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+
+            const SizedBox(height: 6),
+
+            Text(
+              analysis.behaviourSummary.isEmpty
+                  ? 'No summary provided.'
+                  : analysis.behaviourSummary,
+            ),
+
+            const SizedBox(height: 18),
+
+            if (analysis.behaviourCategories
+                .isNotEmpty) ...[
+              const Text(
+                'Detected Behaviour Categories',
+                style: TextStyle(
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: analysis
+                    .behaviourCategories
+                    .map(
+                      (category) => Chip(
+                    label: Text(category),
+                  ),
+                )
+                    .toList(),
+              ),
+              const SizedBox(height: 18),
+            ],
+
+            const Text(
+              'Recommended Admin Action',
+              style: TextStyle(
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+
+            const SizedBox(height: 6),
+
+            Text(
+              analysis.recommendedAdminAction
+                  .isEmpty
+                  ? 'No action recommended.'
+                  : analysis
+                  .recommendedAdminAction,
+            ),
+
+            const SizedBox(height: 20),
+
+            Row(
+              children: [
+                Expanded(
+                  child: _statBox(
+                    'Posts',
+                    analysis.postResults.length
+                        .toString(),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: _statBox(
+                    'Comments',
+                    analysis.commentResults.length
+                        .toString(),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }
 
-  Widget _buildEmptyState() {
+  Widget _statBox(
+      String title,
+      String value,
+      ) {
     return Container(
-      padding: const EdgeInsets.all(30),
+      padding: const EdgeInsets.all(15),
       decoration: BoxDecoration(
-        color: Colors.grey.shade50,
         borderRadius:
-        BorderRadius.circular(16),
+        BorderRadius.circular(12),
+        color: Colors.grey.shade100,
       ),
-      child: const Column(
+      child: Column(
         children: [
-          Icon(
-            Icons.auto_awesome_outlined,
-            size: 50,
-            color: greyText,
-          ),
-          SizedBox(height: 12),
           Text(
-            'No AI moderation reports yet.',
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.w600,
-              color: navy,
+            value,
+            style: const TextStyle(
+              fontSize: 22,
+              fontWeight: FontWeight.bold,
             ),
           ),
-          SizedBox(height: 6),
-          Text(
-            'Run AI Moderation to analyse this user\'s community content.',
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              color: greyText,
-            ),
-          ),
+          const SizedBox(height: 4),
+          Text(title),
         ],
       ),
     );
@@ -673,106 +636,89 @@ class _AiModerationReportScreenState
   Widget _buildReportCard(
       Map<String, dynamic> report,
       ) {
-    final level =
-        report['risk_level']?.toString() ??
-            'LOW';
+    final risk =
+        report['risk_level']?.toString() ?? 'LOW';
 
-    final riskColor =
-    _riskColor(level);
+    final scoreRaw =
+    report['risk_score'];
+
+    double score = 0;
+
+    if (scoreRaw is num) {
+      score = scoreRaw.toDouble();
+    } else if (scoreRaw is String) {
+      score =
+          double.tryParse(scoreRaw) ?? 0;
+    }
 
     final categories =
     report['detected_categories'];
 
-    List<String> categoryList = [];
-
-    if (categories is List) {
-      categoryList = categories
-          .map((e) => e.toString())
-          .toList();
-    }
-
-    final action =
+    final adminAction =
     report['admin_action']?.toString();
 
+    final contentType =
+        report['content_type']?.toString() ??
+            'post';
+
+    final contentText =
+        report['content_text']?.toString() ??
+            '';
+
     return Card(
-      margin:
-      const EdgeInsets.only(bottom: 16),
-      elevation: 2,
-      shape: RoundedRectangleBorder(
-        borderRadius:
-        BorderRadius.circular(16),
+      margin: const EdgeInsets.only(
+        bottom: 14,
       ),
       child: Padding(
-        padding: const EdgeInsets.all(18),
+        padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment:
           CrossAxisAlignment.start,
           children: [
             Row(
               children: [
-                Expanded(
-                  child: Text(
-                    '${report['content_type'] ?? 'Content'} #${report['content_id'] ?? '-'}',
-                    style: const TextStyle(
-                      fontWeight:
-                      FontWeight.bold,
-                      color: navy,
-                    ),
+                Icon(
+                  contentType == 'comment'
+                      ? Icons.comment
+                      : Icons.article,
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  contentType.toUpperCase(),
+                  style: const TextStyle(
+                    fontWeight: FontWeight.bold,
                   ),
                 ),
-
+                const Spacer(),
                 Container(
                   padding:
                   const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 6,
+                    horizontal: 10,
+                    vertical: 5,
                   ),
                   decoration: BoxDecoration(
-                    color:
-                    riskColor.withOpacity(
-                      0.1,
-                    ),
+                    color: _riskColor(risk)
+                        .withOpacity(0.12),
                     borderRadius:
-                    BorderRadius.circular(20),
+                    BorderRadius.circular(15),
                   ),
                   child: Text(
-                    level,
+                    risk,
                     style: TextStyle(
-                      color: riskColor,
+                      color: _riskColor(risk),
                       fontWeight:
                       FontWeight.bold,
-                      fontSize: 12,
                     ),
                   ),
                 ),
               ],
             ),
 
-            const SizedBox(height: 14),
+            const SizedBox(height: 12),
 
-            Row(
-              children: [
-                const Text(
-                  'Moderation Score',
-                  style: TextStyle(
-                    color: greyText,
-                  ),
-                ),
-
-                const Spacer(),
-
-                Text(
-                  _formatScore(
-                    report['risk_score'],
-                  ),
-                  style: TextStyle(
-                    color: riskColor,
-                    fontWeight:
-                    FontWeight.bold,
-                    fontSize: 18,
-                  ),
-                ),
-              ],
+            Text(
+              'Risk Score: '
+                  '${(score * 100).toStringAsFixed(0)}%',
             ),
 
             const SizedBox(height: 12),
@@ -781,140 +727,290 @@ class _AiModerationReportScreenState
               'Content',
               style: TextStyle(
                 fontWeight: FontWeight.bold,
-                color: navy,
               ),
             ),
 
-            const SizedBox(height: 6),
+            const SizedBox(height: 5),
 
-            Container(
-              width: double.infinity,
-              padding:
-              const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: Colors.grey.shade50,
-                borderRadius:
-                BorderRadius.circular(10),
-              ),
-              child: Text(
-                report['content_text']
-                    ?.toString() ??
-                    '-',
-                style: const TextStyle(
-                  color: Colors.black87,
-                ),
-              ),
-            ),
+            Text(contentText),
 
-            const SizedBox(height: 14),
+            const SizedBox(height: 12),
 
-            const Text(
-              'Detected Issues',
-              style: TextStyle(
-                fontWeight: FontWeight.bold,
-                color: navy,
-              ),
-            ),
-
-            const SizedBox(height: 6),
-
-            if (categoryList.isEmpty)
+            if (categories is List &&
+                categories.isNotEmpty) ...[
               const Text(
-                'No specific issue detected.',
+                'Categories',
                 style: TextStyle(
-                  color: greyText,
+                  fontWeight: FontWeight.bold,
                 ),
-              )
-            else
+              ),
+              const SizedBox(height: 6),
               Wrap(
                 spacing: 6,
-                runSpacing: 6,
-                children: categoryList
+                children: categories
                     .map(
-                      (category) =>
-                      Chip(
-                        label: Text(
-                          category,
-                        ),
-                      ),
+                      (category) => Chip(
+                    label: Text(
+                      category.toString(),
+                    ),
+                  ),
                 )
                     .toList(),
               ),
+            ],
 
-            const SizedBox(height: 14),
-
-            const Text(
-              'AI Reason',
-              style: TextStyle(
-                fontWeight: FontWeight.bold,
-                color: navy,
-              ),
-            ),
-
-            const SizedBox(height: 6),
+            const SizedBox(height: 10),
 
             Text(
-              report['reason']?.toString() ??
-                  '-',
-              style: const TextStyle(
-                color: greyText,
-              ),
+              'Reason: '
+                  '${report['reason'] ?? 'No reason provided.'}',
             ),
 
-            const SizedBox(height: 14),
-
-            const Text(
-              'AI Recommendation',
-              style: TextStyle(
-                fontWeight: FontWeight.bold,
-                color: navy,
-              ),
-            ),
-
-            const SizedBox(height: 6),
+            const SizedBox(height: 8),
 
             Text(
-              report['ai_recommendation']
-                  ?.toString() ??
-                  '-',
-              style: const TextStyle(
-                color: greyText,
-              ),
+              'AI Recommendation: '
+                  '${report['ai_recommendation'] ?? 'None'}',
             ),
 
-            const SizedBox(height: 14),
-
-            Text(
-              'Analysed: ${_formatDate(report['created_at'])}',
-              style: const TextStyle(
-                color: greyText,
-                fontSize: 12,
-              ),
-            ),
-
-            if (action != null &&
-                action.isNotEmpty) ...[
-              const Divider(height: 24),
-
-              Row(
-                children: [
-                  const Icon(
-                    Icons.admin_panel_settings,
-                    size: 18,
-                    color: primaryBlue,
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    'Admin Action: $action',
-                    style: const TextStyle(
-                      fontWeight:
-                      FontWeight.bold,
-                      color: primaryBlue,
-                    ),
-                  ),
-                ],
+            if (adminAction != null &&
+                adminAction.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              Text(
+                'Admin Action: $adminAction',
+                style: const TextStyle(
+                  fontWeight: FontWeight.bold,
+                ),
               ),
             ],
+
+            const SizedBox(height: 14),
+
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                OutlinedButton.icon(
+                  onPressed: () {
+                    _setAdminAction(
+                      report['id'].toString(),
+                      'approved',
+                    );
+                  },
+                  icon: const Icon(
+                    Icons.check,
+                  ),
+                  label: const Text(
+                    'Approve',
+                  ),
+                ),
+                OutlinedButton.icon(
+                  onPressed: () {
+                    _setAdminAction(
+                      report['id'].toString(),
+                      'hidden',
+                    );
+                  },
+                  icon: const Icon(
+                    Icons.visibility_off,
+                  ),
+                  label: const Text(
+                    'Hide',
+                  ),
+                ),
+                OutlinedButton.icon(
+                  onPressed: () {
+                    _setAdminAction(
+                      report['id'].toString(),
+                      'deleted',
+                    );
+                  },
+                  icon: const Icon(
+                    Icons.delete,
+                  ),
+                  label: const Text(
+                    'Delete',
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text(
+          'AI Moderation Report',
+        ),
+        actions: [
+          IconButton(
+            onPressed: _loadReports,
+            icon: const Icon(
+              Icons.refresh,
+            ),
+          ),
+        ],
+      ),
+      body: _loading
+          ? const Center(
+        child: CircularProgressIndicator(),
+      )
+          : RefreshIndicator(
+        onRefresh: _loadReports,
+        child: ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            Card(
+              child: Padding(
+                padding:
+                const EdgeInsets.all(18),
+                child: Row(
+                  children: [
+                    const CircleAvatar(
+                      radius: 28,
+                      child: Icon(
+                        Icons.person,
+                      ),
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment:
+                        CrossAxisAlignment
+                            .start,
+                        children: [
+                          Text(
+                            userName,
+                            style:
+                            const TextStyle(
+                              fontSize: 18,
+                              fontWeight:
+                              FontWeight
+                                  .bold,
+                            ),
+                          ),
+                          const SizedBox(
+                            height: 4,
+                          ),
+                          Text(
+                            'User ID: $userId',
+                            style:
+                            const TextStyle(
+                              fontSize: 12,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+
+            const SizedBox(height: 15),
+
+            if (_error != null)
+              Card(
+                color:
+                Colors.red.shade50,
+                child: Padding(
+                  padding:
+                  const EdgeInsets.all(
+                      15),
+                  child: Text(
+                    _error!,
+                    style: TextStyle(
+                      color:
+                      Colors.red.shade800,
+                    ),
+                  ),
+                ),
+              ),
+
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton.icon(
+                onPressed: _runningAi
+                    ? null
+                    : _runAiModeration,
+                icon: _runningAi
+                    ? const SizedBox(
+                  width: 18,
+                  height: 18,
+                  child:
+                  CircularProgressIndicator(
+                    strokeWidth: 2,
+                  ),
+                )
+                    : const Icon(
+                  Icons.psychology,
+                ),
+                label: Text(
+                  _runningAi
+                      ? 'Analysing User Behaviour...'
+                      : 'Run AI Behaviour Analysis',
+                ),
+              ),
+            ),
+
+            const SizedBox(height: 12),
+
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                onPressed:
+                _deactivateUser,
+                icon: const Icon(
+                  Icons.block,
+                ),
+                label: const Text(
+                  'Deactivate User',
+                ),
+              ),
+            ),
+
+            const SizedBox(height: 20),
+
+            _buildBehaviourSummary(),
+
+            if (_reports.isEmpty &&
+                _analysis == null)
+              const Card(
+                child: Padding(
+                  padding:
+                  EdgeInsets.all(20),
+                  child: Center(
+                    child: Text(
+                      'No AI moderation reports yet.',
+                    ),
+                  ),
+                ),
+              ),
+
+            if (_reports.isNotEmpty)
+              const Padding(
+                padding:
+                EdgeInsets.only(
+                  bottom: 12,
+                ),
+                child: Text(
+                  'Moderation Findings',
+                  style: TextStyle(
+                    fontSize: 19,
+                    fontWeight:
+                    FontWeight.bold,
+                  ),
+                ),
+              ),
+
+            ..._reports.map(
+              _buildReportCard,
+            ),
           ],
         ),
       ),

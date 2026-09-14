@@ -133,32 +133,20 @@ class _LoginPageState extends State<LoginPage> {
         password: password,
       );
 
-      final User? user =
-          response.user;
+      final User? user = response.user;
+      final Session? session = response.session;
 
-      final Session? session =
-          response.session;
-
-      if (user == null ||
-          session == null) {
+      if (user == null || session == null) {
         throw const AuthException(
           'Unable to login. Please try again.',
         );
       }
 
-      debugPrint(
-        'LOGIN SUCCESS: ${user.email}',
-      );
-
-      // =====================================================
-      // CHECK PROFILE EXISTS
-      // =====================================================
-
       final profile =
       await DatabaseLink.client
           .from('profiles')
           .select(
-        'id, full_name, email, role, avatar_url, xp',
+        'id, full_name, email, role, avatar_url, xp, is_active',
       )
           .eq(
         'id',
@@ -167,50 +155,25 @@ class _LoginPageState extends State<LoginPage> {
           .maybeSingle();
 
       if (profile == null) {
-        await DatabaseLink
-            .client
-            .auth
-            .signOut();
+        await DatabaseLink.client.auth.signOut();
 
-        if (!mounted) {
-          return;
-        }
+        if (!mounted) return;
 
         _showErrorMessage(
-          'User profile could not be found.',
+          'User profile not found.',
         );
 
         return;
       }
 
-      // =====================================================
-      // CHECK ROLE
-      // =====================================================
+// Check whether the account has been deactivated.
+      if (profile['is_active'] != true) {
+        await DatabaseLink.client.auth.signOut();
 
-      final String role =
-      (profile['role']
-          ?.toString() ??
-          'user')
-          .trim()
-          .toLowerCase();
-
-      debugPrint(
-        'LOGIN ROLE: $role',
-      );
-
-      if (role != 'user' &&
-          role != 'admin') {
-        await DatabaseLink
-            .client
-            .auth
-            .signOut();
-
-        if (!mounted) {
-          return;
-        }
+        if (!mounted) return;
 
         _showErrorMessage(
-          'Invalid account role.',
+          'This account has been deactivated.',
         );
 
         return;

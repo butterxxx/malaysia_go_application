@@ -14,13 +14,27 @@ class ManageBadgesPostcardsScreen extends StatefulWidget {
 
 class _ManageBadgesPostcardsScreenState
     extends State<ManageBadgesPostcardsScreen> {
+  // ===========================================================================
+  // MALAYSIA GO THEME
+  // ===========================================================================
+
   static const Color navy = Color(0xFF102257);
+  static const Color deepBlue = Color(0xFF064A86);
   static const Color primaryBlue = Color(0xFF2E7CF6);
+  static const Color background = Color(0xFFF7F9FC);
+  static const Color border = Color(0xFFE4E9F0);
   static const Color greyText = Color(0xFF7A8499);
+  static const Color lightBlue = Color(0xFFEAF3FF);
+  static const Color yellow = Color(0xFFFFB51B);
+  static const Color lightYellow = Color(0xFFFFF6DD);
 
   bool _isLoading = true;
 
   List<Map<String, dynamic>> _postcards = [];
+
+  // ===========================================================================
+  // INIT
+  // ===========================================================================
 
   @override
   void initState() {
@@ -28,9 +42,9 @@ class _ManageBadgesPostcardsScreenState
     _fetchPostcards();
   }
 
-  // =========================================================
-  // FETCH POSTCARDS
-  // =========================================================
+  // ===========================================================================
+  // FETCH
+  // ===========================================================================
 
   Future<void> _fetchPostcards() async {
     if (mounted) {
@@ -48,29 +62,57 @@ class _ManageBadgesPostcardsScreenState
       if (!mounted) return;
 
       setState(() {
-        _postcards = List<Map<String, dynamic>>.from(response);
+        _postcards = List<Map<String, dynamic>>.from(response as List);
         _isLoading = false;
       });
-    } catch (e) {
-      debugPrint('Error fetching postcards: $e');
+    } catch (e, stackTrace) {
+      debugPrint('========== FETCH POSTCARDS ERROR ==========');
+      debugPrint('$e');
+      debugPrint('$stackTrace');
+      debugPrint('============================================');
 
       if (!mounted) return;
 
       setState(() {
-        _postcards = [];
         _isLoading = false;
       });
 
       _showMessage(
-        'Failed to load postcards.',
+        'Failed to load postcards:\n${_cleanError(e)}',
         isError: true,
       );
     }
   }
 
-  // =========================================================
-  // SHOW MESSAGE
-  // =========================================================
+  // ===========================================================================
+  // ERROR CLEANING
+  // ===========================================================================
+
+  String _cleanError(Object error) {
+    final message = error.toString();
+
+    if (message.contains('row-level security')) {
+      return 'Permission denied by Supabase RLS.';
+    }
+
+    if (message.contains('violates not-null')) {
+      return 'A required database field is missing.';
+    }
+
+    if (message.contains('violates check constraint')) {
+      return 'One of the values is not allowed.';
+    }
+
+    if (message.contains('duplicate')) {
+      return 'This record already exists.';
+    }
+
+    return message;
+  }
+
+  // ===========================================================================
+  // MESSAGE
+  // ===========================================================================
 
   void _showMessage(
       String message, {
@@ -82,28 +124,34 @@ class _ManageBadgesPostcardsScreenState
       ..hideCurrentSnackBar()
       ..showSnackBar(
         SnackBar(
-          content: Text(message),
-          backgroundColor:
-          isError ? Colors.red : Colors.green,
+          content: Text(
+            message,
+            style: const TextStyle(
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          backgroundColor: isError ? Colors.red : deepBlue,
           behavior: SnackBarBehavior.floating,
+          margin: const EdgeInsets.all(16),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
         ),
       );
   }
 
-  // =========================================================
+  // ===========================================================================
   // PICK IMAGE
-  // =========================================================
+  // ===========================================================================
 
   Future<XFile?> _pickImage() async {
     try {
-      final ImagePicker picker = ImagePicker();
+      final picker = ImagePicker();
 
-      final XFile? image = await picker.pickImage(
+      return await picker.pickImage(
         source: ImageSource.gallery,
         imageQuality: 90,
       );
-
-      return image;
     } catch (e) {
       debugPrint('Error selecting image: $e');
 
@@ -116,26 +164,23 @@ class _ManageBadgesPostcardsScreenState
     }
   }
 
-  // =========================================================
-  // UPLOAD SELECTED IMAGE
-  // =========================================================
+  // ===========================================================================
+  // UPLOAD IMAGE
+  // ===========================================================================
 
   Future<String?> _uploadSelectedImage(
       XFile image,
       ) async {
     try {
-      final String originalName = image.name;
+      final originalName = image.name;
 
-      final String extension =
-      originalName.contains('.')
+      final extension = originalName.contains('.')
           ? originalName
-          .substring(
-        originalName.lastIndexOf('.'),
-      )
+          .substring(originalName.lastIndexOf('.'))
           .toLowerCase()
           : '.jpg';
 
-      final String fileName =
+      final fileName =
           '${DateTime.now().millisecondsSinceEpoch}$extension';
 
       final bytes = await image.readAsBytes();
@@ -148,22 +193,23 @@ class _ManageBadgesPostcardsScreenState
       );
 
       debugPrint(
-        'Uploaded postcard image: $fileName',
+        'Postcard image uploaded: $fileName',
       );
 
       return fileName;
-    } catch (e) {
-      debugPrint(
-        'Failed to upload postcard image: $e',
-      );
+    } catch (e, stackTrace) {
+      debugPrint('========== IMAGE UPLOAD ERROR ==========');
+      debugPrint('$e');
+      debugPrint('$stackTrace');
+      debugPrint('========================================');
 
       return null;
     }
   }
 
-  // =========================================================
+  // ===========================================================================
   // DELETE STORAGE IMAGE
-  // =========================================================
+  // ===========================================================================
 
   Future<void> _deletePostcardStorageImage(
       String? imagePath,
@@ -177,10 +223,10 @@ class _ManageBadgesPostcardsScreenState
 
     if (filePath.startsWith('http://') ||
         filePath.startsWith('https://')) {
-      const String marker =
+      const marker =
           '/storage/v1/object/public/postcard-collection/';
 
-      final int index = filePath.indexOf(marker);
+      final index = filePath.indexOf(marker);
 
       if (index != -1) {
         filePath =
@@ -203,36 +249,99 @@ class _ManageBadgesPostcardsScreenState
     }
   }
 
-  // =========================================================
-  // ADD / EDIT POSTCARD
-  // =========================================================
+  // ===========================================================================
+  // VALIDATION
+  // ===========================================================================
+
+  String? _validateTitle(String value) {
+    final text = value.trim();
+
+    if (text.isEmpty) {
+      return 'Postcard title is required.';
+    }
+
+    if (text.length < 2) {
+      return 'Title must contain at least 2 characters.';
+    }
+
+    if (text.length > 100) {
+      return 'Title must not exceed 100 characters.';
+    }
+
+    return null;
+  }
+
+  String? _validateLocation(String value) {
+    final text = value.trim();
+
+    if (text.isEmpty) {
+      return 'Location is required.';
+    }
+
+    if (text.length < 2) {
+      return 'Location must contain at least 2 characters.';
+    }
+
+    if (text.length > 100) {
+      return 'Location must not exceed 100 characters.';
+    }
+
+    return null;
+  }
+
+  String? _validatePoints(String value) {
+    final text = value.trim();
+
+    if (text.isEmpty) {
+      return 'Points required is required.';
+    }
+
+    final points = int.tryParse(text);
+
+    if (points == null) {
+      return 'Points must be a whole number.';
+    }
+
+    if (points < 0) {
+      return 'Points cannot be negative.';
+    }
+
+    if (points > 100000) {
+      return 'Points cannot exceed 100,000.';
+    }
+
+    return null;
+  }
+
+  // ===========================================================================
+  // ADD / EDIT DIALOG
+  // ===========================================================================
 
   void _showPostcardDialog([
     Map<String, dynamic>? postcard,
   ]) {
-    final bool isEdit = postcard != null;
+    final isEdit = postcard != null;
 
-    final TextEditingController titleController =
-    TextEditingController(
+    final titleController = TextEditingController(
       text: postcard?['title']?.toString() ?? '',
     );
 
-    final TextEditingController locationController =
-    TextEditingController(
+    final locationController = TextEditingController(
       text: postcard?['location']?.toString() ?? '',
     );
 
-    final TextEditingController pointsController =
-    TextEditingController(
-      text: (postcard?['points_required'] ?? 0).toString(),
+    final pointsController = TextEditingController(
+      text: postcard?['points_required']?.toString() ?? '0',
     );
 
     XFile? selectedImage;
 
-    String? oldImagePath =
+    final oldImagePath =
     postcard?['image_url']?.toString();
 
     bool isSaving = false;
+
+    final formKey = GlobalKey<FormState>();
 
     showDialog(
       context: context,
@@ -243,265 +352,375 @@ class _ManageBadgesPostcardsScreenState
               context,
               setDialogState,
               ) {
-            String imageUrl = '';
+            String oldImageUrl = '';
 
-            if (selectedImage == null &&
-                oldImagePath != null &&
-                oldImagePath!.trim().isNotEmpty) {
-              imageUrl = StorageHelper.getPostcardUrl(
-                oldImagePath!,
-              );
+            if (oldImagePath != null &&
+                oldImagePath.trim().isNotEmpty) {
+              oldImageUrl =
+                  StorageHelper.getPostcardUrl(
+                    oldImagePath,
+                  );
             }
 
             return AlertDialog(
+              backgroundColor: background,
+              surfaceTintColor: Colors.transparent,
               shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(20),
+                borderRadius: BorderRadius.circular(24),
               ),
-              title: Text(
-                isEdit
-                    ? 'Edit Postcard'
-                    : 'Add Postcard',
-                style: const TextStyle(
-                  color: navy,
-                  fontWeight: FontWeight.bold,
-                ),
+              titlePadding: const EdgeInsets.fromLTRB(
+                22,
+                20,
+                14,
+                0,
+              ),
+              contentPadding: const EdgeInsets.fromLTRB(
+                22,
+                18,
+                22,
+                8,
+              ),
+              actionsPadding: const EdgeInsets.fromLTRB(
+                22,
+                8,
+                22,
+                18,
+              ),
+              title: Row(
+                children: [
+                  Container(
+                    width: 42,
+                    height: 42,
+                    decoration: BoxDecoration(
+                      color:
+                      primaryBlue.withValues(alpha: 0.09),
+                      borderRadius:
+                      BorderRadius.circular(13),
+                    ),
+                    child: Icon(
+                      isEdit
+                          ? Icons.edit_rounded
+                          : Icons.add_photo_alternate_rounded,
+                      color: primaryBlue,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      isEdit
+                          ? 'Edit Postcard'
+                          : 'Add Postcard',
+                      style: const TextStyle(
+                        color: navy,
+                        fontSize: 18,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    onPressed: isSaving
+                        ? null
+                        : () {
+                      Navigator.pop(
+                        dialogContext,
+                      );
+                    },
+                    icon: const Icon(
+                      Icons.close_rounded,
+                      color: greyText,
+                    ),
+                  ),
+                ],
               ),
               content: SizedBox(
-                width: 450,
-                child: SingleChildScrollView(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      // =================================================
-                      // IMAGE PREVIEW
-                      // =================================================
+                width: 460,
+                child: Form(
+                  key: formKey,
+                  child: SingleChildScrollView(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        // =====================================================
+                        // IMAGE
+                        // =====================================================
 
-                      Container(
-                        width: double.infinity,
-                        height: 200,
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFEAF3FF),
-                          borderRadius:
-                          BorderRadius.circular(14),
-                        ),
-                        clipBehavior: Clip.antiAlias,
-                        child: selectedImage != null
-                            ? FutureBuilder(
-                          future:
-                          selectedImage!.readAsBytes(),
-                          builder:
-                              (context, snapshot) {
-                            if (snapshot.connectionState ==
-                                ConnectionState.waiting) {
-                              return const Center(
-                                child:
-                                CircularProgressIndicator(
-                                  color: primaryBlue,
-                                ),
+                        Container(
+                          width: double.infinity,
+                          height: 210,
+                          decoration: BoxDecoration(
+                            color: lightBlue,
+                            borderRadius:
+                            BorderRadius.circular(16),
+                            border: Border.all(
+                              color: border,
+                            ),
+                          ),
+                          clipBehavior: Clip.antiAlias,
+                          child: selectedImage != null
+                              ? FutureBuilder(
+                            future: selectedImage!
+                                .readAsBytes(),
+                            builder: (
+                                context,
+                                snapshot,
+                                ) {
+                              if (snapshot
+                                  .connectionState ==
+                                  ConnectionState.waiting) {
+                                return const Center(
+                                  child:
+                                  CircularProgressIndicator(
+                                    color:
+                                    primaryBlue,
+                                  ),
+                                );
+                              }
+
+                              if (!snapshot.hasData) {
+                                return const Center(
+                                  child: Icon(
+                                    Icons
+                                        .broken_image_rounded,
+                                    size: 45,
+                                    color: greyText,
+                                  ),
+                                );
+                              }
+
+                              return Image.memory(
+                                snapshot.data!,
+                                width:
+                                double.infinity,
+                                height: 210,
+                                fit: BoxFit.cover,
                               );
-                            }
-
-                            if (!snapshot.hasData) {
+                            },
+                          )
+                              : oldImageUrl.isNotEmpty
+                              ? Image.network(
+                            oldImageUrl,
+                            width:
+                            double.infinity,
+                            height: 210,
+                            fit: BoxFit.cover,
+                            errorBuilder:
+                                (
+                                _,
+                                __,
+                                ___,
+                                ) {
                               return const Center(
                                 child: Icon(
-                                  Icons.broken_image,
+                                  Icons
+                                      .broken_image_rounded,
                                   size: 45,
                                   color: greyText,
                                 ),
                               );
-                            }
+                            },
+                          )
+                              : const Center(
+                            child: Icon(
+                              Icons
+                                  .add_photo_alternate_rounded,
+                              size: 50,
+                              color: primaryBlue,
+                            ),
+                          ),
+                        ),
 
-                            return Image.memory(
-                              snapshot.data!,
-                              width: double.infinity,
-                              height: 200,
-                              fit: BoxFit.cover,
-                            );
-                          },
-                        )
-                            : imageUrl.isNotEmpty
-                            ? Image.network(
-                          imageUrl,
+                        const SizedBox(height: 12),
+
+                        SizedBox(
                           width: double.infinity,
-                          height: 200,
-                          fit: BoxFit.cover,
-                          errorBuilder:
-                              (_, __, ___) {
-                            return const Center(
-                              child: Icon(
-                                Icons
-                                    .broken_image_rounded,
-                                size: 45,
-                                color: greyText,
+                          child: OutlinedButton.icon(
+                            onPressed: isSaving
+                                ? null
+                                : () async {
+                              final image =
+                              await _pickImage();
+
+                              if (image != null) {
+                                setDialogState(() {
+                                  selectedImage =
+                                      image;
+                                });
+                              }
+                            },
+                            icon: const Icon(
+                              Icons.photo_library_rounded,
+                            ),
+                            label: Text(
+                              selectedImage != null
+                                  ? 'Change Image'
+                                  : isEdit
+                                  ? 'Replace Image'
+                                  : 'Select Image',
+                            ),
+                            style:
+                            OutlinedButton.styleFrom(
+                              foregroundColor:
+                              primaryBlue,
+                              side: const BorderSide(
+                                color: primaryBlue,
                               ),
-                            );
-                          },
-                        )
-                            : const Center(
-                          child: Icon(
-                            Icons
-                                .add_photo_alternate_rounded,
-                            size: 50,
-                            color: primaryBlue,
+                              minimumSize:
+                              const Size(
+                                double.infinity,
+                                46,
+                              ),
+                              shape:
+                              RoundedRectangleBorder(
+                                borderRadius:
+                                BorderRadius.circular(
+                                  13,
+                                ),
+                              ),
+                            ),
                           ),
                         ),
-                      ),
 
-                      const SizedBox(height: 12),
-
-                      // =================================================
-                      // IMAGE BUTTON
-                      // =================================================
-
-                      SizedBox(
-                        width: double.infinity,
-                        child: OutlinedButton.icon(
-                          onPressed: isSaving
-                              ? null
-                              : () async {
-                            final XFile? image =
-                            await _pickImage();
-
-                            if (image != null) {
-                              setDialogState(() {
-                                selectedImage = image;
-                              });
-                            }
-                          },
-                          icon: const Icon(
-                            Icons.photo_library_rounded,
+                        if (!isEdit) ...[
+                          const SizedBox(height: 6),
+                          const Align(
+                            alignment: Alignment.centerLeft,
+                            child: Text(
+                              '* Image is required',
+                              style: TextStyle(
+                                color: greyText,
+                                fontSize: 11,
+                              ),
+                            ),
                           ),
-                          label: Text(
-                            selectedImage != null
-                                ? 'Change Image'
-                                : isEdit
-                                ? 'Replace Image'
-                                : 'Select Image',
+                        ],
+
+                        const SizedBox(height: 18),
+
+                        // =====================================================
+                        // TITLE
+                        // =====================================================
+
+                        TextFormField(
+                          controller: titleController,
+                          enabled: !isSaving,
+                          textCapitalization:
+                          TextCapitalization.sentences,
+                          maxLength: 100,
+                          decoration:
+                          _inputDecoration(
+                            'Postcard Title',
+                            'e.g. Petronas Twin Towers',
                           ),
+                          validator: (value) =>
+                              _validateTitle(
+                                value ?? '',
+                              ),
                         ),
-                      ),
 
-                      const SizedBox(height: 16),
+                        const SizedBox(height: 12),
 
-                      // =================================================
-                      // TITLE
-                      // =================================================
+                        // =====================================================
+                        // LOCATION
+                        // =====================================================
 
-                      TextField(
-                        controller: titleController,
-                        enabled: !isSaving,
-                        decoration: const InputDecoration(
-                          labelText: 'Postcard Title',
-                          hintText:
-                          'e.g. Petronas Twin Towers',
-                          border: OutlineInputBorder(),
+                        TextFormField(
+                          controller:
+                          locationController,
+                          enabled: !isSaving,
+                          textCapitalization:
+                          TextCapitalization.words,
+                          maxLength: 100,
+                          decoration:
+                          _inputDecoration(
+                            'Location / State',
+                            'e.g. Kuala Lumpur',
+                          ),
+                          validator: (value) =>
+                              _validateLocation(
+                                value ?? '',
+                              ),
                         ),
-                      ),
 
-                      const SizedBox(height: 12),
+                        const SizedBox(height: 12),
 
-                      // =================================================
-                      // LOCATION
-                      // =================================================
+                        // =====================================================
+                        // POINTS
+                        // =====================================================
 
-                      TextField(
-                        controller: locationController,
-                        enabled: !isSaving,
-                        decoration: const InputDecoration(
-                          labelText: 'Location / State',
-                          hintText: 'e.g. Kuala Lumpur',
-                          border: OutlineInputBorder(),
+                        TextFormField(
+                          controller:
+                          pointsController,
+                          enabled: !isSaving,
+                          keyboardType:
+                          const TextInputType.numberWithOptions(
+                            decimal: false,
+                            signed: false,
+                          ),
+                          decoration:
+                          _inputDecoration(
+                            'Points Required',
+                            'e.g. 500',
+                          ),
+                          validator: (value) =>
+                              _validatePoints(
+                                value ?? '',
+                              ),
                         ),
-                      ),
-
-                      const SizedBox(height: 12),
-
-                      // =================================================
-                      // XP
-                      // =================================================
-
-                      TextField(
-                        controller: pointsController,
-                        enabled: !isSaving,
-                        keyboardType: TextInputType.number,
-                        decoration: const InputDecoration(
-                          labelText: 'Points Required',
-                          hintText: 'e.g. 500',
-                          border: OutlineInputBorder(),
-                        ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
               ),
               actions: [
-                // =======================================================
+                // ===========================================================
                 // CANCEL
-                // =======================================================
+                // ===========================================================
 
                 TextButton(
                   onPressed: isSaving
                       ? null
                       : () {
-                    Navigator.pop(dialogContext);
+                    Navigator.pop(
+                      dialogContext,
+                    );
                   },
                   child: const Text(
                     'Cancel',
+                    style: TextStyle(
+                      color: greyText,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                 ),
 
-                // =======================================================
+                // ===========================================================
                 // SAVE
-                // =======================================================
+                // ===========================================================
 
-                ElevatedButton(
+                FilledButton(
                   onPressed: isSaving
                       ? null
                       : () async {
-                    final String title =
-                    titleController.text.trim();
+                    FocusScope.of(context)
+                        .unfocus();
 
-                    final String location =
-                    locationController.text.trim();
+                    // -------------------------------------------------
+                    // VALIDATE TEXT FIELDS
+                    // -------------------------------------------------
 
-                    final int points =
-                        int.tryParse(
-                          pointsController.text.trim(),
-                        ) ??
-                            0;
-
-                    // ---------------------------------------------
-                    // VALIDATION
-                    // ---------------------------------------------
-
-                    if (title.isEmpty) {
-                      _showMessage(
-                        'Please enter a postcard title.',
-                        isError: true,
-                      );
+                    if (!formKey.currentState!
+                        .validate()) {
                       return;
                     }
 
-                    if (location.isEmpty) {
-                      _showMessage(
-                        'Please enter a location.',
-                        isError: true,
-                      );
-                      return;
-                    }
-
-                    if (points < 0) {
-                      _showMessage(
-                        'Points cannot be negative.',
-                        isError: true,
-                      );
-                      return;
-                    }
+                    // -------------------------------------------------
+                    // IMAGE VALIDATION
+                    // -------------------------------------------------
 
                     if (!isEdit &&
                         selectedImage == null) {
                       _showMessage(
-                        'Please select an image.',
+                        'Please select a postcard image.',
                         isError: true,
                       );
                       return;
@@ -513,10 +732,12 @@ class _ManageBadgesPostcardsScreenState
 
                     String? newImagePath;
 
+                    bool databaseSaved = false;
+
                     try {
-                      // -------------------------------------------
+                      // ===============================================
                       // UPLOAD NEW IMAGE
-                      // -------------------------------------------
+                      // ===============================================
 
                       if (selectedImage != null) {
                         newImagePath =
@@ -531,25 +752,44 @@ class _ManageBadgesPostcardsScreenState
                         }
                       }
 
-                      // -------------------------------------------
-                      // DATABASE DATA
-                      // -------------------------------------------
+                      // ===============================================
+                      // DATA
+                      // ===============================================
 
-                      final Map<String, dynamic>
-                      data = {
+                      final title =
+                      titleController.text
+                          .trim();
+
+                      final location =
+                      locationController.text
+                          .trim();
+
+                      final points =
+                      int.parse(
+                        pointsController.text
+                            .trim(),
+                      );
+
+                      final data =
+                      <String, dynamic>{
                         'title': title,
                         'location': location,
-                        'points_required': points,
+                        'points_required':
+                        points,
                       };
+
+                      // ===============================================
+                      // NEW IMAGE
+                      // ===============================================
 
                       if (newImagePath != null) {
                         data['image_url'] =
                             newImagePath;
                       }
 
-                      // -------------------------------------------
+                      // ===============================================
                       // UPDATE
-                      // -------------------------------------------
+                      // ===============================================
 
                       if (isEdit) {
                         await DatabaseLink.client
@@ -560,33 +800,24 @@ class _ManageBadgesPostcardsScreenState
                           postcard!['id'],
                         );
 
-                        // Delete old image after
-                        // database update succeeds.
+                        databaseSaved = true;
 
+                        // Delete OLD image only after
+                        // database update succeeds.
                         if (newImagePath != null &&
                             oldImagePath != null &&
-                            oldImagePath!
+                            oldImagePath
                                 .trim()
                                 .isNotEmpty) {
                           await _deletePostcardStorageImage(
                             oldImagePath,
                           );
                         }
-
-                        if (mounted) {
-                          Navigator.pop(
-                            dialogContext,
-                          );
-
-                          _showMessage(
-                            'Postcard updated successfully.',
-                          );
-                        }
                       }
 
-                      // -------------------------------------------
+                      // ===============================================
                       // CREATE
-                      // -------------------------------------------
+                      // ===============================================
 
                       else {
                         if (newImagePath == null) {
@@ -602,47 +833,80 @@ class _ManageBadgesPostcardsScreenState
                             .from('postcards')
                             .insert(data);
 
-                        if (mounted) {
-                          Navigator.pop(
-                            dialogContext,
-                          );
-
-                          _showMessage(
-                            'Postcard created successfully.',
-                          );
-                        }
+                        databaseSaved = true;
                       }
 
-                      await _fetchPostcards();
-                    } catch (e) {
-                      debugPrint(
-                        'Failed to save postcard: $e',
+                      // ===============================================
+                      // SAVE SUCCESS
+                      // ===============================================
+
+                      if (!mounted) return;
+
+                      Navigator.pop(
+                        dialogContext,
                       );
 
-                      // Remove newly uploaded image
-                      // if database operation failed.
+                      _showMessage(
+                        isEdit
+                            ? 'Postcard updated successfully.'
+                            : 'Postcard created successfully.',
+                      );
 
-                      if (newImagePath != null) {
+                      // IMPORTANT:
+                      // Refresh is OUTSIDE the database save try/catch.
+                      //
+                      // If refresh fails, the postcard is still saved.
+                      await _fetchPostcards();
+                    } catch (e, stackTrace) {
+                      debugPrint(
+                        '========== SAVE POSTCARD ERROR ==========',
+                      );
+                      debugPrint('$e');
+                      debugPrint('$stackTrace');
+                      debugPrint(
+                        'Database saved: $databaseSaved',
+                      );
+                      debugPrint(
+                        'New image: $newImagePath',
+                      );
+                      debugPrint(
+                        '==========================================',
+                      );
+
+                      // Only remove the newly uploaded image
+                      // if the DATABASE operation itself failed.
+                      //
+                      // Do NOT remove it if the database already
+                      // successfully saved the postcard.
+                      if (!databaseSaved &&
+                          newImagePath != null) {
                         await _deletePostcardStorageImage(
                           newImagePath,
                         );
                       }
 
-                      if (mounted) {
-                        setDialogState(() {
-                          isSaving = false;
-                        });
+                      if (!mounted) return;
 
-                        _showMessage(
-                          'Failed to save postcard.',
-                          isError: true,
-                        );
-                      }
+                      setDialogState(() {
+                        isSaving = false;
+                      });
+
+                      _showMessage(
+                        'Failed to save postcard:\n${_cleanError(e)}',
+                        isError: true,
+                      );
                     }
                   },
-                  style: ElevatedButton.styleFrom(
+                  style: FilledButton.styleFrom(
                     backgroundColor: primaryBlue,
                     foregroundColor: Colors.white,
+                    minimumSize:
+                    const Size(100, 46),
+                    shape:
+                    RoundedRectangleBorder(
+                      borderRadius:
+                      BorderRadius.circular(13),
+                    ),
                   ),
                   child: isSaving
                       ? const SizedBox(
@@ -651,11 +915,21 @@ class _ManageBadgesPostcardsScreenState
                     child:
                     CircularProgressIndicator(
                       strokeWidth: 2,
-                      color: Colors.white,
+                      valueColor:
+                      AlwaysStoppedAnimation<
+                          Color>(
+                        Colors.white,
+                      ),
                     ),
                   )
                       : Text(
-                    isEdit ? 'Update' : 'Create',
+                    isEdit
+                        ? 'Save Changes'
+                        : 'Create',
+                    style: const TextStyle(
+                      fontWeight:
+                      FontWeight.w800,
+                    ),
                   ),
                 ),
               ],
@@ -666,74 +940,171 @@ class _ManageBadgesPostcardsScreenState
     );
   }
 
-  // =========================================================
+  // ===========================================================================
+  // INPUT DECORATION
+  // ===========================================================================
+
+  InputDecoration _inputDecoration(
+      String label,
+      String hint,
+      ) {
+    return InputDecoration(
+      labelText: label,
+      hintText: hint,
+
+      filled: true,
+      fillColor: Colors.white,
+
+      labelStyle: const TextStyle(
+        color: greyText,
+        fontSize: 13,
+      ),
+
+      floatingLabelStyle: const TextStyle(
+        color: primaryBlue,
+        fontWeight: FontWeight.w700,
+      ),
+
+      contentPadding:
+      const EdgeInsets.symmetric(
+        horizontal: 15,
+        vertical: 14,
+      ),
+
+      counterStyle: const TextStyle(
+        color: greyText,
+        fontSize: 10,
+      ),
+
+      border: OutlineInputBorder(
+        borderRadius:
+        BorderRadius.circular(14),
+        borderSide: const BorderSide(
+          color: border,
+        ),
+      ),
+
+      enabledBorder: OutlineInputBorder(
+        borderRadius:
+        BorderRadius.circular(14),
+        borderSide: const BorderSide(
+          color: border,
+        ),
+      ),
+
+      focusedBorder: OutlineInputBorder(
+        borderRadius:
+        BorderRadius.circular(14),
+        borderSide: const BorderSide(
+          color: primaryBlue,
+          width: 1.5,
+        ),
+      ),
+
+      errorBorder: OutlineInputBorder(
+        borderRadius:
+        BorderRadius.circular(14),
+        borderSide: const BorderSide(
+          color: Colors.red,
+        ),
+      ),
+
+      focusedErrorBorder: OutlineInputBorder(
+        borderRadius:
+        BorderRadius.circular(14),
+        borderSide: const BorderSide(
+          color: Colors.red,
+          width: 1.5,
+        ),
+      ),
+    );
+  }
+
+  // ===========================================================================
   // DELETE POSTCARD
-  // =========================================================
+  // ===========================================================================
 
   Future<void> _deletePostcard(
       Map<String, dynamic> postcard,
       ) async {
-    final bool? confirm =
-    await showDialog<bool>(
+    final confirm = await showDialog<bool>(
       context: context,
-      builder: (context) {
+      builder: (dialogContext) {
         return AlertDialog(
+          backgroundColor: Colors.white,
+          shape: RoundedRectangleBorder(
+            borderRadius:
+            BorderRadius.circular(20),
+          ),
           title: const Text(
             'Delete Postcard?',
+            style: TextStyle(
+              color: navy,
+              fontWeight: FontWeight.w800,
+            ),
           ),
           content: const Text(
-            'This will delete the postcard and its image from Storage.',
+            'This will delete the postcard and its image from Storage. This action cannot be undone.',
+            style: TextStyle(
+              color: greyText,
+              height: 1.4,
+            ),
           ),
           actions: [
             TextButton(
               onPressed: () {
-                Navigator.pop(context, false);
+                Navigator.pop(
+                  dialogContext,
+                  false,
+                );
               },
               child: const Text(
                 'Cancel',
+                style: TextStyle(
+                  color: greyText,
+                  fontWeight: FontWeight.w700,
+                ),
               ),
             ),
-            ElevatedButton(
-              style: ElevatedButton.styleFrom(
+            FilledButton(
+              style: FilledButton.styleFrom(
                 backgroundColor: Colors.red,
                 foregroundColor: Colors.white,
+                shape:
+                RoundedRectangleBorder(
+                  borderRadius:
+                  BorderRadius.circular(11),
+                ),
               ),
               onPressed: () {
-                Navigator.pop(context, true);
+                Navigator.pop(
+                  dialogContext,
+                  true,
+                );
               },
-              child: const Text(
-                'Delete',
-              ),
+              child: const Text('Delete'),
             ),
           ],
         );
       },
     );
 
-    if (confirm != true) {
-      return;
-    }
+    if (confirm != true) return;
 
     try {
-      final String id =
+      final id =
       postcard['id'].toString();
 
-      final String? imagePath =
+      final imagePath =
       postcard['image_url']?.toString();
 
-      // -------------------------------------------------------
-      // DELETE DATABASE RECORD
-      // -------------------------------------------------------
-
+      // Delete DB first
       await DatabaseLink.client
           .from('postcards')
           .delete()
           .eq('id', id);
 
-      // -------------------------------------------------------
-      // DELETE STORAGE IMAGE
-      // -------------------------------------------------------
-
+      // Then delete Storage image
       if (imagePath != null &&
           imagePath.trim().isNotEmpty) {
         await _deletePostcardStorageImage(
@@ -746,373 +1117,395 @@ class _ManageBadgesPostcardsScreenState
       );
 
       await _fetchPostcards();
-    } catch (e) {
+    } catch (e, stackTrace) {
       debugPrint(
-        'Failed to delete postcard: $e',
+        '========== DELETE POSTCARD ERROR ==========',
+      );
+      debugPrint('$e');
+      debugPrint('$stackTrace');
+      debugPrint(
+        '===========================================',
       );
 
       _showMessage(
-        'Failed to delete postcard.',
+        'Failed to delete postcard:\n${_cleanError(e)}',
         isError: true,
       );
     }
   }
 
-  // =========================================================
+  // ===========================================================================
   // BUILD
-  // =========================================================
-
+  // ===========================================================================
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF7F9FC),
+      backgroundColor: background,
 
-      // =======================================================
-      // ADD POSTCARD
-      // =======================================================
-
-      floatingActionButton:
-      FloatingActionButton.extended(
+      floatingActionButton: FloatingActionButton.extended(
         onPressed: () {
           _showPostcardDialog();
         },
         backgroundColor: primaryBlue,
+        foregroundColor: Colors.white,
+        elevation: 3,
         icon: const Icon(
           Icons.add_photo_alternate_rounded,
-          color: Colors.white,
         ),
         label: const Text(
           'Add Postcard',
           style: TextStyle(
-            color: Colors.white,
-            fontWeight: FontWeight.bold,
+            fontWeight: FontWeight.w800,
           ),
         ),
       ),
 
-      // =======================================================
-      // BODY
-      // =======================================================
+      body: _buildBody(),
+    );
+  }
 
-      body: _isLoading
-          ? const Center(
+  // ===========================================================================
+  // BODY
+  // ===========================================================================
+
+  Widget _buildBody() {
+    if (_isLoading) {
+      return const Center(
         child: CircularProgressIndicator(
           color: primaryBlue,
         ),
-      )
-          : _postcards.isEmpty
-          ? RefreshIndicator(
+      );
+    }
+
+    if (_postcards.isEmpty) {
+      return RefreshIndicator(
+        color: primaryBlue,
         onRefresh: _fetchPostcards,
         child: ListView(
           physics:
           const AlwaysScrollableScrollPhysics(),
           children: const [
-            SizedBox(height: 220),
-            Icon(
-              Icons.photo_library_outlined,
-              size: 55,
-              color: greyText,
-            ),
-            SizedBox(height: 12),
+            SizedBox(height: 180),
             Center(
-              child: Text(
-                'No postcards found.\n'
-                    'Tap + Add Postcard to create one.',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  color: greyText,
-                ),
+              child: Column(
+                children: [
+                  Icon(
+                    Icons.photo_library_outlined,
+                    size: 60,
+                    color: greyText,
+                  ),
+                  SizedBox(height: 14),
+                  Text(
+                    'No postcards found',
+                    style: TextStyle(
+                      color: navy,
+                      fontSize: 16,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  SizedBox(height: 6),
+                  Text(
+                    'Tap "Add Postcard" to create one.',
+                    style: TextStyle(
+                      color: greyText,
+                      fontSize: 12,
+                    ),
+                  ),
+                ],
               ),
             ),
           ],
         ),
-      )
-          : RefreshIndicator(
-        onRefresh: _fetchPostcards,
-        child: GridView.builder(
-          padding: const EdgeInsets.all(16),
-          gridDelegate:
-          const SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: 2,
-            crossAxisSpacing: 12,
-            mainAxisSpacing: 12,
-            childAspectRatio: 0.72,
+      );
+    }
+
+    return RefreshIndicator(
+      color: primaryBlue,
+      onRefresh: _fetchPostcards,
+      child: GridView.builder(
+        padding: const EdgeInsets.fromLTRB(
+          16,
+          16,
+          16,
+          100,
+        ),
+        gridDelegate:
+        const SliverGridDelegateWithFixedCrossAxisCount(
+          crossAxisCount: 2,
+          crossAxisSpacing: 12,
+          mainAxisSpacing: 12,
+          childAspectRatio: 0.72,
+        ),
+        itemCount: _postcards.length,
+        itemBuilder: (context, index) {
+          return _buildPostcardCard(
+            _postcards[index],
+          );
+        },
+      ),
+    );
+  }
+
+  // ===========================================================================
+  // POSTCARD CARD
+  // ===========================================================================
+
+  Widget _buildPostcardCard(
+      Map<String, dynamic> postcard,
+      ) {
+    final rawImage =
+        postcard['image_url']
+            ?.toString()
+            .trim() ??
+            '';
+
+    final imageUrl = rawImage.isEmpty
+        ? ''
+        : StorageHelper.getPostcardUrl(
+      rawImage,
+    );
+
+    final title =
+    postcard['title']?.toString().trim();
+
+    final location =
+    postcard['location']?.toString().trim();
+
+    final points =
+        postcard['points_required'] ?? 0;
+
+    return Material(
+      color: Colors.white,
+      borderRadius:
+      BorderRadius.circular(18),
+      child: InkWell(
+        borderRadius:
+        BorderRadius.circular(18),
+        onTap: () {
+          _showPostcardDialog(postcard);
+        },
+        child: Container(
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius:
+            BorderRadius.circular(18),
+            border: Border.all(
+              color: border,
+            ),
           ),
-          itemCount: _postcards.length,
-          itemBuilder: (
-              context,
-              index,
-              ) {
-            final postcard =
-            _postcards[index];
+          clipBehavior:
+          Clip.antiAlias,
+          child: Column(
+            crossAxisAlignment:
+            CrossAxisAlignment.start,
+            children: [
+              // ===============================================================
+              // IMAGE
+              // ===============================================================
 
-            final String rawImage =
-                postcard['image_url']
-                    ?.toString() ??
-                    '';
-
-            final String imageUrl =
-            rawImage.trim().isEmpty
-                ? ''
-                : StorageHelper
-                .getPostcardUrl(
-              rawImage,
-            );
-
-            return Card(
-              margin: EdgeInsets.zero,
-              elevation: 2,
-              clipBehavior:
-              Clip.antiAlias,
-              shape:
-              RoundedRectangleBorder(
-                borderRadius:
-                BorderRadius.circular(
-                  16,
-                ),
-              ),
-              child: Column(
-                crossAxisAlignment:
-                CrossAxisAlignment.start,
-                children: [
-                  // =========================================
-                  // IMAGE
-                  // =========================================
-
-                  Expanded(
-                    child: imageUrl.isEmpty
-                        ? Container(
-                      width:
-                      double.infinity,
-                      color:
-                      const Color(
-                        0xFFEAF3FF,
-                      ),
+              Expanded(
+                child: imageUrl.isEmpty
+                    ? Container(
+                  width: double.infinity,
+                  color: lightBlue,
+                  child: const Center(
+                    child: Icon(
+                      Icons
+                          .broken_image_rounded,
+                      size: 40,
+                      color: greyText,
+                    ),
+                  ),
+                )
+                    : Image.network(
+                  imageUrl,
+                  width: double.infinity,
+                  fit: BoxFit.cover,
+                  errorBuilder:
+                      (_, __, ___) {
+                    return Container(
+                      color: lightBlue,
                       child:
                       const Center(
                         child: Icon(
                           Icons
                               .broken_image_rounded,
                           size: 40,
-                          color:
-                          greyText,
+                          color: greyText,
                         ),
                       ),
-                    )
-                        : Image.network(
-                      imageUrl,
-                      width:
-                      double.infinity,
-                      fit: BoxFit.cover,
-                      errorBuilder:
-                          (
-                          _,
-                          __,
-                          ___,
-                          ) {
-                        return Container(
+                    );
+                  },
+                ),
+              ),
+
+              // ===============================================================
+              // DETAILS
+              // ===============================================================
+
+              Padding(
+                padding:
+                const EdgeInsets.all(11),
+                child: Column(
+                  crossAxisAlignment:
+                  CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title?.isNotEmpty == true
+                          ? title!
+                          : 'Untitled Postcard',
+                      maxLines: 1,
+                      overflow:
+                      TextOverflow.ellipsis,
+                      style:
+                      const TextStyle(
+                        color: navy,
+                        fontSize: 13,
+                        fontWeight:
+                        FontWeight.w800,
+                      ),
+                    ),
+
+                    const SizedBox(height: 5),
+
+                    Row(
+                      children: [
+                        const Icon(
+                          Icons
+                              .location_on_rounded,
                           color:
-                          const Color(
-                            0xFFEAF3FF,
-                          ),
-                          child:
-                          const Center(
-                            child:
-                            Icon(
-                              Icons
-                                  .broken_image_rounded,
-                              size:
-                              40,
-                              color:
-                              greyText,
+                          primaryBlue,
+                          size: 14,
+                        ),
+                        const SizedBox(width: 3),
+                        Expanded(
+                          child: Text(
+                            location?.isNotEmpty ==
+                                true
+                                ? location!
+                                : 'Malaysia',
+                            maxLines: 1,
+                            overflow:
+                            TextOverflow
+                                .ellipsis,
+                            style:
+                            const TextStyle(
+                              color: greyText,
+                              fontSize: 10.5,
                             ),
                           ),
-                        );
-                      },
-                    ),
-                  ),
-
-                  // =========================================
-                  // DETAILS
-                  // =========================================
-
-                  Padding(
-                    padding:
-                    const EdgeInsets.all(
-                      10,
-                    ),
-                    child: Column(
-                      crossAxisAlignment:
-                      CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          postcard['title']
-                              ?.toString() ??
-                              'Untitled Postcard',
-                          maxLines: 1,
-                          overflow:
-                          TextOverflow.ellipsis,
-                          style:
-                          const TextStyle(
-                            color: navy,
-                            fontWeight:
-                            FontWeight.bold,
-                            fontSize: 13,
-                          ),
                         ),
+                      ],
+                    ),
 
-                        const SizedBox(
-                          height: 4,
+                    const SizedBox(height: 8),
+
+                    Row(
+                      mainAxisAlignment:
+                      MainAxisAlignment
+                          .spaceBetween,
+                      children: [
+                        // XP
+                        Container(
+                          padding:
+                          const EdgeInsets
+                              .symmetric(
+                            horizontal: 8,
+                            vertical: 5,
+                          ),
+                          decoration:
+                          BoxDecoration(
+                            color:
+                            lightYellow,
+                            borderRadius:
+                            BorderRadius
+                                .circular(
+                              7,
+                            ),
+                          ),
+                          child: Text(
+                            '$points XP',
+                            style:
+                            const TextStyle(
+                              color:
+                              Color(
+                                0xFFE6A100,
+                              ),
+                              fontSize: 10,
+                              fontWeight:
+                              FontWeight.w800,
+                            ),
+                          ),
                         ),
 
                         Row(
+                          mainAxisSize:
+                          MainAxisSize.min,
                           children: [
-                            const Icon(
-                              Icons
-                                  .location_on_rounded,
+                            _cardActionButton(
+                              icon: Icons
+                                  .edit_rounded,
                               color:
                               primaryBlue,
-                              size: 13,
+                              tooltip: 'Edit',
+                              onPressed: () {
+                                _showPostcardDialog(
+                                  postcard,
+                                );
+                              },
                             ),
                             const SizedBox(
-                              width: 3,
+                              width: 2,
                             ),
-                            Expanded(
-                              child: Text(
-                                postcard[
-                                'location']
-                                    ?.toString() ??
-                                    'Malaysia',
-                                maxLines: 1,
-                                overflow:
-                                TextOverflow
-                                    .ellipsis,
-                                style:
-                                const TextStyle(
-                                  color:
-                                  greyText,
-                                  fontSize: 10,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-
-                        const SizedBox(
-                          height: 7,
-                        ),
-
-                        Row(
-                          mainAxisAlignment:
-                          MainAxisAlignment
-                              .spaceBetween,
-                          children: [
-                            // =================================
-                            // XP
-                            // =================================
-
-                            Container(
-                              padding:
-                              const EdgeInsets
-                                  .symmetric(
-                                horizontal: 7,
-                                vertical: 4,
-                              ),
-                              decoration:
-                              BoxDecoration(
-                                color:
-                                const Color(
-                                  0xFFFFF6DD,
-                                ),
-                                borderRadius:
-                                BorderRadius
-                                    .circular(
-                                  6,
-                                ),
-                              ),
-                              child: Text(
-                                '${postcard['points_required'] ?? 0} XP',
-                                style:
-                                const TextStyle(
-                                  color:
-                                  Color(
-                                    0xFFE6A100,
-                                  ),
-                                  fontWeight:
-                                  FontWeight.bold,
-                                  fontSize: 10,
-                                ),
-                              ),
-                            ),
-
-                            // =================================
-                            // EDIT + DELETE
-                            // =================================
-
-                            Row(
-                              mainAxisSize:
-                              MainAxisSize.min,
-                              children: [
-                                IconButton(
-                                  constraints:
-                                  const BoxConstraints(
-                                    minWidth: 32,
-                                    minHeight: 32,
-                                  ),
-                                  padding:
-                                  EdgeInsets.zero,
-                                  tooltip:
-                                  'Edit',
-                                  icon:
-                                  const Icon(
-                                    Icons
-                                        .edit_rounded,
-                                    color:
-                                    primaryBlue,
-                                    size: 18,
-                                  ),
-                                  onPressed: () {
-                                    _showPostcardDialog(
-                                      postcard,
-                                    );
-                                  },
-                                ),
-                                IconButton(
-                                  constraints:
-                                  const BoxConstraints(
-                                    minWidth: 32,
-                                    minHeight: 32,
-                                  ),
-                                  padding:
-                                  EdgeInsets.zero,
-                                  tooltip:
-                                  'Delete',
-                                  icon:
-                                  const Icon(
-                                    Icons
-                                        .delete_rounded,
-                                    color:
-                                    Colors.red,
-                                    size: 18,
-                                  ),
-                                  onPressed: () {
-                                    _deletePostcard(
-                                      postcard,
-                                    );
-                                  },
-                                ),
-                              ],
+                            _cardActionButton(
+                              icon: Icons
+                                  .delete_outline_rounded,
+                              color: Colors.red,
+                              tooltip:
+                              'Delete',
+                              onPressed: () {
+                                _deletePostcard(
+                                  postcard,
+                                );
+                              },
                             ),
                           ],
                         ),
                       ],
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
-            );
-          },
+            ],
+          ),
         ),
+      ),
+    );
+  }
+
+  // ===========================================================================
+  // CARD ACTION BUTTON
+  // ===========================================================================
+
+  Widget _cardActionButton({
+    required IconData icon,
+    required Color color,
+    required String tooltip,
+    required VoidCallback onPressed,
+  }) {
+    return IconButton(
+      tooltip: tooltip,
+      constraints:
+      const BoxConstraints(
+        minWidth: 32,
+        minHeight: 32,
+      ),
+      padding: EdgeInsets.zero,
+      onPressed: onPressed,
+      icon: Icon(
+        icon,
+        color: color,
+        size: 18,
       ),
     );
   }

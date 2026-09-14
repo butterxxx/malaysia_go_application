@@ -3,16 +3,22 @@ import 'dart:convert';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:http/http.dart' as http;
 
-import '../../database/database_link.dart';
+import 'database/database_link.dart';
 
 class AiModerationResult {
+  final String contentId;
+  final String contentType;
+  final String contentText;
   final double riskScore;
   final String riskLevel;
   final List<String> detectedCategories;
   final String reason;
   final String aiRecommendation;
 
-  const AiModerationResult({
+  AiModerationResult({
+    required this.contentId,
+    required this.contentType,
+    required this.contentText,
     required this.riskScore,
     required this.riskLevel,
     required this.detectedCategories,
@@ -21,79 +27,80 @@ class AiModerationResult {
   });
 
   factory AiModerationResult.fromJson(
-      Map<String, dynamic> json,
-      ) {
-    final rawCategories = json['detected_categories'];
-
-    List<String> categories = [];
-
-    if (rawCategories is List) {
-      categories = rawCategories
-          .map((item) => item.toString())
-          .toList();
-    }
-
+      Map<String, dynamic> json, {
+        required String contentId,
+        required String contentType,
+        required String contentText,
+      }) {
     double score = 0;
 
     final rawScore = json['risk_score'];
 
     if (rawScore is num) {
       score = rawScore.toDouble();
-    } else if (rawScore != null) {
-      score = double.tryParse(
-        rawScore.toString(),
-      ) ??
-          0;
+    } else if (rawScore is String) {
+      score = double.tryParse(rawScore) ?? 0;
     }
 
-    // Accept either 0-1 or 0-100 from Gemini.
-    if (score > 1) {
-      score = score / 100;
-    }
+    score = score.clamp(0.0, 1.0);
 
-    score = score.clamp(0, 1);
+    final categories = <String>[];
 
-    String level =
-        json['risk_level']?.toString().toUpperCase() ?? 'LOW';
+    final rawCategories = json['detected_categories'];
 
-    if (!['LOW', 'MEDIUM', 'HIGH'].contains(level)) {
-      if (score >= 0.75) {
-        level = 'HIGH';
-      } else if (score >= 0.40) {
-        level = 'MEDIUM';
-      } else {
-        level = 'LOW';
+    if (rawCategories is List) {
+      for (final item in rawCategories) {
+        categories.add(item.toString());
       }
     }
 
     return AiModerationResult(
+      contentId: contentId,
+      contentType: contentType,
+      contentText: contentText,
       riskScore: score,
-      riskLevel: level,
+      riskLevel: (json['risk_level'] ?? 'LOW').toString().toUpperCase(),
       detectedCategories: categories,
-      reason: json['reason']?.toString() ??
-          'No specific reason provided.',
+      reason: (json['reason'] ?? '').toString(),
       aiRecommendation:
-      json['ai_recommendation']?.toString() ??
-          'No recommendation provided.',
+      (json['ai_recommendation'] ?? '').toString(),
     );
   }
 }
 
+class UserBehaviourAnalysis {
+  final String overallUserRisk;
+  final double behaviourScore;
+  final String behaviourSummary;
+  final List<String> behaviourCategories;
+  final String recommendedAdminAction;
+
+  final List<AiModerationResult> postResults;
+  final List<AiModerationResult> commentResults;
+
+  UserBehaviourAnalysis({
+    required this.overallUserRisk,
+    required this.behaviourScore,
+    required this.behaviourSummary,
+    required this.behaviourCategories,
+    required this.recommendedAdminAction,
+    required this.postResults,
+    required this.commentResults,
+  });
+}
+
 class AiModerationService {
-  static final AiModerationService instance =
-  AiModerationService._internal();
+  static const String _model = 'gemini-3.6-flash';
 
-  AiModerationService._internal();
-
-  factory AiModerationService() {
-    return instance;
-  }
-
-  static const String _model =
-      'gemini-2.5-flash';
-
-  Future<AiModerationResult> analyseContent({
-    required String content,
+  Future<UserBehaviourAnalysis> analyseUserBehaviour({
+    required String userId,
+    required Map<String, dynamic> profile,
+    required List<Map<String, dynamic>> posts,
+    required List<Map<String, dynamic>> comments,
+    required List<Map<String, dynamic>> moderationHistory,
+    required List<Map<String, dynamic>> checkins,
+    required List<Map<String, dynamic>> eventAttendance,
+    required List<Map<String, dynamic>> trips,
   }) async {
     final apiKey = dotenv.env['GEMINI_API_KEY'];
 
@@ -103,33 +110,149 @@ class AiModerationService {
       );
     }
 
+    final postData = posts.map((post) {
+      return {
+        'id': post['id']?.toString(),
+        'content': post['content']?.toString() ?? '',
+        'status': post['status']?.toString(),
+        'visibility': post['visibility']?.toString(),
+        'location_name': post['location_name']?.toString(),
+        'created_at': post['created_at']?.toString(),
+      };
+    }).toList();
+
+    final commentData = comments.map((comment) {
+      return {
+        'id': comment['id']?.toString(),
+        'post_id': comment['post_id']?.toString(),
+        'content': comment['content']?.toString() ?? '',
+        'created_at': comment['created_at']?.toString(),
+      };
+    }).toList();
+
+    final previousModeration = moderationHistory.map((item) {
+      return {
+        'content_id': item['content_id']?.toString(),
+        'content_type': item['content_type']?.toString(),
+        'risk_score': item['risk_score'],
+        'risk_level': item['risk_level']?.toString(),
+        'detected_categories': item['detected_categories'],
+        'reason': item['reason']?.toString(),
+        'admin_action': item['admin_action']?.toString(),
+        'created_at': item['created_at']?.toString(),
+      };
+    }).toList();
+
+    final checkinData = checkins.map((checkin) {
+      return {
+        'id': checkin['id']?.toString(),
+        'place_id': checkin['place_id']?.toString(),
+        'distance_from_place_m':
+        checkin['distance_from_place_m'],
+        'verification_method':
+        checkin['verification_method']?.toString(),
+        'checked_in_at':
+        checkin['checked_in_at']?.toString(),
+      };
+    }).toList();
+
+    final attendanceData = eventAttendance.map((attendance) {
+      return {
+        'id': attendance['id']?.toString(),
+        'event_id': attendance['event_id']?.toString(),
+        'distance_meters': attendance['distance_meters'],
+        'status': attendance['status']?.toString(),
+        'checked_in_at':
+        attendance['checked_in_at']?.toString(),
+      };
+    }).toList();
+
+    final tripData = trips.map((trip) {
+      return {
+        'id': trip['id']?.toString(),
+        'trip_name': trip['trip_name']?.toString(),
+        'destination_city':
+        trip['destination_city']?.toString(),
+        'destination_state':
+        trip['destination_state']?.toString(),
+        'duration_days': trip['duration_days'],
+        'travel_style':
+        trip['travel_style']?.toString(),
+        'status': trip['status']?.toString(),
+        'created_at':
+        trip['created_at']?.toString(),
+      };
+    }).toList();
+
     final prompt = '''
 You are an AI moderation assistant for a Malaysian tourism community application.
 
-Analyse the following user-generated content for potential community moderation issues.
+Your task is to analyse the user's OVERALL COMMUNITY BEHAVIOUR, not just individual posts.
 
-Possible categories include:
-- harassment
-- hate
-- threat
-- profanity
-- sexual
-- violence
-- spam
-- scam
-- bullying
-- inappropriate
-- misinformation
-- none
+The AI must distinguish normal tourism behaviour from genuinely concerning behaviour.
 
 IMPORTANT:
-You are assisting an administrator.
-You must NOT make a final banning or suspension decision.
-Your result is only a recommendation for an administrator.
+- Checking in at many tourist attractions is NORMAL.
+- Attending many events is NORMAL.
+- Creating many trips is NORMAL.
+- Having high XP is NORMAL.
+- Having many comments is NOT automatically suspicious.
+- Travelling frequently is NOT a moderation violation.
+- Frequent activity should only be considered relevant when combined with suspicious behaviour.
+- Do not infer malicious behaviour from travel frequency alone.
+- Do not make decisions based on protected or sensitive personal characteristics.
+- AI provides recommendations only. A human administrator makes the final decision.
 
-Return ONLY valid JSON using exactly this structure:
+Potential concerning patterns include:
+- repeated harassment
+- targeted insults
+- threats
+- hate or abusive content
+- scams
+- fraud-like behaviour
+- repeated spam
+- repeated promotional abuse
+- suspicious repetitive comments
+- repeated content that was previously flagged
+- repeated content that administrators previously hid/deleted
+- attempts to manipulate or abuse the community
+
+Analyse:
+1. Individual posts
+2. Individual comments
+3. Previous AI moderation history
+4. User's travel/check-in behaviour as CONTEXT
+5. Event attendance as CONTEXT
+6. Trip creation/history as CONTEXT
+7. Whether the overall activity shows a repeated problematic pattern
+
+Return ONLY valid JSON.
+
+Required JSON format:
 
 {
+  "overall_user_risk": "LOW",
+  "behaviour_score": 0.0,
+  "behaviour_summary": "",
+  "behaviour_categories": [],
+  "recommended_admin_action": "",
+  "posts": [],
+  "comments": []
+}
+
+Risk levels:
+- LOW
+- MEDIUM
+- HIGH
+
+Behaviour score:
+0.0 = no concerning behaviour
+1.0 = very concerning repeated behaviour
+
+For posts:
+
+{
+  "content_id": "",
   "risk_score": 0.0,
   "risk_level": "LOW",
   "detected_categories": [],
@@ -137,126 +260,294 @@ Return ONLY valid JSON using exactly this structure:
   "ai_recommendation": ""
 }
 
-Rules for risk_score:
-- 0.00 to 0.39 = LOW
-- 0.40 to 0.74 = MEDIUM
-- 0.75 to 1.00 = HIGH
+For comments:
 
-Risk level must be exactly:
-LOW, MEDIUM, or HIGH.
+{
+  "content_id": "",
+  "risk_score": 0.0,
+  "risk_level": "LOW",
+  "detected_categories": [],
+  "reason": "",
+  "ai_recommendation": ""
+}
 
-Content to analyse:
-$content
+USER PROFILE:
+${jsonEncode({
+      'user_id': userId,
+      'role': profile['role'],
+      'is_active': profile['is_active'],
+      'xp': profile['xp'],
+      'points': profile['points'],
+      'ai_flag_count': profile['ai_flag_count'],
+      'created_at': profile['created_at'],
+    })}
+
+USER POSTS:
+${jsonEncode(postData)}
+
+USER COMMENTS:
+${jsonEncode(commentData)}
+
+PREVIOUS AI MODERATION HISTORY:
+${jsonEncode(previousModeration)}
+
+TRAVEL CHECK-IN HISTORY:
+${jsonEncode(checkinData)}
+
+EVENT ATTENDANCE:
+${jsonEncode(attendanceData)}
+
+TRIP HISTORY:
+${jsonEncode(tripData)}
 ''';
 
     final uri = Uri.parse(
       'https://generativelanguage.googleapis.com/'
-          'v1beta/models/$_model:generateContent'
-          '?key=$apiKey',
+          'v1beta/models/$_model:generateContent?key=$apiKey',
     );
 
-    final response = await http.post(
-      uri,
-      headers: {
-        'Content-Type': 'application/json',
+    final body = jsonEncode({
+      'contents': [
+        {
+          'parts': [
+            {
+              'text': prompt,
+            }
+          ]
+        }
+      ],
+      'generationConfig': {
+        'temperature': 0.1,
+        'responseMimeType': 'application/json',
       },
-      body: jsonEncode({
-        'contents': [
-          {
-            'parts': [
-              {
-                'text': prompt,
-              }
-            ]
-          }
-        ],
-        'generationConfig': {
-          'temperature': 0.1,
-          'responseMimeType': 'application/json',
-        },
-      }),
-    );
+    });
 
-    if (response.statusCode < 200 ||
-        response.statusCode >= 300) {
+    http.Response response;
+
+    int attempt = 0;
+
+    while (true) {
+      attempt++;
+
+      response = await http.post(
+        uri,
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: body,
+      );
+
+      if (response.statusCode == 200) {
+        break;
+      }
+
+      if ((response.statusCode == 429 ||
+          response.statusCode == 503) &&
+          attempt < 4) {
+        final waitSeconds = attempt * 5;
+
+        print(
+          'Gemini ${response.statusCode}. '
+              'Retrying in $waitSeconds seconds...',
+        );
+
+        await Future.delayed(
+          Duration(seconds: waitSeconds),
+        );
+
+        continue;
+      }
+
+      print(
+        'Gemini API error ${response.statusCode}: '
+            '${response.body}',
+      );
+
       throw Exception(
         'Gemini API error ${response.statusCode}: '
             '${response.body}',
       );
     }
 
-    final decoded =
+    final responseData =
     jsonDecode(response.body) as Map<String, dynamic>;
 
     final candidates =
-    decoded['candidates'] as List?;
+    responseData['candidates'] as List<dynamic>?;
 
     if (candidates == null || candidates.isEmpty) {
       throw Exception(
-        'Gemini did not return a moderation result.',
+        'Gemini returned no candidates.',
       );
     }
 
-    final firstCandidate =
+    final candidate =
     candidates.first as Map<String, dynamic>;
 
-    final contentObject =
-    firstCandidate['content'] as Map<String, dynamic>?;
+    final content =
+    candidate['content'] as Map<String, dynamic>?;
 
     final parts =
-    contentObject?['parts'] as List?;
+    content?['parts'] as List<dynamic>?;
 
     if (parts == null || parts.isEmpty) {
       throw Exception(
-        'Gemini returned an empty moderation response.',
+        'Gemini returned an empty response.',
       );
     }
 
-    final firstPart =
-    parts.first as Map<String, dynamic>;
+    String text = '';
 
-    var text = firstPart['text']?.toString() ?? '';
+    for (final part in parts) {
+      if (part is Map<String, dynamic>) {
+        final partText = part['text'];
 
-    text = text.trim();
+        if (partText != null) {
+          text += partText.toString();
+        }
+      }
+    }
 
-    // Remove markdown JSON fences if Gemini returns them.
-    text = text
-        .replaceFirst(
-      RegExp(r'^```json\s*'),
-      '',
-    )
-        .replaceFirst(
-      RegExp(r'^```\s*'),
-      '',
-    )
-        .replaceFirst(
-      RegExp(r'\s*```$'),
-      '',
-    )
-        .trim();
+    if (text.trim().isEmpty) {
+      throw Exception(
+        'Gemini returned empty text.',
+      );
+    }
 
-    final resultJson =
+    text = _cleanJson(text);
+
+    final jsonResult =
     jsonDecode(text) as Map<String, dynamic>;
 
-    return AiModerationResult.fromJson(
-      resultJson,
+    final overallRisk =
+    (jsonResult['overall_user_risk'] ?? 'LOW')
+        .toString()
+        .toUpperCase();
+
+    double behaviourScore = 0;
+
+    final rawBehaviourScore =
+    jsonResult['behaviour_score'];
+
+    if (rawBehaviourScore is num) {
+      behaviourScore = rawBehaviourScore.toDouble();
+    } else if (rawBehaviourScore is String) {
+      behaviourScore =
+          double.tryParse(rawBehaviourScore) ?? 0;
+    }
+
+    behaviourScore =
+        behaviourScore.clamp(0.0, 1.0);
+
+    final categories = <String>[];
+
+    final rawCategories =
+    jsonResult['behaviour_categories'];
+
+    if (rawCategories is List) {
+      for (final item in rawCategories) {
+        categories.add(item.toString());
+      }
+    }
+
+    final postResults =
+    <AiModerationResult>[];
+
+    final commentResults =
+    <AiModerationResult>[];
+
+    final postJson =
+    jsonResult['posts'];
+
+    if (postJson is List) {
+      for (final item in postJson) {
+        if (item is! Map<String, dynamic>) {
+          continue;
+        }
+
+        final contentId =
+            item['content_id']?.toString() ?? '';
+
+        final matchingPost = posts.cast<
+            Map<String, dynamic>>().firstWhere(
+              (post) =>
+          post['id']?.toString() == contentId,
+          orElse: () => {},
+        );
+
+        final contentText =
+            matchingPost['content']?.toString() ?? '';
+
+        postResults.add(
+          AiModerationResult.fromJson(
+            item,
+            contentId: contentId,
+            contentType: 'post',
+            contentText: contentText,
+          ),
+        );
+      }
+    }
+
+    final commentJson =
+    jsonResult['comments'];
+
+    if (commentJson is List) {
+      for (final item in commentJson) {
+        if (item is! Map<String, dynamic>) {
+          continue;
+        }
+
+        final contentId =
+            item['content_id']?.toString() ?? '';
+
+        final matchingComment = comments.cast<
+            Map<String, dynamic>>().firstWhere(
+              (comment) =>
+          comment['id']?.toString() == contentId,
+          orElse: () => {},
+        );
+
+        final contentText =
+            matchingComment['content']?.toString() ?? '';
+
+        commentResults.add(
+          AiModerationResult.fromJson(
+            item,
+            contentId: contentId,
+            contentType: 'comment',
+            contentText: contentText,
+          ),
+        );
+      }
+    }
+
+    return UserBehaviourAnalysis(
+      overallUserRisk: overallRisk,
+      behaviourScore: behaviourScore,
+      behaviourSummary:
+      (jsonResult['behaviour_summary'] ?? '')
+          .toString(),
+      behaviourCategories: categories,
+      recommendedAdminAction:
+      (jsonResult['recommended_admin_action'] ?? '')
+          .toString(),
+      postResults: postResults,
+      commentResults: commentResults,
     );
   }
 
   Future<void> saveModerationResult({
     required String userId,
-    required String? contentId,
-    required String contentType,
-    required String contentText,
     required AiModerationResult result,
   }) async {
     await DatabaseLink.client
         .from('ai_moderation')
         .insert({
       'user_id': userId,
-      'content_id': contentId,
-      'content_type': contentType,
-      'content_text': contentText,
+      'content_id': result.contentId,
+      'content_type': result.contentType,
+      'content_text': result.contentText,
       'risk_score': result.riskScore,
       'risk_level': result.riskLevel,
       'detected_categories':
@@ -264,29 +555,84 @@ $content
       'reason': result.reason,
       'ai_recommendation':
       result.aiRecommendation,
-      'created_at':
-      DateTime.now().toIso8601String(),
     });
   }
 
-  Future<AiModerationResult> analyseAndSave({
+  Future<void> saveAllResults({
     required String userId,
-    required String? contentId,
-    required String contentType,
-    required String contentText,
+    required UserBehaviourAnalysis analysis,
   }) async {
-    final result = await analyseContent(
-      content: contentText,
-    );
+    final rows = <Map<String, dynamic>>[];
 
-    await saveModerationResult(
-      userId: userId,
-      contentId: contentId,
-      contentType: contentType,
-      contentText: contentText,
-      result: result,
-    );
+    for (final result in analysis.postResults) {
+      rows.add({
+        'user_id': userId,
+        'content_id': result.contentId,
+        'content_type': 'post',
+        'content_text': result.contentText,
+        'risk_score': result.riskScore,
+        'risk_level': result.riskLevel,
+        'detected_categories':
+        result.detectedCategories,
+        'reason': result.reason,
+        'ai_recommendation':
+        result.aiRecommendation,
+      });
+    }
 
-    return result;
+    for (final result in analysis.commentResults) {
+      rows.add({
+        'user_id': userId,
+        'content_id': result.contentId,
+        'content_type': 'comment',
+        'content_text': result.contentText,
+        'risk_score': result.riskScore,
+        'risk_level': result.riskLevel,
+        'detected_categories':
+        result.detectedCategories,
+        'reason': result.reason,
+        'ai_recommendation':
+        result.aiRecommendation,
+      });
+    }
+
+    if (rows.isEmpty) {
+      return;
+    }
+
+    await DatabaseLink.client
+        .from('ai_moderation')
+        .insert(rows);
+  }
+
+  String _cleanJson(String text) {
+    text = text.trim();
+
+    if (text.startsWith('```json')) {
+      text = text.substring(7);
+    } else if (text.startsWith('```')) {
+      text = text.substring(3);
+    }
+
+    if (text.endsWith('```')) {
+      text = text.substring(
+        0,
+        text.length - 3,
+      );
+    }
+
+    return text.trim();
+  }
+
+  static String extractText(
+      Map<String, dynamic> item,
+      ) {
+    final value = item['content'];
+
+    if (value != null) {
+      return value.toString();
+    }
+
+    return '';
   }
 }

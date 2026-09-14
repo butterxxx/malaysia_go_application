@@ -1,6 +1,10 @@
+import 'dart:typed_data';
+
 import 'package:flutter/foundation.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:malaysia_go_application/database/database_link.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+import 'database/database_link.dart';
 
 class StorageHelper {
   static const String badgesBucket = 'Badges';
@@ -8,227 +12,393 @@ class StorageHelper {
   static const String vouchersBucket = 'Vouchers';
 
   // =========================================================
-  // BADGE STORAGE
+  // COMMON
   // =========================================================
 
-  /// Returns the public URL for a badge image.
-  ///
-  /// The database can store either:
-  /// 1. Just the filename/path:
-  ///    badge.jpeg
-  ///
-  /// 2. A complete Supabase public URL:
-  ///    https://xxxxx.supabase.co/storage/v1/object/public/Badges/badge.jpeg
+  static String _createFileName(XFile image) {
+    final String originalName = image.name.trim();
+
+    String extension = '';
+
+    if (originalName.contains('.')) {
+      extension =
+      '.${originalName.split('.').last.toLowerCase()}';
+    }
+
+    final String timestamp =
+    DateTime.now().millisecondsSinceEpoch.toString();
+
+    return '${timestamp}_${DateTime.now().microsecondsSinceEpoch}$extension';
+  }
+
+  static String _getContentType(String fileName) {
+    final String lower =
+    fileName.toLowerCase();
+
+    if (lower.endsWith('.jpg') ||
+        lower.endsWith('.jpeg')) {
+      return 'image/jpeg';
+    }
+
+    if (lower.endsWith('.png')) {
+      return 'image/png';
+    }
+
+    if (lower.endsWith('.webp')) {
+      return 'image/webp';
+    }
+
+    if (lower.endsWith('.gif')) {
+      return 'image/gif';
+    }
+
+    return 'application/octet-stream';
+  }
+
+  // =========================================================
+  // BADGE URL
+  // =========================================================
+
   static String getBadgeUrl(String fileName) {
     if (fileName.trim().isEmpty) {
       return '';
     }
 
-    final String value = fileName.trim();
+    final String value =
+    fileName.trim();
 
-    // Already a complete URL.
     if (value.startsWith('http://') ||
         value.startsWith('https://')) {
       return value;
     }
 
     try {
-      final String url = DatabaseLink.client.storage
+      final String url =
+      DatabaseLink.client.storage
           .from(badgesBucket)
           .getPublicUrl(value);
 
-      debugPrint('Badge Storage URL: $url');
+      debugPrint(
+        'Badge Storage URL: $url',
+      );
 
       return url;
     } catch (e) {
-      debugPrint('Error generating badge URL: $e');
+      debugPrint(
+        'Error generating badge URL: $e',
+      );
+
       return '';
     }
   }
 
-  /// Fetch all images inside the Badges bucket.
-  static Future<List<String>> fetchAllBadgeImages() async {
-    try {
-      final List objects = await DatabaseLink.client.storage
-          .from(badgesBucket)
-          .list();
-
-      final List<String> urls = [];
-
-      for (final file in objects) {
-        if (file.name == '.emptyFolderPlaceholder') {
-          continue;
-        }
-
-        urls.add(getBadgeUrl(file.name));
-      }
-
-      debugPrint('Found ${urls.length} badge images.');
-
-      return urls;
-    } catch (e) {
-      debugPrint('Error fetching all badge images: $e');
-      return [];
-    }
-  }
-
   // =========================================================
-  // POSTCARD STORAGE
+  // POSTCARD URL
   // =========================================================
 
-  /// Returns the public URL for a postcard image.
   static String getPostcardUrl(String fileName) {
     if (fileName.trim().isEmpty) {
       return '';
     }
 
-    final String value = fileName.trim();
+    final String value =
+    fileName.trim();
 
-    // Already a complete URL.
     if (value.startsWith('http://') ||
         value.startsWith('https://')) {
       return value;
     }
 
     try {
-      final String url = DatabaseLink.client.storage
+      final String url =
+      DatabaseLink.client.storage
           .from(postcardsBucket)
           .getPublicUrl(value);
 
-      debugPrint('Postcard Storage URL: $url');
+      debugPrint(
+        'Postcard Storage URL: $url',
+      );
 
       return url;
     } catch (e) {
-      debugPrint('Error generating postcard URL: $e');
+      debugPrint(
+        'Error generating postcard URL: $e',
+      );
+
       return '';
     }
   }
 
   // =========================================================
-  // IMAGE UPLOAD
+  // VOUCHER URL
   // =========================================================
 
-  /// Pick an image from the device gallery and upload it
-  /// directly to the specified Supabase Storage bucket.
-  ///
-  /// Returns the uploaded filename/path.
-  static Future<String?> pickAndUploadImage(
-      String bucketName,
-      ) async {
-    try {
-      final ImagePicker picker = ImagePicker();
+  static String getVoucherUrl(String fileName) {
+    if (fileName.trim().isEmpty) {
+      return '';
+    }
 
-      final XFile? image = await picker.pickImage(
-        source: ImageSource.gallery,
-        imageQuality: 80,
+    final String value =
+    fileName.trim();
+
+    if (value.startsWith('http://') ||
+        value.startsWith('https://')) {
+      return value;
+    }
+
+    try {
+      final String url =
+      DatabaseLink.client.storage
+          .from(vouchersBucket)
+          .getPublicUrl(value);
+
+      debugPrint(
+        'Voucher Storage URL: $url',
       );
 
-      if (image == null) {
-        debugPrint('No image selected.');
-        return null;
+      return url;
+    } catch (e) {
+      debugPrint(
+        'Error generating voucher URL: $e',
+      );
+
+      return '';
+    }
+  }
+
+  // =========================================================
+  // GENERIC IMAGE UPLOAD
+  // =========================================================
+
+  static Future<String> uploadImage({
+    required String bucketName,
+    required XFile image,
+  }) async {
+    try {
+      final Uint8List bytes =
+      await image.readAsBytes();
+
+      if (bytes.isEmpty) {
+        throw Exception(
+          'The selected image is empty.',
+        );
       }
 
-      final Uint8List bytes = await image.readAsBytes();
-
-      // Create a unique filename.
-      final String originalName = image.name;
-
       final String fileName =
-          '${DateTime.now().millisecondsSinceEpoch}_$originalName';
+      _createFileName(image);
 
-      debugPrint('Uploading image...');
-      debugPrint('Bucket: $bucketName');
-      debugPrint('Filename: $fileName');
+      final String contentType =
+      _getContentType(fileName);
+
+      debugPrint(
+        '========================================',
+      );
+      debugPrint(
+        'IMAGE UPLOAD',
+      );
+      debugPrint(
+        'Bucket: $bucketName',
+      );
+      debugPrint(
+        'File: $fileName',
+      );
+      debugPrint(
+        'Content type: $contentType',
+      );
+      debugPrint(
+        'Size: ${bytes.length} bytes',
+      );
+      debugPrint(
+        '========================================',
+      );
 
       await DatabaseLink.client.storage
           .from(bucketName)
           .uploadBinary(
         fileName,
         bytes,
+        fileOptions: FileOptions(
+          contentType: contentType,
+          upsert: false,
+        ),
       );
 
-      debugPrint('Image uploaded successfully.');
-      debugPrint('Storage path: $fileName');
+      debugPrint(
+        'Image uploaded successfully.',
+      );
 
       return fileName;
+    } on StorageException catch (e) {
+      debugPrint(
+        '========================================',
+      );
+      debugPrint(
+        'SUPABASE STORAGE ERROR',
+      );
+      debugPrint(
+        'Status: ${e.statusCode}',
+      );
+      debugPrint(
+        'Message: ${e.message}',
+      );
+      debugPrint(
+        'Error: $e',
+      );
+      debugPrint(
+        '========================================',
+      );
+
+      throw Exception(
+        'Storage upload failed '
+            '(${e.statusCode ?? 'unknown'}): '
+            '${e.message}',
+      );
     } catch (e) {
       debugPrint(
-        'Error uploading image to $bucketName: $e',
+        'IMAGE UPLOAD ERROR: $e',
       );
 
-      return null;
+      rethrow;
     }
   }
 
-  static String getVoucherUrl(String fileName) {
-    if (fileName.trim().isEmpty) return '';
-
-    final String value = fileName.trim();
-
-    if (value.startsWith('http://') || value.startsWith('https://')) {
-      return value;
-    }
-
-    try {
-      final String url = DatabaseLink.client.storage
-          .from(vouchersBucket)
-          .getPublicUrl(value);
-
-      debugPrint('Voucher Storage URL: $url');
-
-      return url;
-    } catch (e) {
-      debugPrint('Error generating voucher URL: $e');
-      return '';
-    }
-  }
-  static Future<String?> uploadVoucherImage(XFile image) async {
-    try {
-      final Uint8List bytes = await image.readAsBytes();
-
-      final String originalName = image.name;
-
-      final String fileName =
-          '${DateTime.now().millisecondsSinceEpoch}_$originalName';
-
-      debugPrint('Uploading voucher image...');
-      debugPrint('Bucket: $vouchersBucket');
-      debugPrint('Filename: $fileName');
-
-      await DatabaseLink.client.storage
-          .from(vouchersBucket)
-          .uploadBinary(fileName, bytes);
-
-      debugPrint('Voucher image uploaded successfully.');
-      debugPrint('Storage path: $fileName');
-
-      return fileName;
-    } catch (e) {
-      debugPrint('Error uploading voucher image: $e');
-      return null;
-    }
-  }
   // =========================================================
-  // BADGE IMAGE UPLOAD
+  // PICK AND UPLOAD IMAGE
   // =========================================================
 
-  /// Convenience method specifically for uploading a badge.
-  ///
-  /// Returns the filename/path that should be saved into
-  /// badges.image_url.
-  static Future<String?> pickAndUploadBadge() async {
-    return pickAndUploadImage(badgesBucket);
+  static Future<String?> pickAndUploadImage(
+      String bucketName,
+      ) async {
+    try {
+      final ImagePicker picker =
+      ImagePicker();
+
+      final XFile? image =
+      await picker.pickImage(
+        source: ImageSource.gallery,
+        imageQuality: 80,
+      );
+
+      if (image == null) {
+        debugPrint(
+          'No image selected.',
+        );
+
+        return null;
+      }
+
+      return await uploadImage(
+        bucketName: bucketName,
+        image: image,
+      );
+    } catch (e) {
+      debugPrint(
+        'Error picking/uploading image '
+            'to $bucketName: $e',
+      );
+
+      rethrow;
+    }
+  }
+
+  // =========================================================
+  // VOUCHER IMAGE UPLOAD
+  // =========================================================
+
+  static Future<String> uploadVoucherImage(
+      XFile image,
+      ) async {
+    return uploadImage(
+      bucketName: vouchersBucket,
+      image: image,
+    );
   }
 
   // =========================================================
   // POSTCARD IMAGE UPLOAD
   // =========================================================
 
-  /// Convenience method specifically for uploading a postcard.
-  ///
-  /// Returns the filename/path that should be saved into
-  /// postcards.image_url.
+  static Future<String> uploadPostcardImage(
+      XFile image,
+      ) async {
+    return uploadImage(
+      bucketName: postcardsBucket,
+      image: image,
+    );
+  }
+
+  // =========================================================
+  // BADGE IMAGE UPLOAD
+  // =========================================================
+
+  static Future<String> uploadBadgeImage(
+      XFile image,
+      ) async {
+    return uploadImage(
+      bucketName: badgesBucket,
+      image: image,
+    );
+  }
+
+  // =========================================================
+  // PICK + UPLOAD BADGE
+  // =========================================================
+
+  static Future<String?> pickAndUploadBadge() async {
+    return pickAndUploadImage(
+      badgesBucket,
+    );
+  }
+
+  // =========================================================
+  // PICK + UPLOAD POSTCARD
+  // =========================================================
+
   static Future<String?> pickAndUploadPostcard() async {
-    return pickAndUploadImage(postcardsBucket);
+    return pickAndUploadImage(
+      postcardsBucket,
+    );
+  }
+
+  // =========================================================
+  // LIST BADGE IMAGES
+  // =========================================================
+
+  static Future<List<String>>
+  fetchAllBadgeImages() async {
+    try {
+      final List<FileObject> objects =
+      await DatabaseLink.client.storage
+          .from(badgesBucket)
+          .list();
+
+      final List<String> urls = [];
+
+      for (final file in objects) {
+        if (file.name ==
+            '.emptyFolderPlaceholder') {
+          continue;
+        }
+
+        final String url =
+        getBadgeUrl(file.name);
+
+        if (url.isNotEmpty) {
+          urls.add(url);
+        }
+      }
+
+      debugPrint(
+        'Found ${urls.length} badge images.',
+      );
+
+      return urls;
+    } catch (e) {
+      debugPrint(
+        'Error fetching badge images: $e',
+      );
+
+      return [];
+    }
   }
 }
