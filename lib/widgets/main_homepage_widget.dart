@@ -1,6 +1,10 @@
+
+
+
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../controllers/main_home_controller.dart';
 import '../models/main_home_model.dart';
@@ -11,8 +15,9 @@ import '../place_detail_page.dart';
 import '../services/place_explore_service.dart';
 import '../upcoming_trips_page.dart';
 import '../ongoing_trips_page_complete.dart';
+import '../ai_travel_plan.dart';
 
-class MainHomepageContent extends StatelessWidget {
+class MainHomepageContent extends StatefulWidget {
   final MainHomeController controller;
   final ValueChanged<String> onComingSoon;
   final ValueChanged<HomeFeatureItem> onFeatureTap;
@@ -25,41 +30,215 @@ class MainHomepageContent extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) {
+  State<MainHomepageContent> createState() =>
+      _MainHomepageContentState();
+}
+
+class _MainHomepageContentState
+    extends State<MainHomepageContent> {
+  String _profileName = 'Explorer';
+  String? _avatarUrl;
+  bool _profileLoading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadHomepageProfile();
+  }
+
+  // =========================================================
+  // PROFILE
+  // =========================================================
+
+  Future<void> _loadHomepageProfile() async {
+    try {
+      final User? user =
+          Supabase.instance.client.auth.currentUser;
+
+      if (user == null) {
+        if (!mounted) return;
+
+        setState(() {
+          _profileName = 'Explorer';
+          _avatarUrl = null;
+          _profileLoading = false;
+        });
+
+        return;
+      }
+
+      final Map<String, dynamic>? profile =
+      await Supabase.instance.client
+          .from('profiles')
+          .select(
+        'full_name, avatar_url',
+      )
+          .eq(
+        'id',
+        user.id,
+      )
+          .maybeSingle();
+
+      if (!mounted) return;
+
+      final String fullName =
+          profile?['full_name']
+              ?.toString()
+              .trim() ??
+              '';
+
+      final String avatar =
+          profile?['avatar_url']
+              ?.toString()
+              .trim() ??
+              '';
+
+      setState(() {
+        _profileName =
+        fullName.isNotEmpty
+            ? _firstName(fullName)
+            : _fallbackNameFromUser(user);
+
+        _avatarUrl =
+        avatar.isNotEmpty
+            ? avatar
+            : null;
+
+        _profileLoading = false;
+      });
+    } on PostgrestException catch (e) {
+      debugPrint(
+        'Homepage profile database error: ${e.message}',
+      );
+
+      _loadAuthFallback();
+    } catch (e) {
+      debugPrint(
+        'Homepage profile error: $e',
+      );
+
+      _loadAuthFallback();
+    }
+  }
+
+  void _loadAuthFallback() {
+    final User? user =
+        Supabase.instance.client.auth.currentUser;
+
+    if (!mounted) return;
+
+    setState(() {
+      _profileName =
+      user != null
+          ? _fallbackNameFromUser(user)
+          : 'Explorer';
+
+      _avatarUrl = null;
+      _profileLoading = false;
+    });
+  }
+
+  String _fallbackNameFromUser(
+      User user,
+      ) {
+    final Map<String, dynamic> metadata =
+        user.userMetadata ??
+            const <String, dynamic>{};
+
+    final List<dynamic> candidates = [
+      metadata['full_name'],
+      metadata['name'],
+      metadata['display_name'],
+      metadata['username'],
+    ];
+
+    for (final dynamic value in candidates) {
+      final String text =
+          value?.toString().trim() ?? '';
+
+      if (text.isNotEmpty) {
+        return _firstName(text);
+      }
+    }
+
+    final String email =
+        user.email?.trim() ?? '';
+
+    if (email.isNotEmpty &&
+        email.contains('@')) {
+      final String emailName =
+      email.split('@').first.trim();
+
+      if (emailName.isNotEmpty) {
+        return _prettyName(
+          emailName,
+        );
+      }
+    }
+
+    return 'Explorer';
+  }
+
+  // =========================================================
+  // BUILD
+  // =========================================================
+
+  @override
+  Widget build(
+      BuildContext context,
+      ) {
     return AnimatedBuilder(
-      animation: controller,
-      builder: (context, _) {
+      animation:
+      widget.controller,
+      builder: (
+          context,
+          _,
+          ) {
         return SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(
+          padding:
+          const EdgeInsets.fromLTRB(
             18,
             14,
             18,
             112,
           ),
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment:
+            CrossAxisAlignment.start,
             children: [
               _header(context),
 
-              const SizedBox(height: 18),
+              const SizedBox(
+                height: 18,
+              ),
 
               _searchBar(context),
 
-              const SizedBox(height: 16),
+              const SizedBox(
+                height: 16,
+              ),
 
               _tripCard(context),
 
-              const SizedBox(height: 22),
+              const SizedBox(
+                height: 22,
+              ),
 
               _mapSection(context),
 
-              const SizedBox(height: 10),
+              const SizedBox(
+                height: 10,
+              ),
 
               _featureButtons(),
 
-              const SizedBox(height: 12),
+              const SizedBox(
+                height: 12,
+              ),
 
-              _nearbySection(context),
+              _nearbySection(
+                context,
+              ),
             ],
           ),
         );
@@ -75,84 +254,95 @@ class MainHomepageContent extends StatelessWidget {
       BuildContext context,
       ) {
     return Row(
-      crossAxisAlignment: CrossAxisAlignment.center,
+      crossAxisAlignment:
+      CrossAxisAlignment.center,
       children: [
-        // =====================================================
-        // PROFILE BUTTON
-        // =====================================================
-
         InkWell(
-          onTap: () {
-            Navigator.push(
+          onTap: () async {
+            await Navigator.push(
               context,
               MaterialPageRoute(
                 builder: (_) =>
                 const UserProfilePage(),
               ),
             );
+
+            if (mounted) {
+              await _loadHomepageProfile();
+            }
           },
-          customBorder: const CircleBorder(),
+          customBorder:
+          const CircleBorder(),
           child: Container(
             width: 58,
             height: 58,
-            padding: const EdgeInsets.all(2),
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: const Color(
+            padding:
+            const EdgeInsets.all(
+              2,
+            ),
+            decoration:
+            BoxDecoration(
+              shape:
+              BoxShape.circle,
+              color:
+              const Color(
                 0xFFE7F5FF,
               ),
-              border: Border.all(
-                color: const Color(
+              border:
+              Border.all(
+                color:
+                const Color(
                   0xFFB9E3FF,
                 ),
                 width: 1.5,
               ),
             ),
-            clipBehavior: Clip.antiAlias,
-            child: Image.asset(
-              'assets/images/glossy_tiger_explorer_mascot.png',
-              fit: BoxFit.cover,
-              alignment: Alignment.topCenter,
-              errorBuilder: (
-                  _,
-                  __,
-                  ___,
-                  ) {
-                return const Icon(
-                  Icons.person,
-                  color:
-                  MainHomeColors.deepBlue,
-                );
-              },
+            clipBehavior:
+            Clip.antiAlias,
+            child: ClipOval(
+              child:
+              _buildProfileImage(),
             ),
           ),
         ),
 
-        const SizedBox(width: 13),
+        const SizedBox(
+          width: 13,
+        ),
 
-        const Expanded(
+        Expanded(
           child: Column(
             crossAxisAlignment:
             CrossAxisAlignment.start,
             children: [
               Text(
-                'Good Morning,',
-                style: TextStyle(
+                '${_greetingText()},',
+                style:
+                const TextStyle(
                   color:
-                  Color(0xFF1E326B),
+                  Color(
+                    0xFF1E326B,
+                  ),
                   fontSize: 16,
                   fontWeight:
                   FontWeight.w500,
                 ),
               ),
 
-              SizedBox(height: 1),
+              const SizedBox(
+                height: 1,
+              ),
 
               Text(
-                'Explorer! ☀️',
-                style: TextStyle(
+                '${_displayName()}! ${_greetingEmoji()}',
+                maxLines: 1,
+                overflow:
+                TextOverflow.ellipsis,
+                style:
+                const TextStyle(
                   color:
-                  MainHomeColors.navy,
+                  MainHomeColors
+                      .navy,
                   fontSize: 23,
                   fontWeight:
                   FontWeight.w800,
@@ -169,22 +359,237 @@ class MainHomepageContent extends StatelessWidget {
   }
 
   // =========================================================
+  // PROFILE IMAGE
+  // =========================================================
+
+  Widget _buildProfileImage() {
+    if (_profileLoading) {
+      return Container(
+        color:
+        const Color(
+          0xFFEAF5FF,
+        ),
+        alignment:
+        Alignment.center,
+        child:
+        const SizedBox(
+          width: 20,
+          height: 20,
+          child:
+          CircularProgressIndicator(
+            strokeWidth: 2,
+            color:
+            MainHomeColors
+                .deepBlue,
+          ),
+        ),
+      );
+    }
+
+    if (_avatarUrl != null &&
+        _avatarUrl!
+            .trim()
+            .isNotEmpty) {
+      return Image.network(
+        _avatarUrl!,
+        width:
+        double.infinity,
+        height:
+        double.infinity,
+        fit:
+        BoxFit.cover,
+        alignment:
+        Alignment.topCenter,
+        errorBuilder: (
+            context,
+            error,
+            stackTrace,
+            ) {
+          return _profileFallback();
+        },
+      );
+    }
+
+    return _profileFallback();
+  }
+
+  Widget _profileFallback() {
+    final String name =
+    _profileName.trim();
+
+    final String initial =
+    name.isNotEmpty &&
+        name.toLowerCase() !=
+            'explorer'
+        ? name[0].toUpperCase()
+        : '';
+
+    return Container(
+      color:
+      const Color(
+        0xFFF3F8FF,
+      ),
+      alignment:
+      Alignment.center,
+      child:
+      initial.isNotEmpty
+          ? Text(
+        initial,
+        style:
+        const TextStyle(
+          color:
+          MainHomeColors
+              .deepBlue,
+          fontSize: 22,
+          fontWeight:
+          FontWeight
+              .w800,
+        ),
+      )
+          : const Icon(
+        Icons.person_rounded,
+        color:
+        MainHomeColors
+            .deepBlue,
+        size: 28,
+      ),
+    );
+  }
+
+  // =========================================================
+  // NAME / GREETING
+  // =========================================================
+
+  String _displayName() {
+    return _profileName;
+  }
+
+  String _greetingText() {
+    final int hour =
+        DateTime.now().hour;
+
+    if (hour >= 5 &&
+        hour < 12) {
+      return 'Good Morning';
+    }
+
+    if (hour >= 12 &&
+        hour < 18) {
+      return 'Good Afternoon';
+    }
+
+    if (hour >= 18 &&
+        hour < 22) {
+      return 'Good Evening';
+    }
+
+    return 'Hello';
+  }
+
+  String _greetingEmoji() {
+    final int hour =
+        DateTime.now().hour;
+
+    if (hour >= 5 &&
+        hour < 12) {
+      return '☀️';
+    }
+
+    if (hour >= 12 &&
+        hour < 18) {
+      return '🌤️';
+    }
+
+    if (hour >= 18 &&
+        hour < 22) {
+      return '🌙';
+    }
+
+    return '✨';
+  }
+
+  String _firstName(
+      String value,
+      ) {
+    final String cleaned =
+    value.trim();
+
+    if (cleaned.isEmpty) {
+      return 'Explorer';
+    }
+
+    final String first =
+        cleaned
+            .split(
+          RegExp(
+            r'\s+',
+          ),
+        )
+            .first;
+
+    return _prettyName(
+      first,
+    );
+  }
+
+  String _prettyName(
+      String value,
+      ) {
+    final String cleaned =
+    value
+        .replaceAll(
+      RegExp(
+        r'[._-]+',
+      ),
+      ' ',
+    )
+        .trim();
+
+    if (cleaned.isEmpty) {
+      return 'Explorer';
+    }
+
+    return cleaned
+        .split(
+      RegExp(
+        r'\s+',
+      ),
+    )
+        .where(
+          (part) =>
+      part.isNotEmpty,
+    )
+        .map(
+          (part) =>
+      part[0]
+          .toUpperCase() +
+          part.substring(1),
+    )
+        .join(' ');
+  }
+
+  // =========================================================
   // NOTIFICATION
   // =========================================================
 
   Widget _notificationButton() {
     return Stack(
-      clipBehavior: Clip.none,
+      clipBehavior:
+      Clip.none,
       children: [
         IconButton(
           onPressed: () {
-            onComingSoon(
+            widget.onComingSoon(
               'Notifications',
             );
           },
-          icon: const Icon(
-            Icons.notifications_none_rounded,
-            color: MainHomeColors.navy,
+          icon:
+          const Icon(
+            Icons
+                .notifications_none_rounded,
+            color:
+            MainHomeColors
+                .navy,
             size: 31,
           ),
         ),
@@ -192,20 +597,28 @@ class MainHomepageContent extends StatelessWidget {
         Positioned(
           right: 1,
           top: 0,
-          child: Container(
+          child:
+          Container(
             width: 19,
             height: 19,
-            alignment: Alignment.center,
-            decoration: const BoxDecoration(
-              color: Color(
+            alignment:
+            Alignment.center,
+            decoration:
+            const BoxDecoration(
+              color:
+              Color(
                 0xFFFF4048,
               ),
-              shape: BoxShape.circle,
+              shape:
+              BoxShape.circle,
             ),
-            child: const Text(
+            child:
+            const Text(
               '2',
-              style: TextStyle(
-                color: Colors.white,
+              style:
+              TextStyle(
+                color:
+                Colors.white,
                 fontSize: 10,
                 fontWeight:
                 FontWeight.w800,
@@ -218,7 +631,7 @@ class MainHomepageContent extends StatelessWidget {
   }
 
   // =========================================================
-  // SEARCH BAR
+  // SEARCH
   // =========================================================
 
   Widget _searchBar(
@@ -226,57 +639,77 @@ class MainHomepageContent extends StatelessWidget {
       ) {
     return Container(
       height: 52,
-      decoration: BoxDecoration(
-        color: Colors.white,
+      decoration:
+      BoxDecoration(
+        color:
+        Colors.white,
         borderRadius:
-        BorderRadius.circular(26),
-        border: Border.all(
-          color:
-          MainHomeColors.searchBorder,
+        BorderRadius.circular(
+          26,
         ),
-        boxShadow: const [
+        border:
+        Border.all(
+          color:
+          MainHomeColors
+              .searchBorder,
+        ),
+        boxShadow:
+        const [
           BoxShadow(
-            color: Color(
+            color:
+            Color(
               0x10000000,
             ),
             blurRadius: 12,
-            offset: Offset(
+            offset:
+            Offset(
               0,
               4,
             ),
           ),
         ],
       ),
-      child: TextField(
+      child:
+      TextField(
         textInputAction:
         TextInputAction.search,
         textAlignVertical:
         TextAlignVertical.center,
-        onSubmitted: (value) {
+        onSubmitted:
+            (value) {
           final String search =
           value.trim();
 
           Navigator.push(
             context,
             MaterialPageRoute(
-              builder: (_) => ExploreMapPage(
-                initialSearch: search,
-              ),
+              builder: (_) =>
+                  ExploreMapPage(
+                    initialSearch:
+                    search,
+                  ),
             ),
           );
         },
         decoration:
         const InputDecoration(
-          border: InputBorder.none,
-          prefixIcon: Padding(
-            padding: EdgeInsets.only(
+          border:
+          InputBorder.none,
+          prefixIcon:
+          Padding(
+            padding:
+            EdgeInsets.only(
               left: 10,
               right: 6,
             ),
-            child: Icon(
-              Icons.search_rounded,
+            child:
+            Icon(
+              Icons
+                  .search_rounded,
               color:
-              Color(0xFF243A70),
+              Color(
+                0xFF243A70,
+              ),
               size: 25,
             ),
           ),
@@ -285,10 +718,12 @@ class MainHomepageContent extends StatelessWidget {
             minWidth: 46,
           ),
           hintText:
-          'Search Penang attractions, food, places...',
-          hintStyle: TextStyle(
+          'Search attractions, food, places...',
+          hintStyle:
+          TextStyle(
             color:
-            MainHomeColors.searchHint,
+            MainHomeColors
+                .searchHint,
             fontSize: 13,
           ),
           contentPadding:
@@ -302,75 +737,73 @@ class MainHomepageContent extends StatelessWidget {
   }
 
   // =========================================================
-  // TRIP CARD / VISIT MALAYSIA BANNER
+  // TRIP CARD
   // =========================================================
 
   Widget _tripCard(
       BuildContext context,
       ) {
-    if (controller.featuredTripLoading) {
-      return Container(
-        width: double.infinity,
-        height: 118,
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(22),
-          border: Border.all(
-            color: MainHomeColors.lightBorder,
-          ),
-        ),
-        alignment: Alignment.center,
-        child: const SizedBox(
-          width: 24,
-          height: 24,
-          child: CircularProgressIndicator(
-            strokeWidth: 2.5,
-          ),
-        ),
-      );
+    if (widget
+        .controller
+        .featuredTripLoading) {
+      return _featuredTripLoadingCard();
     }
 
     final HomeTripCardData? trip =
-        controller.featuredTrip;
+        widget.controller.featuredTrip;
 
+    // No upcoming / ongoing trip at all:
+    // show the normal homepage banner instead of an empty trip card.
     if (trip == null) {
       return InkWell(
-        onTap: () {
-          onFeatureTap(
-            const HomeFeatureItem(
-              title: 'AI Travel Plan',
-              image:
-              'assets/images/cheerful_ai_travel_robot_badge.png',
-              type:
-              HomeFeatureType.aiTravelPlan,
-            ),
-          );
+        onTap: () async {
+          await _openAiTravelPlan();
         },
-        borderRadius: BorderRadius.circular(22),
+        borderRadius:
+        BorderRadius.circular(
+          22,
+        ),
         child: Container(
           width: double.infinity,
           height: 118,
-          decoration: BoxDecoration(
+          decoration:
+          BoxDecoration(
             color: Colors.white,
-            borderRadius: BorderRadius.circular(22),
-            border: Border.all(
-              color: MainHomeColors.lightBorder,
+            borderRadius:
+            BorderRadius.circular(
+              22,
             ),
-            boxShadow: const [
+            border: Border.all(
+              color:
+              MainHomeColors
+                  .lightBorder,
+            ),
+            boxShadow:
+            const [
               BoxShadow(
-                color: Color(0x10000000),
+                color:
+                Color(
+                  0x10000000,
+                ),
                 blurRadius: 12,
-                offset: Offset(0, 5),
+                offset:
+                Offset(
+                  0,
+                  5,
+                ),
               ),
             ],
           ),
-          clipBehavior: Clip.antiAlias,
+          clipBehavior:
+          Clip.antiAlias,
           child: Image.asset(
             'assets/images/visit_malaysia.png',
-            width: double.infinity,
+            width:
+            double.infinity,
             height: 118,
             fit: BoxFit.cover,
-            alignment: Alignment.center,
+            alignment:
+            Alignment.center,
           ),
         ),
       );
@@ -396,24 +829,51 @@ class MainHomepageContent extends StatelessWidget {
           );
         }
 
-        await controller.loadFeaturedTrip();
+        if (!mounted) {
+          return;
+        }
+
+        await widget.controller
+            .loadFeaturedTrip();
       },
-      borderRadius: BorderRadius.circular(22),
+      borderRadius:
+      BorderRadius.circular(
+        22,
+      ),
       child: Container(
         constraints:
-        const BoxConstraints(minHeight: 118),
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(
+        const BoxConstraints(
+          minHeight: 118,
+        ),
+        padding:
+        const EdgeInsets.all(
+          12,
+        ),
+        decoration:
+        BoxDecoration(
           color: Colors.white,
-          borderRadius: BorderRadius.circular(22),
-          border: Border.all(
-            color: MainHomeColors.lightBorder,
+          borderRadius:
+          BorderRadius.circular(
+            22,
           ),
-          boxShadow: const [
+          border: Border.all(
+            color:
+            MainHomeColors
+                .lightBorder,
+          ),
+          boxShadow:
+          const [
             BoxShadow(
-              color: Color(0x10000000),
+              color:
+              Color(
+                0x10000000,
+              ),
               blurRadius: 12,
-              offset: Offset(0, 5),
+              offset:
+              Offset(
+                0,
+                5,
+              ),
             ),
           ],
         ),
@@ -423,30 +883,18 @@ class MainHomepageContent extends StatelessWidget {
           children: [
             ClipRRect(
               borderRadius:
-              BorderRadius.circular(17),
-              child: Image.asset(
-                'assets/images/penang_georgetown_trip.png',
-                width: 82,
-                height: 88,
-                fit: BoxFit.cover,
-                errorBuilder: (_, __, ___) {
-                  return Container(
-                    width: 82,
-                    height: 88,
-                    color:
-                    MainHomeColors.softGrey,
-                    child: Icon(
-                      trip.isOngoing
-                          ? Icons.route_rounded
-                          : Icons.luggage_rounded,
-                      color:
-                      MainHomeColors.deepBlue,
-                    ),
-                  );
-                },
+              BorderRadius.circular(
+                17,
+              ),
+              child: _tripCover(
+                trip,
               ),
             ),
-            const SizedBox(width: 12),
+
+            const SizedBox(
+              width: 12,
+            ),
+
             Expanded(
               child: Column(
                 mainAxisSize:
@@ -457,92 +905,147 @@ class MainHomepageContent extends StatelessWidget {
                   Text(
                     trip.eyebrowText,
                     style: TextStyle(
-                      color: trip.isOngoing
-                          ? const Color(0xFF19A463)
-                          : MainHomeColors.primaryBlue,
+                      color:
+                      trip.isOngoing
+                          ? const Color(
+                        0xFF19A463,
+                      )
+                          : MainHomeColors
+                          .primaryBlue,
                       fontSize: 8.5,
                       fontWeight:
                       FontWeight.w800,
                       letterSpacing: .2,
                     ),
                   ),
-                  const SizedBox(height: 4),
+
+                  const SizedBox(
+                    height: 4,
+                  ),
+
                   Text(
                     trip.tripName,
                     maxLines: 1,
                     overflow:
                     TextOverflow.ellipsis,
-                    style: const TextStyle(
+                    style:
+                    const TextStyle(
                       color:
-                      MainHomeColors.navy,
+                      MainHomeColors
+                          .navy,
                       fontSize: 14,
                       fontWeight:
                       FontWeight.w800,
                     ),
                   ),
-                  const SizedBox(height: 5),
+
+                  const SizedBox(
+                    height: 5,
+                  ),
+
                   Text(
                     trip.subtitleText,
                     maxLines: 2,
                     overflow:
                     TextOverflow.ellipsis,
-                    style: const TextStyle(
+                    style:
+                    const TextStyle(
                       color:
-                      MainHomeColors.textGrey,
+                      MainHomeColors
+                          .textGrey,
                       fontSize: 10,
                       height: 1.25,
                       fontWeight:
                       FontWeight.w500,
                     ),
                   ),
-                  const SizedBox(height: 6),
+
+                  const SizedBox(
+                    height: 6,
+                  ),
+
+                  if (trip.isOngoing) ...[
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            '${trip.visitedPlaces} / ${trip.totalPlaces} places visited',
+                            maxLines: 1,
+                            overflow:
+                            TextOverflow.ellipsis,
+                            style:
+                            const TextStyle(
+                              color:
+                              MainHomeColors
+                                  .textGrey,
+                              fontSize: 8.5,
+                              fontWeight:
+                              FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(
+                          width: 6,
+                        ),
+                        Text(
+                          '${trip.progressPercent}%',
+                          style:
+                          const TextStyle(
+                            color:
+                            Color(
+                              0xFF19A463,
+                            ),
+                            fontSize: 9,
+                            fontWeight:
+                            FontWeight.w900,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(
+                      height: 4,
+                    ),
+                  ],
+
                   ClipRRect(
                     borderRadius:
-                    BorderRadius.circular(10),
+                    BorderRadius.circular(
+                      10,
+                    ),
                     child:
                     LinearProgressIndicator(
-                      value: trip.progressValue,
+                      value:
+                      trip.progressValue,
                       minHeight: 6,
                       backgroundColor:
-                      const Color(0xFFE3E8EF),
+                      const Color(
+                        0xFFE3E8EF,
+                      ),
                       valueColor:
-                      AlwaysStoppedAnimation<Color>(
+                      AlwaysStoppedAnimation<
+                          Color>(
                         trip.isOngoing
-                            ? const Color(0xFF19A463)
-                            : MainHomeColors.primaryBlue,
+                            ? const Color(
+                          0xFF19A463,
+                        )
+                            : MainHomeColors
+                            .primaryBlue,
                       ),
                     ),
                   ),
                 ],
               ),
             ),
-            const SizedBox(width: 8),
-            SizedBox(
-              width: 74,
-              height: 92,
-              child: Stack(
-                clipBehavior: Clip.none,
-                children: [
-                  Positioned.fill(
-                    child: Image.asset(
-                      'assets/images/winking_tiger_traveller_mascot.png',
-                      fit: BoxFit.contain,
-                      alignment:
-                      Alignment.bottomCenter,
-                    ),
-                  ),
-                  const Positioned(
-                    right: -4,
-                    top: 5,
-                    child: Icon(
-                      Icons.chevron_right_rounded,
-                      size: 24,
-                      color:
-                      MainHomeColors.navy,
-                    ),
-                  ),
-                ],
-              ),
+
+            const SizedBox(
+              width: 8,
+            ),
+
+            const Icon(
+              Icons.chevron_right_rounded,
+              size: 25,
+              color:
+              MainHomeColors.navy,
             ),
           ],
         ),
@@ -550,8 +1053,373 @@ class MainHomepageContent extends StatelessWidget {
     );
   }
 
+  Widget _featuredTripLoadingCard() {
+    return Container(
+      width: double.infinity,
+      constraints:
+      const BoxConstraints(
+        minHeight: 126,
+      ),
+      padding:
+      const EdgeInsets.all(
+        12,
+      ),
+      decoration: BoxDecoration(
+        gradient:
+        const LinearGradient(
+          begin:
+          Alignment.topLeft,
+          end:
+          Alignment.bottomRight,
+          colors: [
+            Color(
+              0xFFF7FBFF,
+            ),
+            Color(
+              0xFFF4F2FF,
+            ),
+          ],
+        ),
+        borderRadius:
+        BorderRadius.circular(
+          22,
+        ),
+        border: Border.all(
+          color:
+          MainHomeColors
+              .lightBorder,
+        ),
+        boxShadow:
+        const [
+          BoxShadow(
+            color:
+            Color(
+              0x10000000,
+            ),
+            blurRadius: 12,
+            offset:
+            Offset(
+              0,
+              5,
+            ),
+          ),
+        ],
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 82,
+            height: 88,
+            padding:
+            const EdgeInsets.all(
+              10,
+            ),
+            decoration:
+            BoxDecoration(
+              color:
+              Colors.white
+                  .withOpacity(
+                .92,
+              ),
+              borderRadius:
+              BorderRadius.circular(
+                17,
+              ),
+              border: Border.all(
+                color:
+                const Color(
+                  0xFFE7ECF5,
+                ),
+              ),
+            ),
+            child: const Center(
+              child: SizedBox(
+                width: 28,
+                height: 28,
+                child: CircularProgressIndicator(
+                  strokeWidth: 3,
+                  color:
+                  MainHomeColors
+                      .primaryBlue,
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(
+            width: 13,
+          ),
+          Expanded(
+            child: Column(
+              mainAxisSize:
+              MainAxisSize.min,
+              crossAxisAlignment:
+              CrossAxisAlignment
+                  .start,
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      width: 28,
+                      height: 28,
+                      decoration:
+                      BoxDecoration(
+                        color:
+                        const Color(
+                          0xFFEAF4FF,
+                        ),
+                        borderRadius:
+                        BorderRadius.circular(
+                          10,
+                        ),
+                      ),
+                      alignment:
+                      Alignment.center,
+                      child:
+                      const SizedBox(
+                        width: 14,
+                        height: 14,
+                        child:
+                        CircularProgressIndicator(
+                          strokeWidth:
+                          2.2,
+                          color:
+                          MainHomeColors
+                              .primaryBlue,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(
+                      width: 9,
+                    ),
+                    const Expanded(
+                      child: Text(
+                        'Refreshing your trip...',
+                        maxLines: 1,
+                        overflow:
+                        TextOverflow
+                            .ellipsis,
+                        style:
+                        TextStyle(
+                          color:
+                          MainHomeColors
+                              .navy,
+                          fontSize: 13,
+                          fontWeight:
+                          FontWeight
+                              .w800,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(
+                  height: 7,
+                ),
+                const Text(
+                  'Updating check-ins, progress and trip details',
+                  maxLines: 2,
+                  overflow:
+                  TextOverflow
+                      .ellipsis,
+                  style:
+                  TextStyle(
+                    color:
+                    MainHomeColors
+                        .textGrey,
+                    fontSize: 9.5,
+                    height: 1.3,
+                    fontWeight:
+                    FontWeight
+                        .w500,
+                  ),
+                ),
+                const SizedBox(
+                  height: 10,
+                ),
+                ClipRRect(
+                  borderRadius:
+                  BorderRadius.circular(
+                    10,
+                  ),
+                  child:
+                  const LinearProgressIndicator(
+                    minHeight: 7,
+                    backgroundColor:
+                    Color(
+                      0xFFE4E9F1,
+                    ),
+                    valueColor:
+                    AlwaysStoppedAnimation<
+                        Color>(
+                      MainHomeColors
+                          .primaryBlue,
+                    ),
+                  ),
+                ),
+                const SizedBox(
+                  height: 7,
+                ),
+                const Row(
+                  children: [
+                    Icon(
+                      Icons
+                          .auto_awesome_rounded,
+                      color:
+                      Color(
+                        0xFF7657F6,
+                      ),
+                      size: 13,
+                    ),
+                    SizedBox(
+                      width: 5,
+                    ),
+                    Expanded(
+                      child: Text(
+                        'Almost ready',
+                        style:
+                        TextStyle(
+                          color:
+                          Color(
+                            0xFF7657F6,
+                          ),
+                          fontSize: 9,
+                          fontWeight:
+                          FontWeight
+                              .w700,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   // =========================================================
-  // MAP SECTION
+  // TRIP COVER
+  // =========================================================
+
+  Widget _tripCover(
+      HomeTripCardData trip,
+      ) {
+    String image = '';
+
+    final List<dynamic> candidates = [
+      trip.raw['trip_cover_image'],
+      trip.raw['cover_image'],
+      trip.raw['image_url'],
+      trip.raw['image_path'],
+    ];
+
+    for (final dynamic value
+    in candidates) {
+      final String candidate =
+          value?.toString().trim() ?? '';
+
+      if (candidate.isNotEmpty &&
+          candidate.toLowerCase() !=
+              'null') {
+        image = candidate;
+        break;
+      }
+    }
+
+    if (image.isEmpty) {
+      return _tripCoverBannerFallback();
+    }
+
+    if (image.startsWith(
+      'http://',
+    ) ||
+        image.startsWith(
+          'https://',
+        )) {
+      return Image.network(
+        image,
+        width: 82,
+        height: 88,
+        fit: BoxFit.cover,
+        errorBuilder:
+            (_, __, ___) {
+          return _tripCoverBannerFallback();
+        },
+      );
+    }
+
+    if (image.startsWith(
+      'assets/',
+    )) {
+      return Image.asset(
+        image,
+        width: 82,
+        height: 88,
+        fit: BoxFit.cover,
+        errorBuilder:
+            (_, __, ___) {
+          return _tripCoverBannerFallback();
+        },
+      );
+    }
+
+    // Controller should already resolve Storage image_path to
+    // a public URL. This extra branch supports older cached rows.
+    return Image.asset(
+      'assets/images/$image',
+      width: 82,
+      height: 88,
+      fit: BoxFit.cover,
+      errorBuilder:
+          (_, __, ___) {
+        return _tripCoverBannerFallback();
+      },
+    );
+  }
+
+  Widget _tripCoverBannerFallback() {
+    return Image.asset(
+      'assets/images/visit_malaysia.png',
+      width: 82,
+      height: 88,
+      fit: BoxFit.cover,
+      alignment:
+      Alignment.center,
+      errorBuilder:
+          (_, __, ___) {
+        return Container(
+          width: 82,
+          height: 88,
+          decoration:
+          const BoxDecoration(
+            gradient:
+            LinearGradient(
+              colors: [
+                Color(
+                  0xFFDDF3FF,
+                ),
+                Color(
+                  0xFFF4EEFF,
+                ),
+              ],
+            ),
+          ),
+          child: const Icon(
+            Icons.photo_rounded,
+            color:
+            MainHomeColors
+                .deepBlue,
+            size: 30,
+          ),
+        );
+      },
+    );
+  }
+
+  // =========================================================
+  // MAP
   // =========================================================
 
   Widget _mapSection(
@@ -565,18 +1433,23 @@ class MainHomepageContent extends StatelessWidget {
           children: [
             Text(
               '🌴',
-              style: TextStyle(
+              style:
+              TextStyle(
                 fontSize: 25,
               ),
             ),
 
-            SizedBox(width: 6),
+            SizedBox(
+              width: 6,
+            ),
 
             Text(
               'Exploration Map',
-              style: TextStyle(
+              style:
+              TextStyle(
                 color:
-                MainHomeColors.navy,
+                MainHomeColors
+                    .navy,
                 fontSize: 16,
                 fontWeight:
                 FontWeight.w700,
@@ -585,31 +1458,39 @@ class MainHomepageContent extends StatelessWidget {
           ],
         ),
 
-        const SizedBox(height: 12),
+        const SizedBox(
+          height: 12,
+        ),
 
         SizedBox(
           height: 228,
-          child: ClipRRect(
+          child:
+          ClipRRect(
             borderRadius:
             BorderRadius.circular(
               24,
             ),
-            child: Stack(
+            child:
+            Stack(
               children: [
                 Positioned.fill(
-                  child: FlutterMap(
+                  child:
+                  FlutterMap(
                     mapController:
-                    controller
+                    widget
+                        .controller
                         .mapController,
-                    options:
-                    const MapOptions(
-                      initialCenter:
-                      MainHomeController
-                          .penangCenter,
+
+                    options: MapOptions(
+                      initialCenter: const LatLng(
+                        5.4141,
+                        100.3288,
+                      ),
                       initialZoom: 15.2,
                       minZoom: 11,
                       maxZoom: 19,
                     ),
+
                     children: [
                       TileLayer(
                         urlTemplate:
@@ -620,18 +1501,23 @@ class MainHomepageContent extends StatelessWidget {
 
                       MarkerLayer(
                         markers: [
-                          if (controller
+                          if (widget
+                              .controller
                               .currentPosition !=
                               null)
                             Marker(
                               point:
-                              controller
+                              widget
+                                  .controller
                                   .currentMapCenter,
-                              width: 46,
-                              height: 46,
+                              width:
+                              46,
+                              height:
+                              46,
                               alignment:
                               Alignment.center,
-                              child: Container(
+                              child:
+                              Container(
                                 decoration:
                                 BoxDecoration(
                                   color:
@@ -658,7 +1544,8 @@ class MainHomepageContent extends StatelessWidget {
                               ),
                             ),
 
-                          ...controller
+                          ...widget
+                              .controller
                               .mapPlaces
                               .where(
                                 (place) =>
@@ -667,7 +1554,9 @@ class MainHomepageContent extends StatelessWidget {
                                 place.longitude !=
                                     null,
                           )
-                              .take(18)
+                              .take(
+                            18,
+                          )
                               .map(
                                 (place) =>
                                 _placeMarker(
@@ -683,18 +1572,17 @@ class MainHomepageContent extends StatelessWidget {
                   ),
                 ),
 
-                // ===========================================
-                // MAP CATEGORY CHIPS
-                // ===========================================
-
                 Positioned(
                   left: 10,
                   top: 9,
-                  child: Row(
+                  child:
+                  Row(
                     children: [
                       _mapChip(
-                        title: 'Attractions',
-                        icon: Icons
+                        title:
+                        'Attractions',
+                        icon:
+                        Icons
                             .account_balance_rounded,
                       ),
 
@@ -703,8 +1591,10 @@ class MainHomepageContent extends StatelessWidget {
                       ),
 
                       _mapChip(
-                        title: 'Food',
-                        icon: Icons
+                        title:
+                        'Food',
+                        icon:
+                        Icons
                             .restaurant_rounded,
                       ),
 
@@ -713,93 +1603,96 @@ class MainHomepageContent extends StatelessWidget {
                       ),
 
                       _mapChip(
-                        title: 'Transport',
-                        icon: Icons
+                        title:
+                        'Transport',
+                        icon:
+                        Icons
                             .directions_bus_rounded,
                       ),
                     ],
                   ),
                 ),
 
-                // ===========================================
-                // ZOOM CONTROLS
-                // ===========================================
-
                 Positioned(
                   left: 9,
                   bottom: 38,
-                  child: _zoomControls(),
+                  child:
+                  _zoomControls(),
                 ),
-
-                // ===========================================
-                // RESET MAP
-                // ===========================================
 
                 Positioned(
                   right: 9,
                   bottom: 34,
-                  child: Material(
-                    color: Colors.white,
+                  child:
+                  Material(
+                    color:
+                    Colors.white,
                     elevation: 3,
                     shape:
                     const CircleBorder(),
-                    child: IconButton(
+                    child:
+                    IconButton(
                       onPressed:
-                      controller.resetMap,
-                      icon: const Icon(
+                      widget
+                          .controller
+                          .resetMap,
+                      icon:
+                      const Icon(
                         Icons
                             .my_location_rounded,
                         color:
-                        MainHomeColors.navy,
+                        MainHomeColors
+                            .navy,
                       ),
                     ),
                   ),
                 ),
 
-                // ===========================================
-                // FULL MAP BUTTON
-                // ===========================================
-
                 Positioned(
                   left: 0,
                   right: 0,
                   bottom: 8,
-                  child: Center(
-                    child: ElevatedButton(
-                      onPressed: () {
+                  child:
+                  Center(
+                    child:
+                    ElevatedButton(
+                      onPressed:
+                          () {
                         Navigator.push(
                           context,
                           MaterialPageRoute(
-                            builder: (_) =>
+                            builder:
+                                (_) =>
                             const ExploreMapPage(),
                           ),
                         );
                       },
                       style:
-                      ElevatedButton
-                          .styleFrom(
-                        elevation: 3,
+                      ElevatedButton.styleFrom(
+                        elevation:
+                        3,
                         backgroundColor:
                         Colors.white,
                         foregroundColor:
                         MainHomeColors
                             .navy,
                         padding:
-                        const EdgeInsets
-                            .symmetric(
-                          horizontal: 16,
-                          vertical: 8,
+                        const EdgeInsets.symmetric(
+                          horizontal:
+                          16,
+                          vertical:
+                          8,
                         ),
                         shape:
                         RoundedRectangleBorder(
                           borderRadius:
-                          BorderRadius
-                              .circular(
+                          BorderRadius.circular(
                             24,
                           ),
                         ),
                       ),
-                      child: const Row(
+                      child:
+                      const Row(
                         mainAxisSize:
                         MainAxisSize.min,
                         children: [
@@ -807,21 +1700,23 @@ class MainHomepageContent extends StatelessWidget {
                             'View Full Map',
                             style:
                             TextStyle(
-                              fontSize: 12,
+                              fontSize:
+                              12,
                               fontWeight:
-                              FontWeight
-                                  .w700,
+                              FontWeight.w700,
                             ),
                           ),
 
                           SizedBox(
-                            width: 8,
+                            width:
+                            8,
                           ),
 
                           Icon(
                             Icons
                                 .chevron_right_rounded,
-                            size: 20,
+                            size:
+                            20,
                           ),
                         ],
                       ),
@@ -845,13 +1740,16 @@ class MainHomepageContent extends StatelessWidget {
     required NearbyPlace place,
   }) {
     Color color =
-        MainHomeColors.primaryBlue;
+        MainHomeColors
+            .primaryBlue;
 
     IconData icon =
-        Icons.account_balance_rounded;
+        Icons
+            .account_balance_rounded;
 
     final String category =
-    place.category.toLowerCase();
+    place.category
+        .toLowerCase();
 
     if (category.contains(
       'food',
@@ -862,7 +1760,8 @@ class MainHomepageContent extends StatelessWidget {
       );
 
       icon =
-          Icons.restaurant_rounded;
+          Icons
+              .restaurant_rounded;
     } else if (category.contains(
       'transport',
     )) {
@@ -872,11 +1771,13 @@ class MainHomepageContent extends StatelessWidget {
       );
 
       icon =
-          Icons.directions_bus_rounded;
+          Icons
+              .directions_bus_rounded;
     }
 
     return Marker(
-      point: LatLng(
+      point:
+      LatLng(
         place.latitude!,
         place.longitude!,
       ),
@@ -884,11 +1785,15 @@ class MainHomepageContent extends StatelessWidget {
       height: 72,
       alignment:
       Alignment.topCenter,
-      child: GestureDetector(
-        onTap: () {
-          final ExplorePlace explorePlace =
+      child:
+      GestureDetector(
+        onTap:
+            () {
+          final ExplorePlace
+          explorePlace =
           ExplorePlace(
-            raw: place.raw,
+            raw:
+            place.raw,
             distanceKm:
             _distanceTextToKm(
               place.distance,
@@ -898,23 +1803,27 @@ class MainHomepageContent extends StatelessWidget {
           Navigator.push(
             context,
             MaterialPageRoute(
-              builder: (_) =>
+              builder:
+                  (_) =>
                   PlaceDetailPage(
                     place:
                     explorePlace,
                     currentLatitude:
-                    controller
+                    widget
+                        .controller
                         .currentPosition
                         ?.latitude,
                     currentLongitude:
-                    controller
+                    widget
+                        .controller
                         .currentPosition
                         ?.longitude,
                   ),
             ),
           );
         },
-        child: Column(
+        child:
+        Column(
           mainAxisSize:
           MainAxisSize.min,
           children: [
@@ -923,14 +1832,16 @@ class MainHomepageContent extends StatelessWidget {
               height: 39,
               decoration:
               BoxDecoration(
-                color: color,
+                color:
+                color,
                 shape:
                 BoxShape.circle,
                 border:
                 Border.all(
                   color:
                   Colors.white,
-                  width: 3,
+                  width:
+                  3,
                 ),
                 boxShadow:
                 const [
@@ -939,7 +1850,8 @@ class MainHomepageContent extends StatelessWidget {
                     Color(
                       0x33000000,
                     ),
-                    blurRadius: 6,
+                    blurRadius:
+                    6,
                     offset:
                     Offset(
                       0,
@@ -948,24 +1860,28 @@ class MainHomepageContent extends StatelessWidget {
                   ),
                 ],
               ),
-              child: Icon(
+              child:
+              Icon(
                 icon,
                 color:
                 Colors.white,
-                size: 21,
+                size:
+                21,
               ),
             ),
 
             const SizedBox(
-              height: 2,
+              height:
+              2,
             ),
 
             Container(
               padding:
-              const EdgeInsets
-                  .symmetric(
-                horizontal: 6,
-                vertical: 2,
+              const EdgeInsets.symmetric(
+                horizontal:
+                6,
+                vertical:
+                2,
               ),
               decoration:
               BoxDecoration(
@@ -974,26 +1890,26 @@ class MainHomepageContent extends StatelessWidget {
                   0xEFFFFFFF,
                 ),
                 borderRadius:
-                BorderRadius
-                    .circular(
+                BorderRadius.circular(
                   8,
                 ),
               ),
-              child: Text(
+              child:
+              Text(
                 place.name,
-                maxLines: 1,
+                maxLines:
+                1,
                 overflow:
-                TextOverflow
-                    .ellipsis,
+                TextOverflow.ellipsis,
                 style:
                 const TextStyle(
                   color:
                   MainHomeColors
                       .navy,
-                  fontSize: 9,
+                  fontSize:
+                  9,
                   fontWeight:
-                  FontWeight
-                      .w800,
+                  FontWeight.w800,
                 ),
               ),
             ),
@@ -1004,7 +1920,7 @@ class MainHomepageContent extends StatelessWidget {
   }
 
   // =========================================================
-  // MAP CATEGORY CHIP
+  // MAP CHIP
   // =========================================================
 
   Widget _mapChip({
@@ -1012,14 +1928,16 @@ class MainHomepageContent extends StatelessWidget {
     required IconData icon,
   }) {
     final bool selected =
-        controller.mapCategory ==
+        widget.controller
+            .mapCategory ==
             title;
 
     Color iconColor;
 
     if (title == 'Food') {
       iconColor =
-          MainHomeColors.yellow;
+          MainHomeColors
+              .yellow;
     } else if (title ==
         'Transport') {
       iconColor =
@@ -1027,57 +1945,77 @@ class MainHomepageContent extends StatelessWidget {
         0xFF4CB848,
       );
     } else {
-      iconColor = selected
+      iconColor =
+      selected
           ? Colors.white
           : MainHomeColors
           .primaryBlue;
     }
 
     return Material(
-      color: selected
+      color:
+      selected
           ? MainHomeColors
           .primaryBlue
           : Colors.white,
-      elevation: 3,
+      elevation:
+      3,
       borderRadius:
-      BorderRadius.circular(22),
-      child: InkWell(
+      BorderRadius.circular(
+        22,
+      ),
+      child:
+      InkWell(
         borderRadius:
-        BorderRadius.circular(22),
-        onTap: () {
-          controller.setMapCategory(
+        BorderRadius.circular(
+          22,
+        ),
+        onTap:
+            () {
+          widget
+              .controller
+              .setMapCategory(
             title,
           );
         },
-        child: Padding(
+        child:
+        Padding(
           padding:
-          const EdgeInsets
-              .symmetric(
-            horizontal: 9,
-            vertical: 7,
+          const EdgeInsets.symmetric(
+            horizontal:
+            9,
+            vertical:
+            7,
           ),
-          child: Row(
+          child:
+          Row(
             mainAxisSize:
             MainAxisSize.min,
             children: [
               Icon(
                 icon,
-                size: 15,
-                color: iconColor,
+                size:
+                15,
+                color:
+                iconColor,
               ),
 
               const SizedBox(
-                width: 7,
+                width:
+                7,
               ),
 
               Text(
                 title,
-                style: TextStyle(
-                  color: selected
+                style:
+                TextStyle(
+                  color:
+                  selected
                       ? Colors.white
                       : MainHomeColors
                       .navy,
-                  fontSize: 11,
+                  fontSize:
+                  11,
                   fontWeight:
                   FontWeight.w700,
                 ),
@@ -1090,63 +2028,84 @@ class MainHomepageContent extends StatelessWidget {
   }
 
   // =========================================================
-  // ZOOM CONTROLS
+  // ZOOM
   // =========================================================
 
   Widget _zoomControls() {
     return Material(
-      color: Colors.white,
-      elevation: 3,
+      color:
+      Colors.white,
+      elevation:
+      3,
       borderRadius:
-      BorderRadius.circular(15),
-      child: SizedBox(
-        width: 36,
-        height: 70,
-        child: Column(
+      BorderRadius.circular(
+        15,
+      ),
+      child:
+      SizedBox(
+        width:
+        36,
+        height:
+        70,
+        child:
+        Column(
           children: [
             Expanded(
-              child: InkWell(
+              child:
+              InkWell(
                 borderRadius:
-                const BorderRadius
-                    .vertical(
+                const BorderRadius.vertical(
                   top:
                   Radius.circular(
                     15,
                   ),
                 ),
                 onTap:
-                controller.zoomIn,
-                child: const Center(
-                  child: Icon(
-                    Icons.add_rounded,
+                widget
+                    .controller
+                    .zoomIn,
+                child:
+                const Center(
+                  child:
+                  Icon(
+                    Icons
+                        .add_rounded,
                     color:
-                    MainHomeColors.navy,
+                    MainHomeColors
+                        .navy,
                   ),
                 ),
               ),
             ),
 
             const Divider(
-              height: 1,
+              height:
+              1,
             ),
 
             Expanded(
-              child: InkWell(
+              child:
+              InkWell(
                 borderRadius:
-                const BorderRadius
-                    .vertical(
+                const BorderRadius.vertical(
                   bottom:
                   Radius.circular(
                     15,
                   ),
                 ),
                 onTap:
-                controller.zoomOut,
-                child: const Center(
-                  child: Icon(
-                    Icons.remove_rounded,
+                widget
+                    .controller
+                    .zoomOut,
+                child:
+                const Center(
+                  child:
+                  Icon(
+                    Icons
+                        .remove_rounded,
                     color:
-                    MainHomeColors.navy,
+                    MainHomeColors
+                        .navy,
                   ),
                 ),
               ),
@@ -1158,21 +2117,46 @@ class MainHomepageContent extends StatelessWidget {
   }
 
   // =========================================================
-  // FEATURE BUTTONS
+  // AI TRAVEL PLAN NAVIGATION
+  // =========================================================
+
+  Future<void> _openAiTravelPlan() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) =>
+        const AITravelPlanHomePage(),
+      ),
+    );
+
+    if (!mounted) {
+      return;
+    }
+
+    await widget.controller.loadFeaturedTrip();
+  }
+
+  // =========================================================
+  // FEATURES
   // =========================================================
 
   Widget _featureButtons() {
     return SizedBox(
-      height: 108,
-      child: Row(
+      height:
+      108,
+      child:
+      Row(
         mainAxisAlignment:
         MainAxisAlignment
             .spaceBetween,
         children:
-        controller.features.map(
+        widget
+            .controller
+            .features
+            .map(
               (item) {
             return Expanded(
-              child: _featureButton(
+              child:
+              _featureButton(
                 item,
               ),
             );
@@ -1186,30 +2170,52 @@ class MainHomepageContent extends StatelessWidget {
       HomeFeatureItem item,
       ) {
     return InkWell(
-      onTap: () {
-        onFeatureTap(item);
+      onTap:
+          () async {
+        if (item.type ==
+            HomeFeatureType.aiTravelPlan) {
+          await _openAiTravelPlan();
+          return;
+        }
+
+        widget.onFeatureTap(
+          item,
+        );
       },
       borderRadius:
-      BorderRadius.circular(35),
-      child: Column(
+      BorderRadius.circular(
+        35,
+      ),
+      child:
+      Column(
         children: [
           Container(
-            width: 63,
-            height: 63,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              border: Border.all(
-                color: const Color(
+            width:
+            63,
+            height:
+            63,
+            decoration:
+            BoxDecoration(
+              shape:
+              BoxShape.circle,
+              border:
+              Border.all(
+                color:
+                const Color(
                   0xFFE5EAF2,
                 ),
               ),
-              boxShadow: const [
+              boxShadow:
+              const [
                 BoxShadow(
-                  color: Color(
+                  color:
+                  Color(
                     0x0D000000,
                   ),
-                  blurRadius: 8,
-                  offset: Offset(
+                  blurRadius:
+                  8,
+                  offset:
+                  Offset(
                     0,
                     3,
                   ),
@@ -1218,20 +2224,26 @@ class MainHomepageContent extends StatelessWidget {
             ),
             clipBehavior:
             Clip.antiAlias,
-            child: Image.asset(
+            child:
+            Image.asset(
               item.image,
-              fit: BoxFit.cover,
-              errorBuilder: (
+              fit:
+              BoxFit.cover,
+              errorBuilder:
+                  (
                   _,
                   __,
                   ___,
                   ) {
                 return Container(
-                  color: const Color(
+                  color:
+                  const Color(
                     0xFFF4F7FB,
                   ),
-                  child: const Icon(
-                    Icons.apps_rounded,
+                  child:
+                  const Icon(
+                    Icons
+                        .apps_rounded,
                     color:
                     MainHomeColors
                         .deepBlue,
@@ -1242,19 +2254,25 @@ class MainHomepageContent extends StatelessWidget {
           ),
 
           const SizedBox(
-            height: 7,
+            height:
+            7,
           ),
 
           Text(
             item.title,
             textAlign:
             TextAlign.center,
-            maxLines: 2,
-            style: const TextStyle(
+            maxLines:
+            2,
+            style:
+            const TextStyle(
               color:
-              MainHomeColors.navy,
-              fontSize: 9.4,
-              height: 1.15,
+              MainHomeColors
+                  .navy,
+              fontSize:
+              9.4,
+              height:
+              1.15,
               fontWeight:
               FontWeight.w700,
             ),
@@ -1265,7 +2283,7 @@ class MainHomepageContent extends StatelessWidget {
   }
 
   // =========================================================
-  // NEARBY SECTION
+  // NEARBY
   // =========================================================
 
   Widget _nearbySection(
@@ -1278,12 +2296,16 @@ class MainHomepageContent extends StatelessWidget {
         Row(
           children: [
             const Expanded(
-              child: Text(
+              child:
+              Text(
                 'Nearby For You',
-                style: TextStyle(
+                style:
+                TextStyle(
                   color:
-                  MainHomeColors.navy,
-                  fontSize: 17,
+                  MainHomeColors
+                      .navy,
+                  fontSize:
+                  17,
                   fontWeight:
                   FontWeight.w800,
                 ),
@@ -1291,20 +2313,24 @@ class MainHomepageContent extends StatelessWidget {
             ),
 
             TextButton(
-              onPressed: () {
+              onPressed:
+                  () {
                 Navigator.push(
                   context,
                   MaterialPageRoute(
-                    builder: (_) =>
+                    builder:
+                        (_) =>
                     const ExploreMapPage(),
                   ),
                 );
               },
-              child: const Row(
+              child:
+              const Row(
                 children: [
                   Text(
                     'See All',
-                    style: TextStyle(
+                    style:
+                    TextStyle(
                       color:
                       MainHomeColors
                           .primaryBlue,
@@ -1314,7 +2340,8 @@ class MainHomepageContent extends StatelessWidget {
                   ),
 
                   SizedBox(
-                    width: 2,
+                    width:
+                    2,
                   ),
 
                   Icon(
@@ -1331,27 +2358,36 @@ class MainHomepageContent extends StatelessWidget {
         ),
 
         const SizedBox(
-          height: 8,
+          height:
+          8,
         ),
 
-        if (controller
+        if (widget
+            .controller
             .nearbyLoading)
           const SizedBox(
-            height: 192,
-            child: Center(
+            height:
+            192,
+            child:
+            Center(
               child:
               CircularProgressIndicator(),
             ),
           )
-        else if (controller
+        else if (widget
+            .controller
             .nearbyError !=
             null)
           SizedBox(
-            height: 192,
-            child: Center(
-              child: TextButton.icon(
+            height:
+            192,
+            child:
+            Center(
+              child:
+              TextButton.icon(
                 onPressed:
-                controller
+                widget
+                    .controller
                     .loadNearbyPlaces,
                 icon:
                 const Icon(
@@ -1365,15 +2401,20 @@ class MainHomepageContent extends StatelessWidget {
               ),
             ),
           )
-        else if (controller
+        else if (widget
+              .controller
               .nearbyPlaces
               .isEmpty)
             SizedBox(
-              height: 192,
-              child: Center(
-                child: TextButton.icon(
+              height:
+              192,
+              child:
+              Center(
+                child:
+                TextButton.icon(
                   onPressed:
-                  controller
+                  widget
+                      .controller
                       .loadNearbyPlaces,
                   icon:
                   const Icon(
@@ -1389,30 +2430,36 @@ class MainHomepageContent extends StatelessWidget {
             )
           else
             SizedBox(
-              height: 192,
+              height:
+              192,
               child:
               ListView.separated(
                 scrollDirection:
                 Axis.horizontal,
                 itemCount:
-                controller
+                widget
+                    .controller
                     .nearbyPlaces
                     .length,
-                separatorBuilder: (
+                separatorBuilder:
+                    (
                     _,
                     __,
                     ) {
                   return const SizedBox(
-                    width: 12,
+                    width:
+                    12,
                   );
                 },
-                itemBuilder: (
+                itemBuilder:
+                    (
                     _,
                     index,
                     ) {
                   return _nearbyCard(
                     context,
-                    controller
+                    widget
+                        .controller
                         .nearbyPlaces[index],
                   );
                 },
@@ -1431,10 +2478,13 @@ class MainHomepageContent extends StatelessWidget {
       NearbyPlace place,
       ) {
     return InkWell(
-      onTap: () {
-        final ExplorePlace explorePlace =
+      onTap:
+          () {
+        final ExplorePlace
+        explorePlace =
         ExplorePlace(
-          raw: place.raw,
+          raw:
+          place.raw,
           distanceKm:
           _distanceTextToKm(
             place.distance,
@@ -1444,16 +2494,19 @@ class MainHomepageContent extends StatelessWidget {
         Navigator.push(
           context,
           MaterialPageRoute(
-            builder: (_) =>
+            builder:
+                (_) =>
                 PlaceDetailPage(
                   place:
                   explorePlace,
                   currentLatitude:
-                  controller
+                  widget
+                      .controller
                       .currentPosition
                       ?.latitude,
                   currentLongitude:
-                  controller
+                  widget
+                      .controller
                       .currentPosition
                       ?.longitude,
                 ),
@@ -1461,33 +2514,46 @@ class MainHomepageContent extends StatelessWidget {
         );
       },
       borderRadius:
-      BorderRadius.circular(18),
-      child: Container(
-        width: 162,
-        decoration: BoxDecoration(
-          color: Colors.white,
+      BorderRadius.circular(
+        18,
+      ),
+      child:
+      Container(
+        width:
+        162,
+        decoration:
+        BoxDecoration(
+          color:
+          Colors.white,
           borderRadius:
           BorderRadius.circular(
             18,
           ),
-          border: Border.all(
+          border:
+          Border.all(
             color:
-            MainHomeColors.lightBorder,
+            MainHomeColors
+                .lightBorder,
           ),
-          boxShadow: const [
+          boxShadow:
+          const [
             BoxShadow(
-              color: Color(
+              color:
+              Color(
                 0x0D000000,
               ),
-              blurRadius: 9,
-              offset: Offset(
+              blurRadius:
+              9,
+              offset:
+              Offset(
                 0,
                 3,
               ),
             ),
           ],
         ),
-        child: Column(
+        child:
+        Column(
           crossAxisAlignment:
           CrossAxisAlignment.start,
           children: [
@@ -1495,9 +2561,9 @@ class MainHomepageContent extends StatelessWidget {
               children: [
                 ClipRRect(
                   borderRadius:
-                  const BorderRadius
-                      .vertical(
-                    top: Radius.circular(
+                  const BorderRadius.vertical(
+                    top:
+                    Radius.circular(
                       17,
                     ),
                   ),
@@ -1507,28 +2573,33 @@ class MainHomepageContent extends StatelessWidget {
                   ),
                 ),
 
-                // ===========================================
-                // FAVOURITE
-                // ===========================================
-
                 Positioned(
-                  right: 7,
-                  top: 7,
-                  child: Material(
+                  right:
+                  7,
+                  top:
+                  7,
+                  child:
+                  Material(
                     color:
                     Colors.transparent,
-                    child: InkWell(
+                    child:
+                    InkWell(
                       customBorder:
                       const CircleBorder(),
-                      onTap: () {},
-                      child: Container(
-                        width: 31,
-                        height: 31,
+                      onTap:
+                          () {},
+                      child:
+                      Container(
+                        width:
+                        31,
+                        height:
+                        31,
                         alignment:
                         Alignment.center,
                         decoration:
                         const BoxDecoration(
-                          color: Color(
+                          color:
+                          Color(
                             0x33000000,
                           ),
                           shape:
@@ -1540,26 +2611,27 @@ class MainHomepageContent extends StatelessWidget {
                               .favorite_border_rounded,
                           color:
                           Colors.white,
-                          size: 21,
+                          size:
+                          21,
                         ),
                       ),
                     ),
                   ),
                 ),
 
-                // ===========================================
-                // DISTANCE
-                // ===========================================
-
                 Positioned(
-                  left: 7,
-                  bottom: 7,
-                  child: Container(
+                  left:
+                  7,
+                  bottom:
+                  7,
+                  child:
+                  Container(
                     padding:
-                    const EdgeInsets
-                        .symmetric(
-                      horizontal: 9,
-                      vertical: 5,
+                    const EdgeInsets.symmetric(
+                      horizontal:
+                      9,
+                      vertical:
+                      5,
                     ),
                     decoration:
                     BoxDecoration(
@@ -1567,21 +2639,21 @@ class MainHomepageContent extends StatelessWidget {
                       MainHomeColors
                           .primaryBlue,
                       borderRadius:
-                      BorderRadius
-                          .circular(
+                      BorderRadius.circular(
                         13,
                       ),
                     ),
-                    child: Text(
+                    child:
+                    Text(
                       '📍 ${place.distance}',
                       style:
                       const TextStyle(
                         color:
                         Colors.white,
-                        fontSize: 9,
+                        fontSize:
+                        9,
                         fontWeight:
-                        FontWeight
-                            .w700,
+                        FontWeight.w700,
                       ),
                     ),
                   ),
@@ -1591,31 +2663,32 @@ class MainHomepageContent extends StatelessWidget {
 
             Padding(
               padding:
-              const EdgeInsets
-                  .fromLTRB(
+              const EdgeInsets.fromLTRB(
                 10,
                 9,
                 10,
                 0,
               ),
-              child: Row(
+              child:
+              Row(
                 children: [
                   Expanded(
-                    child: Text(
+                    child:
+                    Text(
                       place.name,
-                      maxLines: 1,
+                      maxLines:
+                      1,
                       overflow:
-                      TextOverflow
-                          .ellipsis,
+                      TextOverflow.ellipsis,
                       style:
                       const TextStyle(
                         color:
                         MainHomeColors
                             .navy,
-                        fontSize: 12,
+                        fontSize:
+                        12,
                         fontWeight:
-                        FontWeight
-                            .w800,
+                        FontWeight.w800,
                       ),
                     ),
                   ),
@@ -1630,22 +2703,26 @@ class MainHomepageContent extends StatelessWidget {
                       color:
                       MainHomeColors
                           .navy,
-                      fontSize: 11,
+                      fontSize:
+                      11,
                       fontWeight:
-                      FontWeight
-                          .w800,
+                      FontWeight.w800,
                     ),
                   ),
 
                   const SizedBox(
-                    width: 3,
+                    width:
+                    3,
                   ),
 
                   const Icon(
-                    Icons.star_rounded,
-                    size: 16,
+                    Icons
+                        .star_rounded,
+                    size:
+                    16,
                     color:
-                    MainHomeColors.yellow,
+                    MainHomeColors
+                        .yellow,
                   ),
                 ],
               ),
@@ -1653,23 +2730,26 @@ class MainHomepageContent extends StatelessWidget {
 
             Padding(
               padding:
-              const EdgeInsets
-                  .fromLTRB(
+              const EdgeInsets.fromLTRB(
                 10,
                 7,
                 10,
                 8,
               ),
-              child: Text(
+              child:
+              Text(
                 place.category,
-                maxLines: 1,
+                maxLines:
+                1,
                 overflow:
                 TextOverflow.ellipsis,
-                style: const TextStyle(
+                style:
+                const TextStyle(
                   color:
                   MainHomeColors
                       .inactiveText,
-                  fontSize: 9.5,
+                  fontSize:
+                  9.5,
                 ),
               ),
             ),
@@ -1678,7 +2758,6 @@ class MainHomepageContent extends StatelessWidget {
       ),
     );
   }
-
 
   // =========================================================
   // NEARBY IMAGE
@@ -1702,10 +2781,14 @@ class MainHomepageContent extends StatelessWidget {
         )) {
       return Image.network(
         image,
-        width: 162,
-        height: 108,
-        fit: BoxFit.cover,
-        errorBuilder: (
+        width:
+        162,
+        height:
+        108,
+        fit:
+        BoxFit.cover,
+        errorBuilder:
+            (
             _,
             __,
             ___,
@@ -1715,12 +2798,25 @@ class MainHomepageContent extends StatelessWidget {
       );
     }
 
+    String assetPath = image;
+
+    if (!assetPath.startsWith(
+      'assets/',
+    )) {
+      assetPath =
+      'assets/images/$assetPath';
+    }
+
     return Image.asset(
-      image,
-      width: 162,
-      height: 108,
-      fit: BoxFit.cover,
-      errorBuilder: (
+      assetPath,
+      width:
+      162,
+      height:
+      108,
+      fit:
+      BoxFit.cover,
+      errorBuilder:
+          (
           _,
           __,
           ___,
@@ -1732,15 +2828,18 @@ class MainHomepageContent extends StatelessWidget {
 
   Widget _nearbyImageFallback() {
     return Container(
-      width: 162,
-      height: 108,
+      width:
+      162,
+      height:
+      108,
       color:
       const Color(
         0xFFEAF2F8,
       ),
       child:
       const Icon(
-        Icons.photo_rounded,
+        Icons
+            .photo_rounded,
         color:
         MainHomeColors
             .deepBlue,
@@ -1749,7 +2848,7 @@ class MainHomepageContent extends StatelessWidget {
   }
 
   // =========================================================
-  // DISTANCE PARSER
+  // DISTANCE
   // =========================================================
 
   double? _distanceTextToKm(
@@ -1793,6 +2892,6 @@ class MainHomepageContent extends StatelessWidget {
 
     return null;
   }
-
 }
+
 

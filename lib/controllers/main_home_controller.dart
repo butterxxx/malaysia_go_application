@@ -8,22 +8,43 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../models/main_home_model.dart';
 
+class _HomeTripProgress {
+  final int visited;
+  final int total;
+
+  const _HomeTripProgress({
+    required this.visited,
+    required this.total,
+  });
+
+  double get value {
+    if (total <= 0) {
+      return 0.0;
+    }
+
+    return (visited / total)
+        .clamp(0.0, 1.0)
+        .toDouble();
+  }
+}
+
 class MainHomeController extends ChangeNotifier {
   MainHomeController({
     SupabaseClient? supabaseClient,
   }) : _supabase =
       supabaseClient ?? Supabase.instance.client {
-    loadFeaturedTrip();
-    loadNearbyPlaces();
+    refreshHome();
   }
 
   final SupabaseClient _supabase;
 
   final MapController mapController = MapController();
 
-  static const LatLng penangCenter = LatLng(
-    5.4162,
-    100.3360,
+  // This is only a fallback map center before location is known.
+  // It is NOT used as the trip destination.
+  static const LatLng defaultMapCenter = LatLng(
+    4.2105,
+    101.9758,
   );
 
   String _mapCategory = 'Attractions';
@@ -58,7 +79,7 @@ class MainHomeController extends ChangeNotifier {
       );
     }
 
-    return penangCenter;
+    return defaultMapCenter;
   }
 
   final List<HomeFeatureItem> features = const [
@@ -97,7 +118,8 @@ class MainHomeController extends ChangeNotifier {
   final List<NearbyPlace> nearbyPlaces = [];
 
   List<NearbyPlace> get mapPlaces {
-    final wanted = _mapCategory.toLowerCase();
+    final wanted =
+    _mapCategory.toLowerCase();
 
     return nearbyPlaces.where((place) {
       final category =
@@ -120,6 +142,18 @@ class MainHomeController extends ChangeNotifier {
     }).toList();
   }
 
+  /// Call this when the Home page becomes visible again.
+  Future<void> refreshHome() async {
+    await Future.wait([
+      loadFeaturedTrip(),
+      loadNearbyPlaces(),
+    ]);
+  }
+
+  // ============================================================
+  // FEATURED / UPCOMING TRIP
+  // ============================================================
+
   Future<void> loadFeaturedTrip() async {
     _featuredTripLoading = true;
     _featuredTripError = null;
@@ -134,12 +168,10 @@ class MainHomeController extends ChangeNotifier {
         return;
       }
 
-      // RLS decides which trips the user can see.
-      // This therefore works for owned trips and joined/shared trips
-      // when your trips_select_owner_or_member policy is enabled.
       final rows = await _supabase
           .from('trips')
           .select()
+          .eq('is_deleted', false)
           .inFilter(
         'trip_status',
         [
@@ -150,59 +182,254 @@ class MainHomeController extends ChangeNotifier {
       )
           .limit(30);
 
-      final trips = (rows as List)
+      final List<Map<String, dynamic>> tripRows =
+      (rows as List)
+          .whereType<Map>()
           .map(
-            (e) => HomeTripCardData(
-          raw: Map<String, dynamic>.from(
-            e as Map,
-          ),
-        ),
+            (e) => Map<String, dynamic>.from(e),
       )
           .toList();
 
-      if (trips.isEmpty) {
+      if (tripRows.isEmpty) {
         _featuredTrip = null;
         return;
       }
 
-      trips.sort(
-            (a, b) {
-          final aPriority =
-          _statusPriority(a.status);
+      tripRows.sort(_compareTripRows);
 
-          final bPriority =
-          _statusPriority(b.status);
-
-          if (aPriority != bPriority) {
-            return aPriority.compareTo(
-              bPriority,
-            );
-          }
-
-          final aDate = a.startDate;
-          final bDate = b.startDate;
-
-          if (aDate == null &&
-              bDate == null) {
-            return 0;
-          }
-
-          if (aDate == null) return 1;
-          if (bDate == null) return -1;
-
-          return aDate.compareTo(bDate);
-        },
+      // Ongoing wins. Otherwise the nearest/most relevant upcoming trip.
+      final Map<String, dynamic> selected =
+      Map<String, dynamic>.from(
+        tripRows.first,
       );
 
-      _featuredTrip = trips.first;
-    } catch (e) {
-      _featuredTripError =
-          e.toString();
+      final String selectedTripId =
+          selected['id']?.toString() ?? '';
+
+      // Dynamically derive a cover image from the confirmed itinerary.
+      final String cover =
+      await _loadTripCoverImage(
+        selectedTripId,
+      );
+
+      if (cover.isNotEmpty) {
+        selected['trip_cover_image'] = cover;
+      }
+
+      // IMPORTANT:
+      // Homepage ongoing progress must use the SAME meaning as
+      // Ongoing Trips: checked-in places / total itinerary places.
+      // It must NOT use elapsed trip days.
+      final String selectedStatus =
+      (selected['trip_status'] ??
+          selected['status'] ??
+          '')
+          .toString()
+          .toLowerCase();
+
+      if (selectedStatus == 'ongoing' &&
+          selectedTripId.isNotEmpty) {
+        final progress =
+        await _loadOngoingTripProgress(
+          tripId: selectedTripId,
+          userId: user.id,
+        );
+
+        selected['_visited_count'] =
+            progress.visited;
+
+        selected['_total_places'] =
+            progress.total;
+
+        selected['_progress_value'] =
+            progress.value;
+      }
+
+      _featuredTrip =
+          HomeTripCardData(raw: selected);
+    } catch (e, st) {
+      debugPrint(
+        '[MainHome] loadFeaturedTrip error: $e\n$st',
+      );
+
+      _featuredTripError = e.toString();
       _featuredTrip = null;
     } finally {
       _featuredTripLoading = false;
       notifyListeners();
     }
+  }
+
+  Future<_HomeTripProgress>
+  _loadOngoingTripProgress({
+    required String tripId,
+    required String userId,
+  }) async {
+    try {
+      final dayRows = await _supabase
+          .from('itinerary_days')
+          .select('id')
+          .eq(
+        'trip_id',
+        tripId,
+      );
+
+      final dayIds =
+      (dayRows as List)
+          .whereType<Map>()
+          .map(
+            (row) =>
+        row['id']
+            ?.toString() ??
+            '',
+      )
+          .where(
+            (id) => id.isNotEmpty,
+      )
+          .toList();
+
+      if (dayIds.isEmpty) {
+        return const _HomeTripProgress(
+          visited: 0,
+          total: 0,
+        );
+      }
+
+      final itemRows = await _supabase
+          .from('itinerary_items')
+          .select('id, place_id')
+          .inFilter(
+        'itinerary_day_id',
+        dayIds,
+      );
+
+      final placeIds =
+      (itemRows as List)
+          .whereType<Map>()
+          .map(
+            (row) =>
+        row['place_id']
+            ?.toString() ??
+            '',
+      )
+          .where(
+            (id) => id.isNotEmpty,
+      )
+          .toSet();
+
+      final int total =
+          placeIds.length;
+
+      if (total == 0) {
+        return const _HomeTripProgress(
+          visited: 0,
+          total: 0,
+        );
+      }
+
+      final checkRows = await _supabase
+          .from('trip_checkins')
+          .select('place_id')
+          .eq(
+        'trip_id',
+        tripId,
+      )
+          .eq(
+        'user_id',
+        userId,
+      );
+
+      final visitedPlaceIds =
+      (checkRows as List)
+          .whereType<Map>()
+          .map(
+            (row) =>
+        row['place_id']
+            ?.toString() ??
+            '',
+      )
+          .where(
+            (id) =>
+        id.isNotEmpty &&
+            placeIds.contains(id),
+      )
+          .toSet();
+
+      return _HomeTripProgress(
+        visited:
+        visitedPlaceIds.length,
+        total: total,
+      );
+    } catch (e, st) {
+      debugPrint(
+        '[MainHome] progress error: $e\n$st',
+      );
+
+      return const _HomeTripProgress(
+        visited: 0,
+        total: 0,
+      );
+    }
+  }
+
+  int _compareTripRows(
+      Map<String, dynamic> a,
+      Map<String, dynamic> b,
+      ) {
+    final aStatus =
+    (a['trip_status'] ?? a['status'] ?? '')
+        .toString()
+        .toLowerCase();
+
+    final bStatus =
+    (b['trip_status'] ?? b['status'] ?? '')
+        .toString()
+        .toLowerCase();
+
+    final aPriority =
+    _statusPriority(aStatus);
+
+    final bPriority =
+    _statusPriority(bStatus);
+
+    if (aPriority != bPriority) {
+      return aPriority.compareTo(bPriority);
+    }
+
+    final aStart =
+    DateTime.tryParse(
+      a['start_date']?.toString() ?? '',
+    );
+
+    final bStart =
+    DateTime.tryParse(
+      b['start_date']?.toString() ?? '',
+    );
+
+    if (aStart != null &&
+        bStart != null) {
+      return aStart.compareTo(bStart);
+    }
+
+    if (aStart != null) return -1;
+    if (bStart != null) return 1;
+
+    final aCreated =
+    DateTime.tryParse(
+      a['created_at']?.toString() ?? '',
+    );
+
+    final bCreated =
+    DateTime.tryParse(
+      b['created_at']?.toString() ?? '',
+    );
+
+    if (aCreated != null &&
+        bCreated != null) {
+      return bCreated.compareTo(aCreated);
+    }
+
+    return 0;
   }
 
   static int _statusPriority(
@@ -219,6 +446,171 @@ class MainHomeController extends ChangeNotifier {
         return 99;
     }
   }
+
+  Future<String> _loadTripCoverImage(
+      String tripId,
+      ) async {
+    if (tripId.isEmpty) {
+      return '';
+    }
+
+    try {
+      final dayRows = await _supabase
+          .from('itinerary_days')
+          .select('id, day_number')
+          .eq(
+        'trip_id',
+        tripId,
+      )
+          .order(
+        'day_number',
+        ascending: true,
+      );
+
+      final days =
+      (dayRows as List)
+          .whereType<Map>()
+          .map(
+            (row) =>
+        Map<String, dynamic>.from(
+          row,
+        ),
+      )
+          .toList();
+
+      if (days.isEmpty) {
+        return '';
+      }
+
+      for (final day in days) {
+        final String dayId =
+            day['id']?.toString() ?? '';
+
+        if (dayId.isEmpty) {
+          continue;
+        }
+
+        final itemRows =
+        await _supabase
+            .from('itinerary_items')
+            .select(
+          'place_id, sequence_no',
+        )
+            .eq(
+          'itinerary_day_id',
+          dayId,
+        )
+            .order(
+          'sequence_no',
+          ascending: true,
+        );
+
+        final items =
+        (itemRows as List)
+            .whereType<Map>()
+            .map(
+              (row) =>
+          Map<String, dynamic>.from(
+            row,
+          ),
+        )
+            .toList();
+
+        for (final item in items) {
+          final String placeId =
+              item['place_id']
+                  ?.toString()
+                  .trim() ??
+                  '';
+
+          if (placeId.isEmpty) {
+            continue;
+          }
+
+          final place = await _supabase
+              .from('places')
+              .select(
+            'image_url, image_path',
+          )
+              .eq(
+            'id',
+            placeId,
+          )
+              .maybeSingle();
+
+          if (place == null) {
+            continue;
+          }
+
+          final String imageUrl =
+          (place['image_url'] ?? '')
+              .toString()
+              .trim();
+
+          if (_isHttpUrl(imageUrl)) {
+            return imageUrl;
+          }
+
+          String imagePath =
+          (place['image_path'] ?? '')
+              .toString()
+              .trim();
+
+          if (imagePath.isEmpty ||
+              imagePath.toLowerCase() ==
+                  'null') {
+            continue;
+          }
+
+          if (_isHttpUrl(imagePath)) {
+            return imagePath;
+          }
+
+          if (imagePath.startsWith(
+            'place-images/',
+          )) {
+            imagePath =
+                imagePath.substring(
+                  'place-images/'.length,
+                );
+          }
+
+          if (imagePath.isEmpty) {
+            continue;
+          }
+
+          return _supabase.storage
+              .from('place-images')
+              .getPublicUrl(
+            imagePath,
+          );
+        }
+      }
+
+      return '';
+    } catch (e) {
+      debugPrint(
+        '[MainHome] trip cover lookup skipped: $e',
+      );
+
+      return '';
+    }
+  }
+
+  bool _isHttpUrl(
+      String value,
+      ) {
+    return value.startsWith(
+      'http://',
+    ) ||
+        value.startsWith(
+          'https://',
+        );
+  }
+
+  // ============================================================
+  // NEARBY / MAP
+  // ============================================================
 
   Future<void> loadNearbyPlaces() async {
     _nearbyLoading = true;
@@ -303,16 +695,11 @@ class MainHomeController extends ChangeNotifier {
             _distanceLabel(
               distanceKm,
             ),
-            rating:
-            rating,
-            image:
-            image,
-            latitude:
-            latitude,
-            longitude:
-            longitude,
-            raw:
-            row,
+            rating: rating,
+            image: image,
+            latitude: latitude,
+            longitude: longitude,
+            raw: row,
           ),
         );
       }
@@ -347,8 +734,7 @@ class MainHomeController extends ChangeNotifier {
           result.take(40),
         );
     } catch (e) {
-      _nearbyError =
-          e.toString();
+      _nearbyError = e.toString();
     } finally {
       _nearbyLoading = false;
       notifyListeners();
@@ -363,8 +749,7 @@ class MainHomeController extends ChangeNotifier {
       return;
     }
 
-    _mapCategory =
-        category;
+    _mapCategory = category;
     notifyListeners();
   }
 
@@ -382,7 +767,7 @@ class MainHomeController extends ChangeNotifier {
     final double nextZoom =
     (camera.zoom + 1)
         .clamp(
-      11.0,
+      2.0,
       19.0,
     )
         .toDouble();
@@ -400,7 +785,7 @@ class MainHomeController extends ChangeNotifier {
     final double nextZoom =
     (camera.zoom - 1)
         .clamp(
-      11.0,
+      2.0,
       19.0,
     )
         .toDouble();
@@ -411,8 +796,7 @@ class MainHomeController extends ChangeNotifier {
     );
   }
 
-  Future<Position?>
-  _getPositionSafely() async {
+  Future<Position?> _getPositionSafely() async {
     try {
       final enabled =
       await Geolocator
@@ -436,8 +820,7 @@ class MainHomeController extends ChangeNotifier {
       if (permission ==
           LocationPermission.denied ||
           permission ==
-              LocationPermission
-                  .deniedForever) {
+              LocationPermission.deniedForever) {
         return null;
       }
 
@@ -448,9 +831,7 @@ class MainHomeController extends ChangeNotifier {
           accuracy:
           LocationAccuracy.high,
           timeLimit:
-          Duration(
-            seconds: 10,
-          ),
+          Duration(seconds: 10),
         ),
       );
     } catch (_) {
@@ -461,29 +842,22 @@ class MainHomeController extends ChangeNotifier {
   static String _categoryFor(
       Map<String, dynamic> row,
       ) {
-    if (row[
-    'is_food_destination'] ==
+    if (row['is_food_destination'] ==
         true) {
       return 'Food';
     }
 
     final type =
-    (row['place_type'] ??
-        '')
+    (row['place_type'] ?? '')
         .toString()
         .toLowerCase();
 
-    if (type.contains(
-        'station') ||
-        type.contains(
-            'transport') ||
-        type.contains(
-            'terminal') ||
-        type.contains(
-            'airport') ||
+    if (type.contains('station') ||
+        type.contains('transport') ||
+        type.contains('terminal') ||
+        type.contains('airport') ||
         type.contains('bus') ||
-        type.contains(
-            'ferry')) {
+        type.contains('ferry')) {
       return 'Transport';
     }
 
@@ -504,8 +878,7 @@ class MainHomeController extends ChangeNotifier {
     return '${km.toStringAsFixed(1)} km';
   }
 
-  static double?
-  _distanceFromLabel(
+  static double? _distanceFromLabel(
       String value,
       ) {
     final text =
@@ -514,10 +887,7 @@ class MainHomeController extends ChangeNotifier {
     if (text.endsWith('km')) {
       return double.tryParse(
         text
-            .replaceAll(
-          'km',
-          '',
-        )
+            .replaceAll('km', '')
             .trim(),
       );
     }
@@ -526,10 +896,7 @@ class MainHomeController extends ChangeNotifier {
       final metres =
       double.tryParse(
         text
-            .replaceAll(
-          'm',
-          '',
-        )
+            .replaceAll('m', '')
             .trim(),
       );
 
@@ -587,9 +954,7 @@ class MainHomeController extends ChangeNotifier {
         2 *
             math.atan2(
               math.sqrt(a),
-              math.sqrt(
-                1 - a,
-              ),
+              math.sqrt(1 - a),
             );
 
     return earthRadius * c;
