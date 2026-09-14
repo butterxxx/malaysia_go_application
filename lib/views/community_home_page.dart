@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -12,6 +14,7 @@ import 'travel_qna_page.dart';
 import 'friends_page.dart';
 import 'post_detail_page.dart';
 import 'edit_post_page.dart';
+import 'notifications_page.dart';
 
 class CommunityHomePage
     extends StatefulWidget {
@@ -63,6 +66,26 @@ class _CommunityHomePageState
       List<Map<String, dynamic>>>
   _postsFuture;
 
+  final TextEditingController
+  _searchController =
+  TextEditingController();
+
+  final FocusNode
+  _searchFocusNode =
+  FocusNode();
+
+  bool _isSearchingPosts = false;
+
+  String _searchKeyword = '';
+
+  Timer? _searchDebounce;
+
+  late Future<
+      List<Map<String, dynamic>>>
+  _searchPostsFuture;
+
+  int _unreadNotificationCount = 0;
+
   // =========================================================
   // INIT
   // =========================================================
@@ -73,6 +96,21 @@ class _CommunityHomePageState
 
     _postsFuture =
         _loadPosts();
+
+    _searchPostsFuture =
+        Future.value(
+          <Map<String, dynamic>>[],
+        );
+
+    _loadUnreadNotificationCount();
+  }
+
+  @override
+  void dispose() {
+    _searchDebounce?.cancel();
+    _searchController.dispose();
+    _searchFocusNode.dispose();
+    super.dispose();
   }
 
   // =========================================================
@@ -86,6 +124,9 @@ class _CommunityHomePageState
     return Scaffold(
       backgroundColor:
       Colors.white,
+
+      resizeToAvoidBottomInset:
+      false,
 
       extendBody: true,
 
@@ -124,35 +165,43 @@ class _CommunityHomePageState
                     children: [
                       _buildHeader(),
 
-                      Transform.translate(
-                        offset:
-                        const Offset(
-                          0,
-                          -18,
+                      if (_isSearchingPosts) ...[
+                        const SizedBox(
+                          height: 2,
                         ),
 
-                        child:
-                        _buildQuickActions(),
-                      ),
+                        _buildSearchPostFeed(),
+                      ] else ...[
+                        Transform.translate(
+                          offset:
+                          const Offset(
+                            0,
+                            -18,
+                          ),
 
-                      Transform.translate(
-                        offset:
-                        const Offset(
-                          0,
-                          -8,
+                          child:
+                          _buildQuickActions(),
                         ),
 
-                        child:
-                        _buildCreatePostBox(),
-                      ),
+                        Transform.translate(
+                          offset:
+                          const Offset(
+                            0,
+                            -8,
+                          ),
 
-                      _buildFeedTabs(),
+                          child:
+                          _buildCreatePostBox(),
+                        ),
 
-                      const SizedBox(
-                        height: 5,
-                      ),
+                        _buildFeedTabs(),
 
-                      _buildPostFeed(),
+                        const SizedBox(
+                          height: 5,
+                        ),
+
+                        _buildPostFeed(),
+                      ],
                     ],
                   ),
                 ),
@@ -175,6 +224,75 @@ class _CommunityHomePageState
   }
 
   // =========================================================
+  // NOTIFICATION BADGE
+  // =========================================================
+
+  Future<void> _loadUnreadNotificationCount() async {
+    final user =
+        supabase.auth.currentUser;
+
+    if (user == null) {
+      if (mounted) {
+        setState(() {
+          _unreadNotificationCount = 0;
+        });
+      }
+
+      return;
+    }
+
+    try {
+      final rows =
+      await supabase
+          .from('notifications')
+          .select(
+        'id',
+      )
+          .eq(
+        'recipient_user_id',
+        user.id,
+      )
+          .eq(
+        'is_read',
+        false,
+      );
+
+      if (!mounted) {
+        return;
+      }
+
+      setState(() {
+        _unreadNotificationCount =
+            rows.length;
+      });
+    } catch (_) {
+      if (!mounted) {
+        return;
+      }
+
+      setState(() {
+        _unreadNotificationCount = 0;
+      });
+    }
+  }
+
+  Future<void> _openNotifications() async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) =>
+        const NotificationsPage(),
+      ),
+    );
+
+    if (!mounted) {
+      return;
+    }
+
+    await _loadUnreadNotificationCount();
+  }
+
+  // =========================================================
   // REFRESH
   // =========================================================
 
@@ -188,6 +306,8 @@ class _CommunityHomePageState
     });
 
     await newFuture;
+
+    await _loadUnreadNotificationCount();
   }
 
   // =========================================================
@@ -549,6 +669,465 @@ class _CommunityHomePageState
   }
 
   // =========================================================
+  // POST SEARCH
+  // =========================================================
+
+  void _openPostSearch() {
+    setState(() {
+      _isSearchingPosts = true;
+    });
+
+    WidgetsBinding.instance
+        .addPostFrameCallback(
+          (_) {
+        if (!mounted) return;
+
+        _searchFocusNode
+            .requestFocus();
+      },
+    );
+  }
+
+  void _closePostSearch() {
+    _searchDebounce?.cancel();
+    _searchController.clear();
+    _searchFocusNode.unfocus();
+
+    setState(() {
+      _isSearchingPosts = false;
+      _searchKeyword = '';
+
+      _searchPostsFuture =
+          Future.value(
+            <Map<String, dynamic>>[],
+          );
+    });
+  }
+
+  void _clearPostSearch() {
+    _searchDebounce?.cancel();
+    _searchController.clear();
+
+    setState(() {
+      _searchKeyword = '';
+
+      _searchPostsFuture =
+          Future.value(
+            <Map<String, dynamic>>[],
+          );
+    });
+
+    WidgetsBinding.instance
+        .addPostFrameCallback(
+          (_) {
+        if (!mounted) return;
+
+        _searchFocusNode
+            .requestFocus();
+      },
+    );
+  }
+
+  void _onPostSearchChanged(
+      String value,
+      ) {
+    _searchDebounce?.cancel();
+
+    final keyword =
+    value.trim();
+
+    if (keyword.isEmpty) {
+      setState(() {
+        _searchKeyword = '';
+
+        _searchPostsFuture =
+            Future.value(
+              <Map<String, dynamic>>[],
+            );
+      });
+
+      return;
+    }
+
+    // Small delay so Supabase is not queried on every single keystroke.
+    _searchDebounce =
+        Timer(
+          const Duration(
+            milliseconds: 350,
+          ),
+              () {
+            if (!mounted) return;
+
+            final future =
+            _searchPostsByTitle(
+              keyword,
+            );
+
+            setState(() {
+              _searchKeyword =
+                  keyword;
+
+              _searchPostsFuture =
+                  future;
+            });
+          },
+        );
+  }
+
+  Future<void> _performPostSearch(
+      String rawKeyword,
+      ) async {
+    _searchDebounce?.cancel();
+
+    final keyword =
+    rawKeyword.trim();
+
+    if (keyword.isEmpty) {
+      _clearPostSearch();
+      return;
+    }
+
+    final future =
+    _searchPostsByTitle(
+      keyword,
+    );
+
+    setState(() {
+      _searchKeyword =
+          keyword;
+
+      _searchPostsFuture =
+          future;
+    });
+
+    await future;
+  }
+
+  Future<List<Map<String, dynamic>>>
+  _searchPostsByTitle(
+      String keyword,
+      ) async {
+    final user =
+        supabase.auth.currentUser;
+
+    if (user == null) {
+      return [];
+    }
+
+    final cleanKeyword =
+    keyword.trim();
+
+    if (cleanKeyword.isEmpty) {
+      return [];
+    }
+
+    // ---------------------------------------------------------
+    // LOAD FRIEND IDS
+    // ---------------------------------------------------------
+
+    final friendshipRows1 =
+    await supabase
+        .from('friendships')
+        .select(
+      'user_id_2',
+    )
+        .eq(
+      'user_id_1',
+      user.id,
+    );
+
+    final friendshipRows2 =
+    await supabase
+        .from('friendships')
+        .select(
+      'user_id_1',
+    )
+        .eq(
+      'user_id_2',
+      user.id,
+    );
+
+    final Set<String>
+    friendIds = {};
+
+    for (final row
+    in friendshipRows1) {
+      final id =
+      row['user_id_2']
+          ?.toString();
+
+      if (id != null &&
+          id.isNotEmpty) {
+        friendIds.add(id);
+      }
+    }
+
+    for (final row
+    in friendshipRows2) {
+      final id =
+      row['user_id_1']
+          ?.toString();
+
+      if (id != null &&
+          id.isNotEmpty) {
+        friendIds.add(id);
+      }
+    }
+
+    // ---------------------------------------------------------
+    // SEARCH PUBLIC POSTS BY TITLE
+    // ---------------------------------------------------------
+
+    final publicResponse =
+    await supabase
+        .from('posts')
+        .select('''
+          id,
+          user_id,
+          title,
+          content,
+          visibility,
+          created_at,
+          latitude,
+          longitude,
+          location_name,
+          allow_comments,
+          allow_sharing,
+          profiles(
+            full_name,
+            avatar_url
+          ),
+          post_media(
+            id,
+            media_url,
+            media_type,
+            created_at
+          ),
+          post_likes(count),
+          comments(count)
+        ''')
+        .eq(
+      'status',
+      'published',
+    )
+        .eq(
+      'is_deleted',
+      false,
+    )
+        .eq(
+      'visibility',
+      'public',
+    )
+        .ilike(
+      'title',
+      '%$cleanKeyword%',
+    )
+        .order(
+      'created_at',
+      ascending: false,
+    );
+
+    final List<Map<String, dynamic>>
+    posts =
+    List<Map<String, dynamic>>.from(
+      publicResponse,
+    );
+
+    // ---------------------------------------------------------
+    // SEARCH FRIEND-ONLY POSTS BY TITLE
+    // ---------------------------------------------------------
+
+    if (friendIds.isNotEmpty) {
+      final friendsResponse =
+      await supabase
+          .from('posts')
+          .select('''
+            id,
+            user_id,
+            title,
+            content,
+            visibility,
+            created_at,
+            latitude,
+            longitude,
+            location_name,
+            allow_comments,
+            allow_sharing,
+            profiles(
+              full_name,
+              avatar_url
+            ),
+            post_media(
+              id,
+              media_url,
+              media_type,
+              created_at
+            ),
+            post_likes(count),
+            comments(count)
+          ''')
+          .eq(
+        'status',
+        'published',
+      )
+          .eq(
+        'is_deleted',
+        false,
+      )
+          .eq(
+        'visibility',
+        'friends',
+      )
+          .inFilter(
+        'user_id',
+        friendIds.toList(),
+      )
+          .ilike(
+        'title',
+        '%$cleanKeyword%',
+      )
+          .order(
+        'created_at',
+        ascending: false,
+      );
+
+      posts.addAll(
+        List<Map<String, dynamic>>.from(
+          friendsResponse,
+        ),
+      );
+    }
+
+    // ---------------------------------------------------------
+    // INCLUDE CURRENT USER'S OWN FRIEND-ONLY POSTS
+    // ---------------------------------------------------------
+
+    final myFriendsOnlyResponse =
+    await supabase
+        .from('posts')
+        .select('''
+          id,
+          user_id,
+          title,
+          content,
+          visibility,
+          created_at,
+          latitude,
+          longitude,
+          location_name,
+          allow_comments,
+          allow_sharing,
+          profiles(
+            full_name,
+            avatar_url
+          ),
+          post_media(
+            id,
+            media_url,
+            media_type,
+            created_at
+          ),
+          post_likes(count),
+          comments(count)
+        ''')
+        .eq(
+      'status',
+      'published',
+    )
+        .eq(
+      'is_deleted',
+      false,
+    )
+        .eq(
+      'visibility',
+      'friends',
+    )
+        .eq(
+      'user_id',
+      user.id,
+    )
+        .ilike(
+      'title',
+      '%$cleanKeyword%',
+    )
+        .order(
+      'created_at',
+      ascending: false,
+    );
+
+    posts.addAll(
+      List<Map<String, dynamic>>.from(
+        myFriendsOnlyResponse,
+      ),
+    );
+
+    // ---------------------------------------------------------
+    // REMOVE DUPLICATES
+    // ---------------------------------------------------------
+
+    final Map<String, Map<String, dynamic>>
+    uniquePosts = {};
+
+    for (final post in posts) {
+      final id =
+      post['id']
+          ?.toString();
+
+      if (id == null ||
+          id.isEmpty) {
+        continue;
+      }
+
+      uniquePosts[id] =
+          post;
+    }
+
+    final result =
+    uniquePosts.values.toList();
+
+    // Search results are already matched by post title.
+    // Rank the matched posts by engagement:
+    // more likes first, then newer posts when likes are equal.
+    result.sort(
+          (a, b) {
+        final int aLikes =
+        _getPostLikeCount(
+          a,
+        );
+
+        final int bLikes =
+        _getPostLikeCount(
+          b,
+        );
+
+        final int likeCompare =
+        bLikes.compareTo(
+          aLikes,
+        );
+
+        if (likeCompare != 0) {
+          return likeCompare;
+        }
+
+        return _getPostCreatedAt(
+          b,
+        ).compareTo(
+          _getPostCreatedAt(
+            a,
+          ),
+        );
+      },
+    );
+
+    await _attachLikedState(
+      result,
+      user.id,
+    );
+
+    return result;
+  }
+
+  // =========================================================
   // HEADER
   // =========================================================
 
@@ -690,18 +1269,183 @@ class _CommunityHomePageState
             ),
           ),
 
-          Positioned(
-            right: 51,
-            top: 0,
+          if (!_isSearchingPosts)
+            Positioned(
+              right: 51,
+              top: 0,
 
-            child:
-            _circleHeaderButton(
-              icon:
-              Icons.search_rounded,
+              child:
+              _circleHeaderButton(
+                icon:
+                Icons.search_rounded,
 
-              onTap: () {},
+                onTap:
+                _openPostSearch,
+              ),
             ),
-          ),
+
+          if (_isSearchingPosts)
+            Positioned(
+              left: 58,
+              right: 51,
+              top: 0,
+
+              child:
+              AnimatedContainer(
+                duration:
+                const Duration(
+                  milliseconds: 200,
+                ),
+
+                height: 46,
+
+                decoration:
+                BoxDecoration(
+                  color:
+                  Colors.white,
+
+                  borderRadius:
+                  BorderRadius.circular(
+                    24,
+                  ),
+
+                  border:
+                  Border.all(
+                    color:
+                    const Color(
+                      0xFFE7EBF3,
+                    ),
+                  ),
+
+                  boxShadow:
+                  const [
+                    BoxShadow(
+                      color:
+                      Color(
+                        0x10000000,
+                      ),
+
+                      blurRadius:
+                      10,
+
+                      offset:
+                      Offset(
+                        0,
+                        4,
+                      ),
+                    ),
+                  ],
+                ),
+
+                child:
+                TextField(
+                  controller:
+                  _searchController,
+
+                  focusNode:
+                  _searchFocusNode,
+
+                  textInputAction:
+                  TextInputAction.search,
+
+                  onSubmitted:
+                  _performPostSearch,
+
+                  style:
+                  const TextStyle(
+                    color:
+                    navy,
+
+                    fontSize:
+                    12,
+                  ),
+
+                  decoration:
+                  InputDecoration(
+                    hintText:
+                    'Search posts...',
+
+                    hintStyle:
+                    const TextStyle(
+                      color:
+                      Color(
+                        0xFF9AA4B8,
+                      ),
+
+                      fontSize:
+                      11,
+                    ),
+
+                    border:
+                    InputBorder.none,
+
+                    isDense:
+                    true,
+
+                    contentPadding:
+                    const EdgeInsets
+                        .symmetric(
+                      vertical:
+                      14,
+                    ),
+
+                    prefixIcon:
+                    const Icon(
+                      Icons.search_rounded,
+
+                      color:
+                      primaryBlue,
+
+                      size:
+                      20,
+                    ),
+
+                    suffixIcon:
+                    IconButton(
+                      tooltip:
+                      _searchController
+                          .text
+                          .trim()
+                          .isEmpty
+                          ? 'Close search'
+                          : 'Clear search',
+
+                      onPressed:
+                          () {
+                        if (_searchController
+                            .text
+                            .trim()
+                            .isEmpty) {
+                          _closePostSearch();
+                        } else {
+                          _clearPostSearch();
+                        }
+                      },
+
+                      icon:
+                      const Icon(
+                        Icons.close_rounded,
+
+                        color:
+                        textGrey,
+
+                        size:
+                        19,
+                      ),
+                    ),
+                  ),
+
+                  onChanged:
+                      (value) {
+                    setState(() {});
+
+                    _onPostSearchChanged(
+                      value,
+                    );
+                  },
+                ),
+              ),
+            ),
 
           Positioned(
             right: 0,
@@ -716,53 +1460,62 @@ class _CommunityHomePageState
                   icon:
                   Icons.notifications_none_rounded,
 
-                  onTap: () {},
+                  onTap:
+                  _openNotifications,
                 ),
 
-                Positioned(
-                  right: -2,
-                  top: -4,
+                if (_unreadNotificationCount > 0)
+                  Positioned(
+                    right: -2,
+                    top: -4,
 
-                  child: Container(
-                    width: 19,
-                    height: 19,
-
-                    alignment:
-                    Alignment
-                        .center,
-
-                    decoration:
-                    const BoxDecoration(
-                      color:
-                      Color(
-                        0xFFFF4048,
+                    child: Container(
+                      constraints:
+                      const BoxConstraints(
+                        minWidth: 19,
+                        minHeight: 19,
                       ),
 
-                      shape:
-                      BoxShape
-                          .circle,
-                    ),
+                      padding:
+                      const EdgeInsets
+                          .symmetric(
+                        horizontal: 5,
+                      ),
 
-                    child:
-                    const Text(
-                      '2',
+                      alignment:
+                      Alignment.center,
 
-                      style:
-                      TextStyle(
+                      decoration:
+                      const BoxDecoration(
                         color:
-                        Colors
-                            .white,
+                        Color(
+                          0xFFFF4048,
+                        ),
 
-                        fontSize:
-                        9,
+                        shape:
+                        BoxShape.circle,
+                      ),
 
-                        fontWeight:
-                        FontWeight
-                            .w800,
+                      child:
+                      Text(
+                        _unreadNotificationCount >
+                            99
+                            ? '99+'
+                            : '$_unreadNotificationCount',
+
+                        style:
+                        const TextStyle(
+                          color:
+                          Colors.white,
+
+                          fontSize: 9,
+
+                          fontWeight:
+                          FontWeight.w800,
+                        ),
                       ),
                     ),
                   ),
-                ),
               ],
             ),
           ),
@@ -1597,6 +2350,430 @@ class _CommunityHomePageState
 
 
   // =========================================================
+  // SEARCH POST FEED
+  // =========================================================
+
+  Widget _buildSearchPostFeed() {
+    if (_searchKeyword.isEmpty) {
+      return Padding(
+        padding:
+        const EdgeInsets.fromLTRB(
+          12,
+          18,
+          12,
+          40,
+        ),
+
+        child:
+        Center(
+          child:
+          Column(
+            mainAxisSize:
+            MainAxisSize.min,
+
+            children: [
+              const Icon(
+                Icons.search_rounded,
+
+                size: 48,
+
+                color:
+                Color(
+                  0xFFB6C1D4,
+                ),
+              ),
+
+              const SizedBox(
+                height: 12,
+              ),
+
+              const Text(
+                'Search Community Posts',
+
+                textAlign:
+                TextAlign.center,
+
+                style:
+                TextStyle(
+                  color:
+                  navy,
+
+                  fontSize: 15,
+
+                  fontWeight:
+                  FontWeight.w800,
+                ),
+              ),
+
+              const SizedBox(
+                height: 6,
+              ),
+
+              const Text(
+                'Start typing a post title to see matching posts.',
+
+                textAlign:
+                TextAlign.center,
+
+                style:
+                TextStyle(
+                  color:
+                  textGrey,
+
+                  fontSize: 10.5,
+
+                  height: 1.45,
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    return FutureBuilder<
+        List<Map<String, dynamic>>>(
+      future:
+      _searchPostsFuture,
+
+      builder:
+          (context, snapshot) {
+        if (snapshot.connectionState ==
+            ConnectionState.waiting) {
+          return const Padding(
+            padding:
+            EdgeInsets.symmetric(
+              vertical: 55,
+            ),
+
+            child:
+            Center(
+              child:
+              CircularProgressIndicator(
+                color:
+                primaryBlue,
+              ),
+            ),
+          );
+        }
+
+        if (snapshot.hasError) {
+          return Padding(
+            padding:
+            const EdgeInsets.symmetric(
+              vertical: 45,
+              horizontal: 18,
+            ),
+
+            child:
+            Center(
+              child:
+              Text(
+                'Unable to search posts.\n'
+                    '${snapshot.error}',
+
+                textAlign:
+                TextAlign.center,
+
+                style:
+                const TextStyle(
+                  color:
+                  textGrey,
+
+                  fontSize: 11,
+                ),
+              ),
+            ),
+          );
+        }
+
+        final posts =
+            snapshot.data ??
+                <Map<String, dynamic>>[];
+
+        if (posts.isEmpty) {
+          return Padding(
+            padding:
+            const EdgeInsets.fromLTRB(
+              12,
+              24,
+              12,
+              45,
+            ),
+
+            child:
+            Center(
+              child:
+              Column(
+                mainAxisSize:
+                MainAxisSize.min,
+
+                children: [
+                  const Icon(
+                    Icons.article_outlined,
+
+                    size: 50,
+
+                    color:
+                    Color(
+                      0xFFB6C1D4,
+                    ),
+                  ),
+
+                  const SizedBox(
+                    height: 12,
+                  ),
+
+                  Text(
+                    'No posts found for '
+                        '"$_searchKeyword".',
+
+                    textAlign:
+                    TextAlign.center,
+
+                    style:
+                    const TextStyle(
+                      color:
+                      navy,
+
+                      fontSize: 13,
+
+                      fontWeight:
+                      FontWeight.w700,
+                    ),
+                  ),
+
+                  const SizedBox(
+                    height: 5,
+                  ),
+
+                  const Text(
+                    'Try another post title.',
+
+                    textAlign:
+                    TextAlign.center,
+
+                    style:
+                    TextStyle(
+                      color:
+                      textGrey,
+
+                      fontSize: 10,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        }
+
+        return Column(
+          crossAxisAlignment:
+          CrossAxisAlignment.start,
+
+          children: [
+            Padding(
+              padding:
+              const EdgeInsets.fromLTRB(
+                2,
+                4,
+                2,
+                12,
+              ),
+
+              child:
+              Row(
+                children: [
+                  const Text(
+                    'Search Results',
+
+                    style:
+                    TextStyle(
+                      color:
+                      navy,
+
+                      fontSize: 15,
+
+                      fontWeight:
+                      FontWeight.w800,
+                    ),
+                  ),
+
+                  const Spacer(),
+
+                  Text(
+                    '${posts.length} '
+                        '${posts.length == 1 ? 'post' : 'posts'}',
+
+                    style:
+                    const TextStyle(
+                      color:
+                      textGrey,
+
+                      fontSize: 10,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+
+            ListView.separated(
+              shrinkWrap: true,
+
+              physics:
+              const NeverScrollableScrollPhysics(),
+
+              itemCount:
+              posts.length,
+
+              separatorBuilder:
+                  (_, __) =>
+              const SizedBox(
+                height: 12,
+              ),
+
+              itemBuilder:
+                  (_, index) {
+                final post =
+                posts[index];
+
+                final currentUserId =
+                    supabase
+                        .auth
+                        .currentUser
+                        ?.id;
+
+                final bool isOwnPost =
+                    currentUserId !=
+                        null &&
+                        post['user_id']
+                            ?.toString() ==
+                            currentUserId;
+
+                final postId =
+                post['id']
+                    .toString();
+
+                return _PostCard(
+                  post: post,
+
+                  isOwnPost:
+                  isOwnPost,
+
+                  onLike:
+                      () async {
+                    await _toggleLike(
+                      postId,
+                    );
+
+                    if (!mounted) {
+                      return;
+                    }
+
+                    setState(() {
+                      _searchPostsFuture =
+                          _searchPostsByTitle(
+                            _searchKeyword,
+                          );
+                    });
+                  },
+
+                  onTap:
+                      () async {
+                    await _openPostDetail(
+                      postId,
+                    );
+
+                    if (!mounted ||
+                        _searchKeyword
+                            .isEmpty) {
+                      return;
+                    }
+
+                    setState(() {
+                      _searchPostsFuture =
+                          _searchPostsByTitle(
+                            _searchKeyword,
+                          );
+                    });
+                  },
+
+                  onComment:
+                      () async {
+                    await _openPostDetail(
+                      postId,
+                    );
+
+                    if (!mounted ||
+                        _searchKeyword
+                            .isEmpty) {
+                      return;
+                    }
+
+                    setState(() {
+                      _searchPostsFuture =
+                          _searchPostsByTitle(
+                            _searchKeyword,
+                          );
+                    });
+                  },
+
+                  onShare:
+                      () async {
+                    await _sharePost(
+                      post,
+                    );
+                  },
+
+                  onEdit:
+                      () async {
+                    await _editPost(
+                      post,
+                    );
+
+                    if (!mounted ||
+                        _searchKeyword
+                            .isEmpty) {
+                      return;
+                    }
+
+                    setState(() {
+                      _searchPostsFuture =
+                          _searchPostsByTitle(
+                            _searchKeyword,
+                          );
+                    });
+                  },
+
+                  onDelete:
+                      () async {
+                    await _deletePost(
+                      post,
+                    );
+
+                    if (!mounted ||
+                        _searchKeyword
+                            .isEmpty) {
+                      return;
+                    }
+
+                    setState(() {
+                      _searchPostsFuture =
+                          _searchPostsByTitle(
+                            _searchKeyword,
+                          );
+                    });
+                  },
+                );
+              },
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  // =========================================================
   // POST FEED
   // =========================================================
 
@@ -2365,45 +3542,10 @@ class _CommunityHomePageState
   Future<void> _toggleLike(
       String postId,
       ) async {
-    final user =
-        supabase.auth.currentUser;
-
-    if (user == null) {
-      return;
-    }
-
-    final existing =
-    await supabase
-        .from('post_likes')
-        .select('id')
-        .eq(
-      'post_id',
+    await postDetailController
+        .toggleLike(
       postId,
-    )
-        .eq(
-      'user_id',
-      user.id,
-    )
-        .maybeSingle();
-
-    if (existing == null) {
-      await supabase
-          .from('post_likes')
-          .insert({
-        'post_id':
-        postId,
-        'user_id':
-        user.id,
-      });
-    } else {
-      await supabase
-          .from('post_likes')
-          .delete()
-          .eq(
-        'id',
-        existing['id'],
-      );
-    }
+    );
   }
 
   BoxDecoration _cardDecoration() {

@@ -100,6 +100,127 @@ class TripCollaborationService {
     return user;
   }
 
+  // =========================================================
+  // NOTIFICATION HELPERS
+  // =========================================================
+
+  Future<String> _getUserDisplayName(
+      String userId,
+      ) async {
+    final profile =
+    await supabase
+        .from('profiles')
+        .select(
+      'full_name',
+    )
+        .eq(
+      'id',
+      userId,
+    )
+        .maybeSingle();
+
+    final name =
+    profile?['full_name']
+        ?.toString()
+        .trim();
+
+    if (name == null ||
+        name.isEmpty) {
+      return 'A tourist';
+    }
+
+    return name;
+  }
+
+  String _tripDisplayNameFromMap(
+      Map<String, dynamic> trip,
+      ) {
+    final values = [
+      trip['trip_name'],
+      trip['name'],
+      trip['title'],
+    ];
+
+    for (final value in values) {
+      final text =
+      value?.toString().trim();
+
+      if (text != null &&
+          text.isNotEmpty) {
+        return text;
+      }
+    }
+
+    return 'the shared trip';
+  }
+
+  Future<Map<String, dynamic>?>
+  _getTrip(
+      String tripId,
+      ) async {
+    final row =
+    await supabase
+        .from('trips')
+        .select()
+        .eq(
+      'id',
+      tripId,
+    )
+        .maybeSingle();
+
+    if (row == null) {
+      return null;
+    }
+
+    return Map<String, dynamic>.from(
+      row,
+    );
+  }
+
+  Future<void> _createNotification({
+    required String recipientUserId,
+    required String actorUserId,
+    required String notificationType,
+    required String title,
+    required String message,
+    required String referenceId,
+  }) async {
+    if (recipientUserId ==
+        actorUserId) {
+      return;
+    }
+
+    try {
+      await supabase
+          .from('notifications')
+          .insert({
+        'recipient_user_id':
+        recipientUserId,
+        'actor_user_id':
+        actorUserId,
+        'notification_type':
+        notificationType,
+        'title':
+        title,
+        'message':
+        message,
+        'reference_id':
+        referenceId,
+        'is_read':
+        false,
+      });
+    } on PostgrestException catch (e) {
+      // 23505 = unique violation.
+      //
+      // post_like / trip_joined use partial unique indexes.
+      // If an accidental repeated request reaches this point,
+      // do not break the already successful trip action.
+      if (e.code != '23505') {
+        rethrow;
+      }
+    }
+  }
+
   // IMPORTANT:
   // The trip owner is stored in trips.user_id.
   // Do NOT insert the owner into trip_members.
@@ -267,20 +388,13 @@ class TripCollaborationService {
     }
 
     // ---------------------------------------------------------
-    // 2. CHECK TRIP OWNER
+    // 2. GET TRIP / CHECK OWNER
     // ---------------------------------------------------------
 
     final trip =
-    await supabase
-        .from('trips')
-        .select(
-      'id, user_id',
-    )
-        .eq(
-      'id',
+    await _getTrip(
       tripId,
-    )
-        .maybeSingle();
+    );
 
     if (trip == null) {
       throw StateError(
@@ -293,6 +407,12 @@ class TripCollaborationService {
             ?.toString() ??
             '';
 
+    if (ownerId.isEmpty) {
+      throw StateError(
+        'Trip owner not found.',
+      );
+    }
+
     if (ownerId == user.id) {
       throw StateError(
         'You are already the owner of this trip.',
@@ -300,7 +420,7 @@ class TripCollaborationService {
     }
 
     // ---------------------------------------------------------
-    // 3. CHECK WHETHER CURRENT USER ALREADY JOINED
+    // 3. PREVENT AN EXISTING MEMBER FROM JOINING AGAIN
     // ---------------------------------------------------------
 
     final existingMember =
@@ -326,7 +446,12 @@ class TripCollaborationService {
     }
 
     // ---------------------------------------------------------
-    // 4. CALL YOUR EXISTING RPC
+    // 4. CALL EXISTING RPC
+    //
+    // This same method is used by:
+    // - manually entered Trip Code
+    // - camera QR
+    // - QR image from Gallery
     // ---------------------------------------------------------
 
     final result =
@@ -336,6 +461,40 @@ class TripCollaborationService {
         'p_code':
         code,
       },
+    );
+
+    // ---------------------------------------------------------
+    // 5. NOTIFY TRIP OWNER
+    // ---------------------------------------------------------
+
+    final memberName =
+    await _getUserDisplayName(
+      user.id,
+    );
+
+    final tripName =
+    _tripDisplayNameFromMap(
+      trip,
+    );
+
+    await _createNotification(
+      recipientUserId:
+      ownerId,
+
+      actorUserId:
+      user.id,
+
+      notificationType:
+      'trip_joined',
+
+      title:
+      'New Trip Collaborator',
+
+      message:
+      '$memberName joined $tripName.',
+
+      referenceId:
+      tripId,
     );
 
     return result?.toString() ?? '';
@@ -379,8 +538,17 @@ class TripCollaborationService {
     required String friendUserId,
     String role = 'editor',
   }) async {
-    _user;
+    final user =
+        _user;
 
+    if (friendUserId ==
+        user.id) {
+      throw StateError(
+        'You cannot invite yourself to your own trip.',
+      );
+    }
+
+    // Existing RPC creates the pending invitation.
     await supabase.rpc(
       'invite_friend_to_trip',
       params: {
@@ -391,6 +559,47 @@ class TripCollaborationService {
         'p_role':
         role,
       },
+    );
+
+    // ---------------------------------------------------------
+    // NOTIFY INVITED FRIEND
+    // ---------------------------------------------------------
+
+    final ownerName =
+    await _getUserDisplayName(
+      user.id,
+    );
+
+    final trip =
+    await _getTrip(
+      tripId,
+    );
+
+    final tripName =
+    trip == null
+        ? 'the shared trip'
+        : _tripDisplayNameFromMap(
+      trip,
+    );
+
+    await _createNotification(
+      recipientUserId:
+      friendUserId,
+
+      actorUserId:
+      user.id,
+
+      notificationType:
+      'trip_invite',
+
+      title:
+      'Trip Invitation',
+
+      message:
+      '$ownerName invited you to collaborate on $tripName.',
+
+      referenceId:
+      tripId,
     );
   }
 
@@ -445,7 +654,27 @@ class TripCollaborationService {
     required String inviteId,
     required bool accept,
   }) async {
-    _user;
+    final user =
+        _user;
+
+    // We only need trip details when the invitation is accepted.
+    PendingTripFriendInvite?
+    pendingInvite;
+
+    if (accept) {
+      final pendingInvites =
+      await loadMyPendingInvites();
+
+      for (final item
+      in pendingInvites) {
+        if (item.inviteId ==
+            inviteId) {
+          pendingInvite =
+              item;
+          break;
+        }
+      }
+    }
 
     final result =
     await supabase.rpc(
@@ -457,6 +686,65 @@ class TripCollaborationService {
         accept,
       },
     );
+
+    // Decline does not create a notification.
+    if (!accept ||
+        pendingInvite == null) {
+      return result?.toString() ?? '';
+    }
+
+    // ---------------------------------------------------------
+    // INVITEE ACCEPTED -> NOTIFY TRIP OWNER
+    // ---------------------------------------------------------
+
+    final trip =
+    await _getTrip(
+      pendingInvite.tripId,
+    );
+
+    if (trip != null) {
+      final ownerId =
+          trip['user_id']
+              ?.toString() ??
+              '';
+
+      if (ownerId.isNotEmpty &&
+          ownerId != user.id) {
+        final memberName =
+        await _getUserDisplayName(
+          user.id,
+        );
+
+        final tripName =
+        pendingInvite.tripName
+            .trim()
+            .isNotEmpty
+            ? pendingInvite.tripName
+            : _tripDisplayNameFromMap(
+          trip,
+        );
+
+        await _createNotification(
+          recipientUserId:
+          ownerId,
+
+          actorUserId:
+          user.id,
+
+          notificationType:
+          'trip_joined',
+
+          title:
+          'New Trip Collaborator',
+
+          message:
+          '$memberName accepted your invitation and joined $tripName.',
+
+          referenceId:
+          pendingInvite.tripId,
+        );
+      }
+    }
 
     return result?.toString() ?? '';
   }
