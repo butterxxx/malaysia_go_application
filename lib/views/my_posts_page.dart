@@ -3,7 +3,7 @@ import 'package:video_player/video_player.dart';
 
 import '../controllers/my_posts_controller.dart';
 import '../models/post_model.dart';
-import '../widgets/bottom_navbar.dart';
+import 'post_detail_page.dart';
 
 class MyPostsPage
     extends StatefulWidget {
@@ -20,6 +20,9 @@ class _MyPostsPageState
     extends State<MyPostsPage> {
   final MyPostsController controller =
   MyPostsController();
+
+  static const Color deepBlue =
+  Color(0xFF064A86);
 
   static const Color navy =
   Color(0xFF07156B);
@@ -126,11 +129,7 @@ class _MyPostsPageState
       backgroundColor:
       Colors.white,
 
-      extendBody: true,
-
       body: SafeArea(
-        bottom: false,
-
         child: Stack(
           children: [
             Positioned.fill(
@@ -172,7 +171,7 @@ class _MyPostsPageState
                         16,
                         0,
                         16,
-                        125,
+                        24,
                       ),
 
                       sliver:
@@ -183,19 +182,6 @@ class _MyPostsPageState
               ),
             ),
 
-            // =================================================
-            // SAME BOTTOM NAV AS COMMUNITY
-            // =================================================
-
-            const Align(
-              alignment:
-              Alignment.bottomCenter,
-
-              child:
-              MalaysiaGoBottomNavBar(
-                currentIndex: 3,
-              ),
-            ),
           ],
         ),
       ),
@@ -208,20 +194,17 @@ class _MyPostsPageState
 
   Widget _buildHeader() {
     return SizedBox(
-      height: 88,
-
+      height: 90,
+      width: double.infinity,
       child: Stack(
-        alignment:
-        Alignment.center,
-
         children: [
-          const Center(
+          const Align(
+            alignment: Alignment.center,
             child: Text(
               'My Posts',
-
               style: TextStyle(
                 color: navy,
-                fontSize: 24,
+                fontSize: 23,
                 fontWeight:
                 FontWeight.w800,
               ),
@@ -230,48 +213,40 @@ class _MyPostsPageState
 
           Positioned(
             left: 16,
-
-            child: Material(
-              color: Colors.white,
-
-              elevation: 2,
-
-              shadowColor:
-              const Color(
-                0x18000000,
+            top: 22,
+            child: Container(
+              width: 46,
+              height: 46,
+              decoration: BoxDecoration(
+                color: Colors.white,
+                shape: BoxShape.circle,
+                boxShadow: [
+                  BoxShadow(
+                    color:
+                    Colors.black.withValues(
+                      alpha: 0.07,
+                    ),
+                    blurRadius: 10,
+                    offset: const Offset(
+                      0,
+                      4,
+                    ),
+                  ),
+                ],
               ),
-
-              shape:
-              const CircleBorder(),
-
-              child: InkWell(
-                onTap: () {
-                  Navigator.pop(
+              child: IconButton(
+                onPressed: () {
+                  Navigator.maybePop(
                     context,
                   );
                 },
-
-                customBorder:
-                const CircleBorder(),
-
-                child:
-                const SizedBox(
-                  width: 46,
-                  height: 46,
-
-                  child: Icon(
-                    Icons
-                        .arrow_back_ios_new_rounded,
-
-                    color: navy,
-                    size: 20,
-                  ),
+                icon: const Icon(
+                  Icons.arrow_back_rounded,
+                  color: deepBlue,
                 ),
               ),
             ),
           ),
-
-          // NO HAMBURGER / MORE ICON
         ],
       ),
     );
@@ -584,48 +559,24 @@ class _MyPostsPageState
         post.hasPhotos;
 
     return InkWell(
-      onTap: () {
-        // Later:
-        // Navigator.push to ViewPostPage
+      onTap: () async {
+        final changed =
+        await Navigator.push<bool>(
+          context,
+          MaterialPageRoute(
+            builder: (_) =>
+                PostDetailPage(
+                  postId:
+                  post.postId!,
+                ),
+          ),
+        );
 
-        if (hasVideo &&
-            post.video != null) {
-          Navigator.push(
-            context,
+        if (!mounted) return;
 
-            MaterialPageRoute(
-              builder: (_) =>
-                  _MyPostVideoPreviewPage(
-                    videoUrl:
-                    post.video!
-                        .mediaUrl,
-                  ),
-            ),
-          );
-
-          return;
-        }
-
-        if (hasPhoto) {
-          Navigator.push(
-            context,
-
-            MaterialPageRoute(
-              builder: (_) =>
-                  _MyPostPhotoPreviewPage(
-                    urls: post.photos
-                        .map(
-                          (photo) =>
-                      photo.mediaUrl,
-                    )
-                        .toList(),
-
-                    initialIndex:
-                    0,
-                  ),
-            ),
-          );
-        }
+        // Refresh after returning from Post Detail.
+        // This also updates the grid if the post was edited/deleted.
+        await _refresh();
       },
 
       borderRadius:
@@ -687,6 +638,10 @@ class _MyPostsPageState
                 post.video !=
                     null)
               _VideoThumbnail(
+                key: ValueKey(
+                  post.video!
+                      .mediaUrl,
+                ),
                 videoUrl:
                 post.video!
                     .mediaUrl,
@@ -797,11 +752,12 @@ class _MyPostsPageState
                     .start,
 
                 children: [
-                  if (post.content
-                      .trim()
-                      .isNotEmpty)
+                  if ((hasPhoto || hasVideo) &&
+                      post.title
+                          .trim()
+                          .isNotEmpty)
                     Text(
-                      post.content,
+                      post.title,
 
                       maxLines: 2,
 
@@ -815,14 +771,14 @@ class _MyPostsPageState
                         Colors.white,
 
                         fontSize:
-                        10,
+                        11,
 
                         height:
                         1.3,
 
                         fontWeight:
                         FontWeight
-                            .w600,
+                            .w700,
                       ),
                     ),
 
@@ -946,9 +902,9 @@ class _MyPostsPageState
       ),
 
       child: Text(
-        post.content,
+        post.title,
 
-        maxLines: 7,
+        maxLines: 5,
 
         overflow:
         TextOverflow.ellipsis,
@@ -960,12 +916,12 @@ class _MyPostsPageState
         const TextStyle(
           color: navy,
 
-          fontSize: 12,
+          fontSize: 14,
 
-          height: 1.45,
+          height: 1.4,
 
           fontWeight:
-          FontWeight.w600,
+          FontWeight.w700,
         ),
       ),
     );
@@ -1127,6 +1083,7 @@ class _VideoThumbnail
   final String videoUrl;
 
   const _VideoThumbnail({
+    super.key,
     required this.videoUrl,
   });
 
@@ -1143,54 +1100,164 @@ class _VideoThumbnailState
 
   bool initialized = false;
   bool failed = false;
+  bool _isRestarting = false;
 
   @override
   void initState() {
     super.initState();
-
     _initialize();
+  }
+
+  @override
+  void didUpdateWidget(
+      covariant _VideoThumbnail oldWidget,
+      ) {
+    super.didUpdateWidget(oldWidget);
+
+    if (oldWidget.videoUrl !=
+        widget.videoUrl) {
+      _disposeCurrentController();
+      _initialize();
+    }
   }
 
   Future<void> _initialize() async {
     try {
       final controller =
-      VideoPlayerController
-          .networkUrl(
-        Uri.parse(
-          widget.videoUrl,
+      VideoPlayerController.networkUrl(
+        Uri.parse(widget.videoUrl),
+
+        // IMPORTANT:
+        // Allow multiple video_player instances to play at the same time.
+        // Without this, Android audio focus can cause only one video
+        // controller to remain actively playing.
+        videoPlayerOptions:
+        VideoPlayerOptions(
+          mixWithOthers: true,
         ),
       );
 
-      videoController =
-          controller;
+      videoController = controller;
 
-      await controller
-          .initialize();
-
-      await controller.seekTo(
-        const Duration(
-          milliseconds: 400,
-        ),
+      controller.addListener(
+        _videoListener,
       );
 
-      if (!mounted) return;
+      await controller.initialize();
+
+      await controller.setLooping(
+        true,
+      );
+
+      await controller.setVolume(
+        0.0,
+      );
+
+      await controller.play();
+
+      if (!mounted) {
+        controller.removeListener(
+          _videoListener,
+        );
+        await controller.dispose();
+        return;
+      }
 
       setState(() {
         initialized = true;
+        failed = false;
       });
     } catch (_) {
       if (!mounted) return;
 
       setState(() {
         failed = true;
+        initialized = false;
       });
+    }
+  }
+
+  void _videoListener() {
+    final controller =
+        videoController;
+
+    if (controller == null ||
+        !controller.value.isInitialized ||
+        _isRestarting) {
+      return;
+    }
+
+    final duration =
+        controller.value.duration;
+    final position =
+        controller.value.position;
+
+    if (duration <= Duration.zero) {
+      return;
+    }
+
+    if (position >=
+        duration -
+            const Duration(
+              milliseconds: 120,
+            )) {
+      _restartVideo();
+    }
+  }
+
+  Future<void> _restartVideo() async {
+    final controller =
+        videoController;
+
+    if (controller == null ||
+        _isRestarting) {
+      return;
+    }
+
+    _isRestarting = true;
+
+    try {
+      await controller.seekTo(
+        Duration.zero,
+      );
+
+      await controller.play();
+    } catch (_) {
+      // Ignore one restart failure.
+    } finally {
+      _isRestarting = false;
+    }
+  }
+
+  Future<void> _disposeCurrentController() async {
+    final controller =
+        videoController;
+
+    videoController = null;
+
+    if (controller != null) {
+      controller.removeListener(
+        _videoListener,
+      );
+
+      await controller.dispose();
     }
   }
 
   @override
   void dispose() {
-    videoController
-        ?.dispose();
+    final controller =
+        videoController;
+
+    if (controller != null) {
+      controller.removeListener(
+        _videoListener,
+      );
+
+      controller.dispose();
+    }
+
+    videoController = null;
 
     super.dispose();
   }
@@ -1208,19 +1275,15 @@ class _VideoThumbnailState
         const Color(
           0xFF1A1A1A,
         ),
-
         alignment:
         Alignment.center,
-
         child:
         const Icon(
-          Icons
-              .videocam_rounded,
-
+          Icons.videocam_rounded,
           color:
           Colors.white70,
-
-          size: 38,
+          size:
+          38,
         ),
       );
     }
@@ -1230,20 +1293,18 @@ class _VideoThumbnailState
       return Container(
         color:
         Colors.black,
-
         alignment:
         Alignment.center,
-
         child:
         const SizedBox(
-          width: 20,
-          height: 20,
-
+          width:
+          20,
+          height:
+          20,
           child:
           CircularProgressIndicator(
             strokeWidth:
             2,
-
             color:
             Colors.white,
           ),
@@ -1254,24 +1315,22 @@ class _VideoThumbnailState
     return FittedBox(
       fit:
       BoxFit.cover,
-
       clipBehavior:
       Clip.hardEdge,
-
-      child: SizedBox(
+      child:
+      SizedBox(
         width:
         controller
             .value
             .size
             .width,
-
         height:
         controller
             .value
             .size
             .height,
-
-        child: VideoPlayer(
+        child:
+        VideoPlayer(
           controller,
         ),
       ),
@@ -1472,6 +1531,10 @@ class _MyPostVideoPreviewPageState
           .networkUrl(
         Uri.parse(
           widget.videoUrl,
+        ),
+        videoPlayerOptions:
+        VideoPlayerOptions(
+          mixWithOthers: true,
         ),
       );
 

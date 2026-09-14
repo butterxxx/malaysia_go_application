@@ -1,9 +1,12 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:geolocator/geolocator.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:video_player/video_player.dart';
 
 import '../controllers/post_controller.dart';
+import 'post_preview_page.dart';
 
 class CreatePostPage
     extends StatefulWidget {
@@ -22,6 +25,10 @@ class _CreatePostPageState
   final CreatePostController
   controller =
   CreatePostController();
+
+  final TextEditingController
+  titleController =
+  TextEditingController();
 
   final TextEditingController
   contentController =
@@ -58,6 +65,7 @@ class _CreatePostPageState
 
   @override
   void dispose() {
+    titleController.dispose();
     contentController.dispose();
 
     super.dispose();
@@ -153,6 +161,12 @@ class _CreatePostPageState
                 height: 18,
               ),
 
+              _buildTitleSection(),
+
+              const SizedBox(
+                height: 16,
+              ),
+
               _buildContentSection(),
 
               const SizedBox(
@@ -163,12 +177,6 @@ class _CreatePostPageState
 
               const SizedBox(
                 height: 16,
-              ),
-
-              _buildLocationSection(),
-
-              const SizedBox(
-                height: 14,
               ),
 
               _buildVisibilitySection(),
@@ -224,32 +232,34 @@ class _CreatePostPageState
             alignment:
             Alignment.centerLeft,
 
-            child: Material(
-              color: Colors.white,
-              elevation: 2,
-              shape:
-              const CircleBorder(),
-
-              child: InkWell(
-                customBorder:
-                const CircleBorder(),
-
-                onTap: () {
-                  Navigator.of(
-                    context,
-                  ).maybePop();
-                },
-
-                child:
-                const SizedBox(
-                  width: 44,
-                  height: 44,
-
-                  child: Icon(
-                    Icons
-                        .arrow_back_ios_new_rounded,
-                    color: navy,
-                    size: 19,
+            child: Container(
+              width: 46,
+              height: 46,
+              decoration: const BoxDecoration(
+                color: Colors.white,
+                shape: BoxShape.circle,
+                boxShadow: [
+                  BoxShadow(
+                    color: Color(0x14000000),
+                    blurRadius: 10,
+                    offset: Offset(0, 3),
+                  ),
+                ],
+              ),
+              child: Material(
+                color: Colors.transparent,
+                shape: const CircleBorder(),
+                child: InkWell(
+                  customBorder: const CircleBorder(),
+                  onTap: () {
+                    Navigator.of(context).maybePop();
+                  },
+                  child: const Center(
+                    child: Icon(
+                      Icons.arrow_back_rounded,
+                      color: Color(0xFF064A86),
+                      size: 24,
+                    ),
                   ),
                 ),
               ),
@@ -262,8 +272,74 @@ class _CreatePostPageState
 
             child: TextButton(
               onPressed: () {
-                _showMessage(
-                  'Preview',
+                controller.setTitle(
+                  titleController.text,
+                );
+
+                controller.setContent(
+                  contentController.text,
+                );
+
+                final titleError =
+                controller.validateTitle(
+                  titleController.text,
+                );
+
+                if (titleError != null) {
+                  _showMessage(
+                    titleError,
+                  );
+                  return;
+                }
+
+                final contentError =
+                controller.validateContent(
+                  contentController.text,
+                );
+
+                if (contentError != null) {
+                  _showMessage(
+                    contentError,
+                  );
+                  return;
+                }
+
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) =>
+                        PostPreviewPage(
+                          fullName:
+                          fullName,
+                          avatarUrl:
+                          avatarUrl,
+                          title:
+                          titleController
+                              .text
+                              .trim(),
+                          content:
+                          contentController
+                              .text
+                              .trim(),
+                          visibility:
+                          controller
+                              .visibility,
+                          allowComments:
+                          controller
+                              .allowComments,
+                          allowSharing:
+                          controller
+                              .allowSharing,
+                          photos:
+                          List.of(
+                            controller
+                                .selectedPhotos,
+                          ),
+                          video:
+                          controller
+                              .selectedVideo,
+                        ),
+                  ),
                 );
               },
 
@@ -333,6 +409,135 @@ class _CreatePostPageState
   }
 
   // =========================================================
+  // TITLE
+  // =========================================================
+
+  Widget _buildTitleSection() {
+    return Container(
+      width: double.infinity,
+
+      padding:
+      const EdgeInsets.fromLTRB(
+        16,
+        12,
+        16,
+        10,
+      ),
+
+      decoration:
+      _cardDecoration(),
+
+      child: Column(
+        crossAxisAlignment:
+        CrossAxisAlignment.start,
+
+        children: [
+          const Row(
+            children: [
+              Text(
+                'Post Title',
+                style: TextStyle(
+                  color: navy,
+                  fontSize: 14,
+                  fontWeight:
+                  FontWeight.w800,
+                ),
+              ),
+
+              SizedBox(
+                width: 4,
+              ),
+
+              Text(
+                '*',
+                style: TextStyle(
+                  color:
+                  Color(
+                    0xFFE53935,
+                  ),
+                  fontSize: 14,
+                  fontWeight:
+                  FontWeight.w800,
+                ),
+              ),
+            ],
+          ),
+
+          const SizedBox(
+            height: 6,
+          ),
+
+          TextField(
+            controller:
+            titleController,
+
+            maxLength: 100,
+
+            textInputAction:
+            TextInputAction.next,
+
+            onChanged: (value) {
+              controller.setTitle(
+                value,
+              );
+
+              setState(() {});
+            },
+
+            style:
+            const TextStyle(
+              color: navy,
+              fontSize: 14,
+              fontWeight:
+              FontWeight.w600,
+            ),
+
+            decoration:
+            InputDecoration(
+              border:
+              InputBorder.none,
+
+              counterText: '',
+
+              hintText:
+              'Give your post a clear title',
+
+              hintStyle:
+              const TextStyle(
+                color:
+                Color(
+                  0xFF9AA2B8,
+                ),
+                fontSize: 13,
+                fontWeight:
+                FontWeight.w400,
+              ),
+
+              contentPadding:
+              EdgeInsets.zero,
+            ),
+          ),
+
+          Align(
+            alignment:
+            Alignment.centerRight,
+
+            child: Text(
+              '${titleController.text.length}/100',
+
+              style:
+              const TextStyle(
+                color: grey,
+                fontSize: 11.5,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // =========================================================
   // CONTENT
   // =========================================================
 
@@ -352,7 +557,43 @@ class _CreatePostPageState
       _cardDecoration(),
 
       child: Column(
+        crossAxisAlignment:
+        CrossAxisAlignment.start,
+
         children: [
+          const Row(
+            children: [
+              Text(
+                'Content',
+                style: TextStyle(
+                  color: navy,
+                  fontSize: 14,
+                  fontWeight:
+                  FontWeight.w800,
+                ),
+              ),
+              SizedBox(
+                width: 4,
+              ),
+              Text(
+                '*',
+                style: TextStyle(
+                  color:
+                  Color(
+                    0xFFE53935,
+                  ),
+                  fontSize: 14,
+                  fontWeight:
+                  FontWeight.w800,
+                ),
+              ),
+            ],
+          ),
+
+          const SizedBox(
+            height: 6,
+          ),
+
           Expanded(
             child: TextField(
               controller:
@@ -1343,333 +1584,6 @@ class _CreatePostPageState
   }
 
   // =========================================================
-  // LOCATION
-  // =========================================================
-
-  Widget _buildLocationSection() {
-    return InkWell(
-      onTap:
-      _showLocationPicker,
-
-      borderRadius:
-      BorderRadius.circular(
-        22,
-      ),
-
-      child: Container(
-        constraints:
-        const BoxConstraints(
-          minHeight: 65,
-        ),
-
-        padding:
-        const EdgeInsets.symmetric(
-          horizontal: 16,
-          vertical: 10,
-        ),
-
-        decoration:
-        _cardDecoration(),
-
-        child: Row(
-          children: [
-            const Icon(
-              Icons
-                  .location_on_rounded,
-              size: 28,
-              color: primaryBlue,
-            ),
-
-            const SizedBox(
-              width: 14,
-            ),
-
-            Expanded(
-              child: Text(
-                controller
-                    .selectedLocationName ??
-                    'Add Location',
-
-                style:
-                const TextStyle(
-                  color: navy,
-                  fontSize: 14,
-                  fontWeight:
-                  FontWeight.w600,
-                ),
-              ),
-            ),
-
-            if (controller
-                .selectedLocationName !=
-                null)
-              IconButton(
-                onPressed: () {
-                  controller
-                      .removeLocation();
-
-                  setState(() {});
-                },
-
-                icon:
-                const Icon(
-                  Icons.close,
-                  size: 18,
-                ),
-              )
-            else
-              const Icon(
-                Icons
-                    .chevron_right_rounded,
-                color: navy,
-              ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Future<void>
-  _showLocationPicker() async {
-    try {
-      final locations =
-      await controller
-          .getAttractions();
-
-      if (!mounted) return;
-
-      showModalBottomSheet(
-        context: context,
-
-        isScrollControlled:
-        true,
-
-        backgroundColor:
-        Colors.transparent,
-
-        builder: (context) {
-          String search = '';
-
-          return StatefulBuilder(
-            builder: (
-                context,
-                setSheetState,
-                ) {
-              final filtered =
-              locations.where(
-                    (item) {
-                  final name =
-                      item['name']
-                          ?.toString() ??
-                          '';
-
-                  return name
-                      .toLowerCase()
-                      .contains(
-                    search
-                        .toLowerCase(),
-                  );
-                },
-              ).toList();
-
-              return Container(
-                constraints:
-                BoxConstraints(
-                  maxHeight:
-                  MediaQuery.of(
-                    context,
-                  ).size.height *
-                      0.72,
-                ),
-
-                padding:
-                const EdgeInsets.fromLTRB(
-                  18,
-                  14,
-                  18,
-                  28,
-                ),
-
-                decoration:
-                const BoxDecoration(
-                  color: Colors.white,
-
-                  borderRadius:
-                  BorderRadius.vertical(
-                    top:
-                    Radius.circular(
-                      28,
-                    ),
-                  ),
-                ),
-
-                child: Column(
-                  children: [
-                    Container(
-                      width: 42,
-                      height: 4,
-
-                      decoration:
-                      BoxDecoration(
-                        color:
-                        const Color(
-                          0xFFD8DCE5,
-                        ),
-
-                        borderRadius:
-                        BorderRadius.circular(
-                          10,
-                        ),
-                      ),
-                    ),
-
-                    const SizedBox(
-                      height: 18,
-                    ),
-
-                    const Align(
-                      alignment:
-                      Alignment
-                          .centerLeft,
-
-                      child: Text(
-                        'Add Location',
-
-                        style:
-                        TextStyle(
-                          color: navy,
-                          fontSize:
-                          19,
-                          fontWeight:
-                          FontWeight
-                              .w800,
-                        ),
-                      ),
-                    ),
-
-                    const SizedBox(
-                      height: 14,
-                    ),
-
-                    TextField(
-                      onChanged:
-                          (value) {
-                        setSheetState(
-                              () {
-                            search =
-                                value;
-                          },
-                        );
-                      },
-
-                      decoration:
-                      InputDecoration(
-                        hintText:
-                        'Search location',
-
-                        prefixIcon:
-                        const Icon(
-                          Icons.search,
-                        ),
-
-                        filled: true,
-
-                        fillColor:
-                        const Color(
-                          0xFFF4F7FB,
-                        ),
-
-                        border:
-                        OutlineInputBorder(
-                          borderRadius:
-                          BorderRadius.circular(
-                            20,
-                          ),
-
-                          borderSide:
-                          BorderSide.none,
-                        ),
-                      ),
-                    ),
-
-                    const SizedBox(
-                      height: 12,
-                    ),
-
-                    Expanded(
-                      child:
-                      ListView.builder(
-                        itemCount:
-                        filtered
-                            .length,
-
-                        itemBuilder:
-                            (
-                            context,
-                            index,
-                            ) {
-                          final location =
-                          filtered[
-                          index];
-
-                          return ListTile(
-                            leading:
-                            const Icon(
-                              Icons
-                                  .location_on_outlined,
-                              color:
-                              primaryBlue,
-                            ),
-
-                            title:
-                            Text(
-                              location[
-                              'name']
-                                  .toString(),
-                            ),
-
-                            onTap:
-                                () {
-                              controller
-                                  .setLocation(
-                                attractionId:
-                                location[
-                                'id']
-                                    .toString(),
-
-                                locationName:
-                                location[
-                                'name']
-                                    .toString(),
-                              );
-
-                              Navigator.pop(
-                                context,
-                              );
-
-                              setState(
-                                    () {},
-                              );
-                            },
-                          );
-                        },
-                      ),
-                    ),
-                  ],
-                ),
-              );
-            },
-          );
-        },
-      );
-    } catch (e) {
-      _showMessage(
-        'Unable to load locations: $e',
-      );
-    }
-  }
-
-  // =========================================================
   // VISIBILITY
   // =========================================================
 
@@ -2049,6 +1963,109 @@ class _CreatePostPageState
   }
 
   // =========================================================
+  // CURRENT POST LOCATION
+  // =========================================================
+
+  Future<Position> _getCurrentPostPosition() async {
+    final bool serviceEnabled =
+    await Geolocator.isLocationServiceEnabled();
+
+    if (!serviceEnabled) {
+      throw Exception(
+        'Please turn on Location Services before publishing.',
+      );
+    }
+
+    LocationPermission permission =
+    await Geolocator.checkPermission();
+
+    if (permission ==
+        LocationPermission.denied) {
+      permission =
+      await Geolocator.requestPermission();
+    }
+
+    if (permission ==
+        LocationPermission.denied) {
+      throw Exception(
+        'Location permission is required to publish a nearby post.',
+      );
+    }
+
+    if (permission ==
+        LocationPermission.deniedForever) {
+      throw Exception(
+        'Location permission is permanently denied. '
+            'Please enable it in your phone settings.',
+      );
+    }
+
+    return Geolocator.getCurrentPosition(
+      locationSettings:
+      const LocationSettings(
+        accuracy:
+        LocationAccuracy.high,
+      ),
+    );
+  }
+
+  Future<void> _saveLocationToLatestPost({
+    required double latitude,
+    required double longitude,
+  }) async {
+    final SupabaseClient supabase =
+        Supabase.instance.client;
+
+    final user =
+        supabase.auth.currentUser;
+
+    if (user == null) {
+      throw Exception(
+        'You must be logged in to publish.',
+      );
+    }
+
+    final dynamic latestPost =
+    await supabase
+        .from('posts')
+        .select('id')
+        .eq(
+      'user_id',
+      user.id,
+    )
+        .order(
+      'created_at',
+      ascending: false,
+    )
+        .limit(1)
+        .maybeSingle();
+
+    if (latestPost == null) {
+      throw Exception(
+        'Post was published, but its location could not be saved.',
+      );
+    }
+
+    final String postId =
+    latestPost['id'].toString();
+
+    await supabase
+        .from('posts')
+        .update({
+      'latitude': latitude,
+      'longitude': longitude,
+    })
+        .eq(
+      'id',
+      postId,
+    )
+        .eq(
+      'user_id',
+      user.id,
+    );
+  }
+
+  // =========================================================
   // PUBLISH
   // =========================================================
 
@@ -2134,13 +2151,47 @@ class _CreatePostPageState
   }
 
   Future<void> _publish() async {
+    controller.setTitle(
+      titleController.text,
+    );
+
+    controller.setContent(
+      contentController.text,
+    );
+
+    final validationError =
+    controller.validatePost();
+
+    if (validationError != null) {
+      _showMessage(
+        validationError,
+      );
+      return;
+    }
+
     setState(() {
       isPublishing = true;
     });
 
     try {
+      // Record the user's CURRENT location at the moment
+      // the post is published. This is separate from the
+      // optional attraction/location tag selected in the UI.
+      final Position position =
+      await _getCurrentPostPosition();
+
       await controller
           .publishPost();
+
+      // The existing controller owns the post creation/media flow.
+      // After it finishes, attach the captured coordinates to the
+      // newest post created by the current user.
+      await _saveLocationToLatestPost(
+        latitude:
+        position.latitude,
+        longitude:
+        position.longitude,
+      );
 
       if (!mounted) return;
 

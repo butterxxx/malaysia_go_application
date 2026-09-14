@@ -61,10 +61,11 @@ dependencies:
 
   # Image / video
   image_picker: ^1.1.2
-  video_player: ^2.14.0
+  video_player: ^2.11.1
+  mobile_scanner: ^7.4.1
 
   # NFC
-  nfc_manager: ^4.2.1
+  nfc_manager: ^4.1.1
 
   # Confetti
   confetti: ^0.8.0
@@ -76,7 +77,7 @@ dependencies:
   image: ^4.3.0
 
   flutter_tts: ^4.2.5
-  google_mlkit_translation: ^0.15.1
+  google_mlkit_translation: ^0.14.0
 
 dev_dependencies:
   flutter_test:

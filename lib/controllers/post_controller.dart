@@ -16,11 +16,9 @@ class CreatePostController {
   // FORM STATE
   // =========================================================
 
+  String title = '';
   String content = '';
   String visibility = 'public';
-
-  String? selectedAttractionId;
-  String? selectedLocationName;
 
   bool allowComments = true;
   bool allowSharing = true;
@@ -42,23 +40,169 @@ class CreatePostController {
   int get photoCount => selectedPhotos.length;
 
   // =========================================================
-  // CONTENT
+  // TITLE / CONTENT
   // =========================================================
+
+  void setTitle(String value) {
+    title = value;
+  }
 
   void setContent(String value) {
     content = value;
+  }
+
+  String? validateTitle(
+      String value,
+      ) {
+    final clean =
+    value.trim();
+
+    if (clean.isEmpty) {
+      return 'Please enter a post title.';
+    }
+
+    if (clean.length < 3) {
+      return 'Post title must be at least 3 characters.';
+    }
+
+    if (clean.length > 100) {
+      return 'Post title cannot exceed 100 characters.';
+    }
+
+    if (!_containsEnoughLetters(
+      clean,
+      minimumLetters: 2,
+    )) {
+      return 'Post title must contain meaningful words, not only numbers or symbols.';
+    }
+
+    if (_isMostlyNumbers(
+      clean,
+    )) {
+      return 'Post title cannot consist mostly of numbers.';
+    }
+
+    if (_looksLikeRepeatedJunk(
+      clean,
+    )) {
+      return 'Please enter a meaningful post title.';
+    }
+
+    return null;
+  }
+
+  String? validateContent(
+      String value,
+      ) {
+    final clean =
+    value.trim();
+
+    if (clean.isEmpty) {
+      return 'Please enter your post content.';
+    }
+
+    if (clean.length < 10) {
+      return 'Post content must be at least 10 characters.';
+    }
+
+    if (clean.length > 2000) {
+      return 'Post content cannot exceed 2000 characters.';
+    }
+
+    if (!_containsEnoughLetters(
+      clean,
+      minimumLetters: 5,
+    )) {
+      return 'Post content must contain meaningful text, not only numbers or symbols.';
+    }
+
+    if (_isMostlyNumbers(
+      clean,
+    )) {
+      return 'Post content cannot consist mostly of numbers.';
+    }
+
+    if (_looksLikeRepeatedJunk(
+      clean,
+    )) {
+      return 'Please enter meaningful post content.';
+    }
+
+    return null;
+  }
+
+  bool _containsEnoughLetters(
+      String value, {
+        required int minimumLetters,
+      }) {
+    final matches =
+    RegExp(
+      r'[A-Za-z\u00C0-\u024F\u3400-\u4DBF\u4E00-\u9FFF\u0B80-\u0BFF]',
+    ).allMatches(
+      value,
+    );
+
+    return matches.length >=
+        minimumLetters;
+  }
+
+  bool _isMostlyNumbers(
+      String value,
+      ) {
+    final letters =
+        RegExp(
+          r'[A-Za-z\u00C0-\u024F\u3400-\u4DBF\u4E00-\u9FFF\u0B80-\u0BFF]',
+        ).allMatches(
+          value,
+        ).length;
+
+    final digits =
+        RegExp(
+          r'[0-9]',
+        ).allMatches(
+          value,
+        ).length;
+
+    return digits >= 6 &&
+        digits >
+            letters * 2;
+  }
+
+  bool _looksLikeRepeatedJunk(
+      String value,
+      ) {
+    final compact =
+    value
+        .toLowerCase()
+        .replaceAll(
+      RegExp(
+        r'[^A-Za-z0-9\u00C0-\u024F\u3400-\u4DBF\u4E00-\u9FFF\u0B80-\u0BFF]',
+      ),
+      '',
+    );
+
+    if (compact.length < 8) {
+      return false;
+    }
+
+    final unique =
+    compact.split('').toSet();
+
+    return unique.length <= 2;
   }
 
   // =========================================================
   // SELECT PHOTOS FROM GALLERY
   // =========================================================
 
-  Future<String?> selectPhotos() async {
+  Future<String?> selectPhotos({
+    int maxTotalPhotos = 10,
+  }) async {
     if (hasVideo) {
       return 'Please remove the video before selecting photos.';
     }
 
-    if (selectedPhotos.length >= 10) {
+    if (selectedPhotos.length >= maxTotalPhotos) {
       return 'You can upload up to 10 photos only.';
     }
 
@@ -73,7 +217,7 @@ class CreatePostController {
       }
 
       final int remaining =
-          10 - selectedPhotos.length;
+          maxTotalPhotos - selectedPhotos.length;
 
       selectedPhotos.addAll(
         files.take(remaining),
@@ -94,12 +238,14 @@ class CreatePostController {
   // TAKE PHOTO
   // =========================================================
 
-  Future<String?> takePhoto() async {
+  Future<String?> takePhoto({
+    int maxTotalPhotos = 10,
+  }) async {
     if (hasVideo) {
       return 'Please remove the video before taking a photo.';
     }
 
-    if (selectedPhotos.length >= 10) {
+    if (selectedPhotos.length >= maxTotalPhotos) {
       return 'You can upload up to 10 photos only.';
     }
 
@@ -212,26 +358,6 @@ class CreatePostController {
   }
 
   // =========================================================
-  // LOCATION
-  // =========================================================
-
-  void setLocation({
-    required String attractionId,
-    required String locationName,
-  }) {
-    selectedAttractionId =
-        attractionId;
-
-    selectedLocationName =
-        locationName;
-  }
-
-  void removeLocation() {
-    selectedAttractionId = null;
-    selectedLocationName = null;
-  }
-
-  // =========================================================
   // VISIBILITY
   // =========================================================
 
@@ -256,12 +382,22 @@ class CreatePostController {
   // =========================================================
 
   String? validatePost() {
-    if (content.trim().isEmpty) {
-      return 'Please enter your post content.';
+    final titleError =
+    validateTitle(
+      title,
+    );
+
+    if (titleError != null) {
+      return titleError;
     }
 
-    if (content.trim().length > 2000) {
-      return 'Post content cannot exceed 2000 characters.';
+    final contentError =
+    validateContent(
+      content,
+    );
+
+    if (contentError != null) {
+      return contentError;
     }
 
     if (selectedPhotos.length > 10) {
@@ -300,9 +436,8 @@ class CreatePostController {
 
     final Post post = Post(
       userId: user.id,
+      title: title.trim(),
       content: content.trim(),
-      attractionId:
-      selectedAttractionId,
       visibility: visibility,
       status: 'published',
       allowComments:
@@ -490,43 +625,279 @@ class CreatePostController {
   }
 
   // =========================================================
-  // ATTRACTIONS
-  // =========================================================
-
-  Future<List<Map<String, dynamic>>>
-  getAttractions() async {
-    final response =
-    await supabase
-        .from('attractions')
-        .select(
-      'id, name',
-    )
-        .order('name');
-
-    return List<Map<String, dynamic>>.from(
-      response,
-    );
-  }
-
-  // =========================================================
   // GET POST
   // =========================================================
 
   Future<Post> getPostById(
       String postId,
       ) async {
-    final response =
-    await supabase
+    final user = supabase.auth.currentUser;
+
+    if (user == null) {
+      throw Exception('User not logged in.');
+    }
+
+    final response = await supabase
         .from('posts')
-        .select()
-        .eq(
-      'id',
-      postId,
-    )
+        .select('''
+          id,
+          user_id,
+          title,
+          content,
+          visibility,
+          status,
+          allow_comments,
+          allow_sharing,
+          latitude,
+          longitude,
+          location_name,
+          created_at,
+          updated_at,
+          profiles(
+            full_name,
+            avatar_url
+          ),
+          post_media(
+            id,
+            post_id,
+            media_url,
+            media_type,
+            created_at
+          ),
+          post_likes(count),
+          comments(count)
+        ''')
+        .eq('id', postId)
+        .eq('is_deleted', false)
         .single();
 
     return Post.fromJson(
-      response,
+      Map<String, dynamic>.from(response),
+    );
+  }
+
+  // =========================================================
+  // UPDATE POST
+  // =========================================================
+
+  Future<void> updatePost({
+    required String postId,
+    required String title,
+    required String content,
+    required String visibility,
+    required bool allowComments,
+    required bool allowSharing,
+  }) async {
+    final user = supabase.auth.currentUser;
+
+    if (user == null) {
+      throw Exception('User not logged in.');
+    }
+
+    final cleanTitle =
+    title.trim();
+
+    final cleanContent =
+    content.trim();
+
+    final titleError =
+    validateTitle(
+      cleanTitle,
+    );
+
+    if (titleError != null) {
+      throw Exception(
+        titleError,
+      );
+    }
+
+    final contentError =
+    validateContent(
+      cleanContent,
+    );
+
+    if (contentError != null) {
+      throw Exception(
+        contentError,
+      );
+    }
+
+    // GPS fields are intentionally not updated here.
+    // Editing a post keeps its original latitude and longitude.
+    await supabase
+        .from('posts')
+        .update({
+      'title': cleanTitle,
+      'content': cleanContent,
+      'visibility': visibility,
+      'allow_comments': allowComments,
+      'allow_sharing': allowSharing,
+      'updated_at': DateTime.now().toUtc().toIso8601String(),
+    })
+        .eq('id', postId)
+        .eq('user_id', user.id)
+        .eq('is_deleted', false);
+  }
+
+  // =========================================================
+  // DELETE EXISTING POST MEDIA
+  // =========================================================
+
+  Future<void> deletePostMedia(
+      PostMedia media,
+      ) async {
+    final user =
+        supabase.auth.currentUser;
+
+    if (user == null) {
+      throw Exception(
+        'User not logged in.',
+      );
+    }
+
+    // =======================================================
+    // 1. VERIFY THAT THIS MEDIA BELONGS TO CURRENT USER'S POST
+    // =======================================================
+
+    final ownedPost =
+    await supabase
+        .from('posts')
+        .select('id')
+        .eq(
+      'id',
+      media.postId,
+    )
+        .eq(
+      'user_id',
+      user.id,
+    )
+        .eq(
+      'is_deleted',
+      false,
+    )
+        .maybeSingle();
+
+    if (ownedPost == null) {
+      throw Exception(
+        'You do not have permission to remove this media.',
+      );
+    }
+
+    // =======================================================
+    // 2. DELETE THE post_media DATABASE ROW FIRST
+    //
+    // Using select() allows us to verify that a row was
+    // actually deleted. Without this, an RLS policy can block
+    // the DELETE and the client may appear to continue normally.
+    // =======================================================
+
+    final deletedRows =
+    await supabase
+        .from('post_media')
+        .delete()
+        .eq(
+      'id',
+      media.mediaId,
+    )
+        .eq(
+      'post_id',
+      media.postId,
+    )
+        .select(
+      'id, post_id, media_url',
+    );
+
+    if ((deletedRows as List).isEmpty) {
+      throw Exception(
+        'Unable to remove this media from the post. '
+            'Please check the post_media DELETE RLS policy.',
+      );
+    }
+
+    // =======================================================
+    // 3. DELETE THE ACTUAL FILE FROM STORAGE
+    //
+    // The DB row is already gone, so the photo cannot appear
+    // in the post anymore even if Storage cleanup fails.
+    // =======================================================
+
+    final storagePath =
+    _extractStoragePathFromPublicUrl(
+      media.mediaUrl,
+    );
+
+    if (storagePath != null &&
+        storagePath.isNotEmpty) {
+      try {
+        await supabase.storage
+            .from(postMediaBucket)
+            .remove([
+          storagePath,
+        ]);
+      } catch (_) {
+        // Do not fail the whole edit after the DB row
+        // has already been removed successfully.
+      }
+    }
+  }
+
+  String? _extractStoragePathFromPublicUrl(
+      String mediaUrl,
+      ) {
+    try {
+      final uri = Uri.parse(mediaUrl);
+      final marker =
+          '/storage/v1/object/public/$postMediaBucket/';
+      final index = uri.path.indexOf(marker);
+
+      if (index == -1) {
+        return null;
+      }
+
+      final encodedPath = uri.path.substring(
+        index + marker.length,
+      );
+
+      return Uri.decodeComponent(encodedPath);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  // =========================================================
+  // COMPLETE EDIT
+  // =========================================================
+
+  Future<void> saveEditedPost({
+    required String postId,
+    required String title,
+    required String content,
+    required String visibility,
+    required bool allowComments,
+    required bool allowSharing,
+    required List<PostMedia> removedMedia,
+  }) async {
+    // 1. Update the main post fields.
+    await updatePost(
+      postId: postId,
+      title: title,
+      content: content,
+      visibility: visibility,
+      allowComments: allowComments,
+      allowSharing: allowSharing,
+    );
+
+    // 2. Permanently remove existing media that the user
+    // deleted from the Edit Post page.
+    for (final media in removedMedia) {
+      await deletePostMedia(
+        media,
+      );
+    }
+
+    // 3. Upload any newly selected photos/video.
+    await uploadPostMedia(
+      postId,
     );
   }
 }

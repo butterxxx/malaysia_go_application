@@ -12,10 +12,6 @@ class MyPostsController {
   final SupabaseClient supabase =
       Supabase.instance.client;
 
-  // =========================================================
-  // GET CURRENT USER POSTS
-  // =========================================================
-
   Future<List<Post>> getMyPosts({
     MyPostsFilter filter =
         MyPostsFilter.all,
@@ -32,18 +28,22 @@ class MyPostsController {
     final response =
     await supabase
         .from('posts')
-        .select('''
+        .select("""
               id,
               user_id,
+              title,
               content,
-              attraction_id,
               visibility,
               status,
               allow_comments,
               allow_sharing,
+              latitude,
+              longitude,
+              location_name,
               created_at,
               updated_at,
-
+              is_deleted,
+              deleted_at,
               post_media(
                 id,
                 post_id,
@@ -51,10 +51,9 @@ class MyPostsController {
                 media_type,
                 created_at
               ),
-
               post_likes(count),
               comments(count)
-            ''')
+            """)
         .eq(
       'user_id',
       user.id,
@@ -62,6 +61,10 @@ class MyPostsController {
         .eq(
       'status',
       'published',
+    )
+        .eq(
+      'is_deleted',
+      false,
     )
         .order(
       'created_at',
@@ -79,10 +82,6 @@ class MyPostsController {
           ),
     )
         .toList();
-
-    // =======================================================
-    // FILTER
-    // =======================================================
 
     switch (filter) {
       case MyPostsFilter.photos:
@@ -106,11 +105,6 @@ class MyPostsController {
     }
   }
 
-  // =========================================================
-  // DELETE
-  // 后面 My Post Detail / Edit 可以继续用
-  // =========================================================
-
   Future<void> deletePost(
       String postId,
       ) async {
@@ -123,9 +117,18 @@ class MyPostsController {
       );
     }
 
+    final now =
+    DateTime.now()
+        .toUtc()
+        .toIso8601String();
+
     await supabase
         .from('posts')
-        .delete()
+        .update({
+      'is_deleted': true,
+      'deleted_at': now,
+      'updated_at': now,
+    })
         .eq(
       'id',
       postId,
@@ -133,6 +136,10 @@ class MyPostsController {
         .eq(
       'user_id',
       user.id,
+    )
+        .eq(
+      'is_deleted',
+      false,
     );
   }
 }
