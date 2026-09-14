@@ -2,6 +2,11 @@ import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
 
 import '../models/ar_scanner_model.dart';
+import '../models/heritage_place.dart';
+import '../models/landmark_prediction.dart';
+
+import '../services/heritage_place_service.dart';
+import '../services/landmark_recognition_service.dart';
 
 class ARScannerController extends ChangeNotifier {
   // =========================================================
@@ -10,8 +15,28 @@ class ARScannerController extends ChangeNotifier {
 
   final ARScannerModel model = ARScannerModel();
 
+  // =========================================================
+  // SERVICES
+  // =========================================================
+
+  final LandmarkRecognitionService _recognitionService =
+      LandmarkRecognitionService();
+
+  final HeritagePlaceService _heritagePlaceService = HeritagePlaceService();
+
+  // =========================================================
+  // CAMERA
+  // =========================================================
+
   CameraController? _cameraController;
   Future<void>? _initializeControllerFuture;
+
+  // =========================================================
+  // RECOGNITION STATE
+  // =========================================================
+
+  bool _isRecognizing = false;
+  bool _isModelReady = false;
 
   // =========================================================
   // GETTERS
@@ -19,8 +44,7 @@ class ARScannerController extends ChangeNotifier {
 
   CameraController? get cameraController => _cameraController;
 
-  Future<void>? get initializeControllerFuture =>
-      _initializeControllerFuture;
+  Future<void>? get initializeControllerFuture => _initializeControllerFuture;
 
   bool get isRearCameraSelected => model.isRearCameraSelected;
 
@@ -30,10 +54,13 @@ class ARScannerController extends ChangeNotifier {
 
   bool get isCapturing => model.isCapturing;
 
+  bool get isRecognizing => _isRecognizing;
+
+  bool get isModelReady => _isModelReady;
+
   double get currentZoomLevel => model.currentZoomLevel;
 
-  String? get capturedLandmarkImagePath =>
-      model.capturedLandmarkImagePath;
+  String? get capturedLandmarkImagePath => model.capturedLandmarkImagePath;
 
   // =========================================================
   // CAMERA INITIALIZATION
@@ -41,38 +68,23 @@ class ARScannerController extends ChangeNotifier {
 
   Future<String?> initializeCamera() async {
     try {
-      final List<CameraDescription> cameras =
-      await availableCameras();
+      final List<CameraDescription> cameras = await availableCameras();
 
       if (cameras.isEmpty) {
         return 'No camera found on this device.';
       }
 
-      // -------------------------------------------------------
-      // SELECT REAR / FRONT CAMERA
-      // -------------------------------------------------------
-
-      final CameraDescription selectedCamera =
-      model.isRearCameraSelected
+      final CameraDescription selectedCamera = model.isRearCameraSelected
           ? cameras.firstWhere(
-            (camera) =>
-        camera.lensDirection ==
-            CameraLensDirection.back,
-        orElse: () => cameras.first,
-      )
+              (camera) => camera.lensDirection == CameraLensDirection.back,
+              orElse: () => cameras.first,
+            )
           : cameras.firstWhere(
-            (camera) =>
-        camera.lensDirection ==
-            CameraLensDirection.front,
-        orElse: () => cameras.first,
-      );
+              (camera) => camera.lensDirection == CameraLensDirection.front,
+              orElse: () => cameras.first,
+            );
 
-      // -------------------------------------------------------
-      // DISPOSE PREVIOUS CAMERA IF NEEDED
-      // -------------------------------------------------------
-
-      final CameraController? oldController =
-          _cameraController;
+      final CameraController? oldController = _cameraController;
 
       if (oldController != null) {
         try {
@@ -82,12 +94,7 @@ class ARScannerController extends ChangeNotifier {
         }
       }
 
-      // -------------------------------------------------------
-      // CREATE NEW CAMERA CONTROLLER
-      // -------------------------------------------------------
-
-      final CameraController controller =
-      CameraController(
+      final CameraController controller = CameraController(
         selectedCamera,
         ResolutionPreset.high,
         enableAudio: false,
@@ -96,50 +103,31 @@ class ARScannerController extends ChangeNotifier {
 
       _cameraController = controller;
 
-      _initializeControllerFuture =
-          controller.initialize();
+      _initializeControllerFuture = controller.initialize();
 
       await _initializeControllerFuture;
 
-      // Camera might have changed while initialization
-      // was taking place.
       if (_cameraController != controller) {
         await controller.dispose();
         return null;
       }
 
-      // -------------------------------------------------------
-      // GET ZOOM LIMITS
-      // -------------------------------------------------------
+      model.minAvailableZoom = await controller.getMinZoomLevel();
 
-      model.minAvailableZoom =
-      await controller.getMinZoomLevel();
+      model.maxAvailableZoom = await controller.getMaxZoomLevel();
 
-      model.maxAvailableZoom =
-      await controller.getMaxZoomLevel();
+      model.currentZoomLevel = model.minAvailableZoom;
 
-      model.currentZoomLevel =
-          model.minAvailableZoom;
+      model.baseZoomLevel = model.currentZoomLevel;
 
-      model.baseZoomLevel =
-          model.currentZoomLevel;
-
-      await controller.setZoomLevel(
-        model.currentZoomLevel,
-      );
-
-      // -------------------------------------------------------
-      // RESET FLASH
-      // -------------------------------------------------------
+      await controller.setZoomLevel(model.currentZoomLevel);
 
       model.flashEnabled = false;
 
       try {
-        await controller.setFlashMode(
-          FlashMode.off,
-        );
+        await controller.setFlashMode(FlashMode.off);
       } catch (_) {
-        // Some front cameras may not support flash.
+        // Some cameras may not support flash.
       }
 
       notifyListeners();
@@ -153,32 +141,50 @@ class ARScannerController extends ChangeNotifier {
   }
 
   // =========================================================
+  // RECOGNITION MODEL INITIALIZATION
+  // =========================================================
+
+  Future<String?> initializeRecognitionModel() async {
+    try {
+      await _recognitionService.initialize();
+
+      _isModelReady = true;
+
+      notifyListeners();
+
+      return null;
+    } catch (_) {
+      _isModelReady = false;
+
+      notifyListeners();
+
+      return 'Unable to load landmark recognition model.';
+    }
+  }
+
+  // =========================================================
   // FLASH
   // =========================================================
 
   Future<String?> toggleFlash() async {
-    final CameraController? controller =
-        _cameraController;
+    final CameraController? controller = _cameraController;
 
     if (controller == null ||
         !controller.value.isInitialized ||
         model.isSwitchingCamera ||
-        model.isCapturing) {
+        model.isCapturing ||
+        _isRecognizing) {
       return null;
     }
 
     try {
-      final bool newFlashState =
-      !model.flashEnabled;
+      final bool newFlashState = !model.flashEnabled;
 
       await controller.setFlashMode(
-        newFlashState
-            ? FlashMode.torch
-            : FlashMode.off,
+        newFlashState ? FlashMode.torch : FlashMode.off,
       );
 
-      model.flashEnabled =
-          newFlashState;
+      model.flashEnabled = newFlashState;
 
       notifyListeners();
 
@@ -195,8 +201,7 @@ class ARScannerController extends ChangeNotifier {
   // =========================================================
 
   Future<String?> switchCamera() async {
-    if (model.isSwitchingCamera ||
-        model.isCapturing) {
+    if (model.isSwitchingCamera || model.isCapturing || _isRecognizing) {
       return null;
     }
 
@@ -204,19 +209,11 @@ class ARScannerController extends ChangeNotifier {
     notifyListeners();
 
     try {
-      // -------------------------------------------------------
-      // TURN OFF FLASH BEFORE SWITCHING
-      // -------------------------------------------------------
+      final CameraController? oldController = _cameraController;
 
-      final CameraController? oldController =
-          _cameraController;
-
-      if (oldController != null &&
-          oldController.value.isInitialized) {
+      if (oldController != null && oldController.value.isInitialized) {
         try {
-          await oldController.setFlashMode(
-            FlashMode.off,
-          );
+          await oldController.setFlashMode(FlashMode.off);
         } catch (_) {
           // Ignore unsupported flash.
         }
@@ -224,19 +221,9 @@ class ARScannerController extends ChangeNotifier {
 
       model.flashEnabled = false;
 
-      // -------------------------------------------------------
-      // CHANGE CAMERA DIRECTION
-      // -------------------------------------------------------
+      model.isRearCameraSelected = !model.isRearCameraSelected;
 
-      model.isRearCameraSelected =
-      !model.isRearCameraSelected;
-
-      // initializeCamera() handles disposal of the
-      // previous CameraController.
-      final String? error =
-      await initializeCamera();
-
-      return error;
+      return await initializeCamera();
     } catch (e) {
       return 'Unable to switch camera: $e';
     } finally {
@@ -250,54 +237,44 @@ class ARScannerController extends ChangeNotifier {
   // =========================================================
 
   void startZoom() {
-    model.baseZoomLevel =
-        model.currentZoomLevel;
+    model.baseZoomLevel = model.currentZoomLevel;
   }
 
   Future<void> updateZoom({
     required double scale,
     required int pointerCount,
   }) async {
-    final CameraController? controller =
-        _cameraController;
+    final CameraController? controller = _cameraController;
 
     if (controller == null ||
         !controller.value.isInitialized ||
         model.isSwitchingCamera ||
-        model.isCapturing) {
+        model.isCapturing ||
+        _isRecognizing) {
       return;
     }
 
-    // Only pinch with two or more fingers.
     if (pointerCount < 2) {
       return;
     }
 
-    final double newZoom =
-    (model.baseZoomLevel * scale).clamp(
+    final double newZoom = (model.baseZoomLevel * scale).clamp(
       model.minAvailableZoom,
       model.maxAvailableZoom,
     );
 
-    // Avoid unnecessary camera updates.
-    if ((newZoom - model.currentZoomLevel)
-        .abs() <
-        0.01) {
+    if ((newZoom - model.currentZoomLevel).abs() < 0.01) {
       return;
     }
 
     try {
-      await controller.setZoomLevel(
-        newZoom,
-      );
+      await controller.setZoomLevel(newZoom);
 
-      model.currentZoomLevel =
-          newZoom;
+      model.currentZoomLevel = newZoom;
 
       notifyListeners();
     } catch (_) {
-      // Ignore zoom errors so the camera preview
-      // continues working.
+      // Ignore zoom errors.
     }
   }
 
@@ -305,48 +282,38 @@ class ARScannerController extends ChangeNotifier {
   // CAPTURE LANDMARK
   // =========================================================
 
-  Future<CaptureLandmarkResult>
-  captureLandmark() async {
-    final CameraController? controller =
-        _cameraController;
-
-    // ---------------------------------------------------------
-    // CAMERA NOT READY
-    // ---------------------------------------------------------
+  Future<CaptureLandmarkResult> captureLandmark() async {
+    final CameraController? controller = _cameraController;
 
     if (controller == null ||
         _initializeControllerFuture == null ||
         !controller.value.isInitialized) {
       return const CaptureLandmarkResult(
         success: false,
-        errorMessage:
-        'Camera is not ready. Please try again.',
+        errorMessage: 'Camera is not ready. Please try again.',
       );
     }
-
-    // ---------------------------------------------------------
-    // CAMERA CURRENTLY BUSY
-    // ---------------------------------------------------------
 
     if (model.isCapturing) {
       return const CaptureLandmarkResult(
         success: false,
-        errorMessage:
-        'Camera is already capturing.',
+        errorMessage: 'Camera is already capturing.',
       );
     }
 
     if (model.isSwitchingCamera) {
       return const CaptureLandmarkResult(
         success: false,
-        errorMessage:
-        'Please wait until the camera is ready.',
+        errorMessage: 'Please wait until the camera is ready.',
       );
     }
 
-    // ---------------------------------------------------------
-    // START CAPTURE
-    // ---------------------------------------------------------
+    if (_isRecognizing) {
+      return const CaptureLandmarkResult(
+        success: false,
+        errorMessage: 'Landmark recognition is still processing.',
+      );
+    }
 
     model.isCapturing = true;
     notifyListeners();
@@ -354,62 +321,22 @@ class ARScannerController extends ChangeNotifier {
     try {
       await _initializeControllerFuture;
 
-      // -------------------------------------------------------
-      // TAKE PHOTO
-      // -------------------------------------------------------
+      final XFile image = await controller.takePicture();
 
-      final XFile image =
-      await controller.takePicture();
-
-      // -------------------------------------------------------
-      // SAVE IMAGE PATH TO MVC MODEL
-      // -------------------------------------------------------
-
-      model.capturedLandmarkImagePath =
-          image.path;
-
-      debugPrint(
-        '=========================================',
-      );
-
-      debugPrint(
-        'LANDMARK IMAGE CAPTURED',
-      );
-
-      debugPrint(
-        'Image path: ${image.path}',
-      );
-
-      debugPrint(
-        '=========================================',
-      );
+      model.capturedLandmarkImagePath = image.path;
 
       notifyListeners();
 
-      // -------------------------------------------------------
-      // RETURN IMAGE PATH
-      //
-      // This imagePath will later be passed to:
-      //
-      // LandmarkRecognitionService
-      //     .recognizeLandmark(imagePath)
-      // -------------------------------------------------------
-
-      return CaptureLandmarkResult(
-        success: true,
-        imagePath: image.path,
-      );
+      return CaptureLandmarkResult(success: true, imagePath: image.path);
     } on CameraException catch (e) {
       return CaptureLandmarkResult(
         success: false,
-        errorMessage:
-        _cameraErrorMessage(e),
+        errorMessage: _cameraErrorMessage(e),
       );
     } catch (e) {
       return CaptureLandmarkResult(
         success: false,
-        errorMessage:
-        'Failed to capture landmark: $e',
+        errorMessage: 'Failed to capture landmark: $e',
       );
     } finally {
       model.isCapturing = false;
@@ -418,12 +345,151 @@ class ARScannerController extends ChangeNotifier {
   }
 
   // =========================================================
+  // RECOGNIZE CAPTURED LANDMARK
+  // =========================================================
+
+  Future<LandmarkScanResult> recognizeCapturedLandmark(String imagePath) async {
+    if (!_isModelReady) {
+      return const LandmarkScanResult(status: LandmarkScanStatus.modelNotReady);
+    }
+
+    if (_isRecognizing) {
+      return const LandmarkScanResult(status: LandmarkScanStatus.processing);
+    }
+
+    _isRecognizing = true;
+    notifyListeners();
+
+    try {
+      // -------------------------------------------------------
+      // STEP 1:
+      // Run TFLite recognition
+      // -------------------------------------------------------
+
+      final LandmarkPrediction prediction = await _recognitionService
+          .recognizeLandmark(imagePath);
+
+      // -------------------------------------------------------
+      // STEP 2:
+      // Reject "Other"
+      // -------------------------------------------------------
+
+      final String normalizedLabel = prediction.label.trim().toLowerCase();
+
+      if (normalizedLabel == 'other') {
+        return LandmarkScanResult(
+          status: LandmarkScanStatus.invalidLandmark,
+          prediction: prediction,
+        );
+      }
+
+      // -------------------------------------------------------
+      // STEP 3:
+      // Confidence threshold
+      // -------------------------------------------------------
+
+      if (prediction.confidence < 0.70) {
+        return LandmarkScanResult(
+          status: LandmarkScanStatus.invalidLandmark,
+          prediction: prediction,
+        );
+      }
+
+      // -------------------------------------------------------
+      // STEP 4:
+      // Map model label to database recognition label
+      // -------------------------------------------------------
+
+      final String? recognitionLabel = _mapPredictionToRecognitionLabel(
+        prediction.label,
+      );
+
+      if (recognitionLabel == null) {
+        return LandmarkScanResult(
+          status: LandmarkScanStatus.invalidLandmark,
+          prediction: prediction,
+        );
+      }
+
+      // -------------------------------------------------------
+      // STEP 5:
+      // Retrieve place from Supabase
+      // -------------------------------------------------------
+
+      final HeritagePlace? place = await _heritagePlaceService
+          .getPlaceByRecognitionLabel(recognitionLabel);
+
+      if (place == null) {
+        return LandmarkScanResult(
+          status: LandmarkScanStatus.databaseRecordNotFound,
+          prediction: prediction,
+          recognitionLabel: recognitionLabel,
+        );
+      }
+
+      // -------------------------------------------------------
+      // SUCCESS
+      // -------------------------------------------------------
+
+      return LandmarkScanResult(
+        status: LandmarkScanStatus.recognized,
+        prediction: prediction,
+        recognitionLabel: recognitionLabel,
+        place: place,
+      );
+    } catch (e) {
+      return LandmarkScanResult(
+        status: LandmarkScanStatus.error,
+        errorMessage: e.toString(),
+      );
+    } finally {
+      _isRecognizing = false;
+      notifyListeners();
+    }
+  }
+
+  // =========================================================
+  // MAP TFLITE LABEL TO DATABASE LABEL
+  // =========================================================
+
+  String? _mapPredictionToRecognitionLabel(String predictionLabel) {
+    final String normalized = predictionLabel.trim().toLowerCase();
+
+    switch (normalized) {
+      case 'komtar':
+        return 'komtar';
+
+      case 'petronas twin towers (klcc)':
+      case 'petronas twin towers':
+        return 'petronas_twin_towers';
+
+      case 'sultan abdul samad building':
+      case 'sultan abdul samad':
+        return 'sultan_abdul_samad';
+
+      case 'the stadthuys':
+      case 'stadthuys':
+        return 'stadthuys';
+
+      case 'a famosa':
+        return 'a_famosa';
+
+      case 'penang city hall':
+        return 'penang_city_hall';
+
+      case 'other':
+        return null;
+
+      default:
+        return null;
+    }
+  }
+
+  // =========================================================
   // CAMERA ERROR MESSAGE
   // =========================================================
 
-  String _cameraErrorMessage(
-      CameraException exception,
-      ) {
+  String _cameraErrorMessage(CameraException exception) {
     switch (exception.code) {
       case 'CameraAccessDenied':
         return 'Camera permission was denied.';
@@ -455,8 +521,7 @@ class ARScannerController extends ChangeNotifier {
 
   @override
   void dispose() {
-    final CameraController? controller =
-        _cameraController;
+    final CameraController? controller = _cameraController;
 
     _cameraController = null;
     _initializeControllerFuture = null;
@@ -464,6 +529,8 @@ class ARScannerController extends ChangeNotifier {
     if (controller != null) {
       controller.dispose();
     }
+
+    _recognitionService.dispose();
 
     super.dispose();
   }
@@ -475,20 +542,49 @@ class ARScannerController extends ChangeNotifier {
 
 class CaptureLandmarkResult {
   final bool success;
-
-  /// Temporary image path generated by the camera.
-  ///
-  /// When [success] is true, this path can be passed directly
-  /// to LandmarkRecognitionService:
-  ///
-  /// recognizeLandmark(result.imagePath!)
   final String? imagePath;
-
   final String? errorMessage;
 
   const CaptureLandmarkResult({
     required this.success,
     this.imagePath,
+    this.errorMessage,
+  });
+}
+
+// ===========================================================
+// LANDMARK SCAN STATUS
+// ===========================================================
+
+enum LandmarkScanStatus {
+  recognized,
+  invalidLandmark,
+  databaseRecordNotFound,
+  modelNotReady,
+  processing,
+  error,
+}
+
+// ===========================================================
+// LANDMARK SCAN RESULT
+// ===========================================================
+
+class LandmarkScanResult {
+  final LandmarkScanStatus status;
+
+  final LandmarkPrediction? prediction;
+
+  final String? recognitionLabel;
+
+  final HeritagePlace? place;
+
+  final String? errorMessage;
+
+  const LandmarkScanResult({
+    required this.status,
+    this.prediction,
+    this.recognitionLabel,
+    this.place,
     this.errorMessage,
   });
 }

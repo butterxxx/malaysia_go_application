@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:geolocator/geolocator.dart';
 
 import 'database/database_link.dart';
 import 'explore_page.dart';
@@ -40,12 +41,154 @@ class _NfcCheckpointPageState
   bool _isLoading = true;
   String? _loadError;
 
+  Position? _currentPosition;
+  bool _isLoadingLocation = false;
+
   List<_NfcCheckpointItem> _allCheckpoints = [];
 
   @override
   void initState() {
     super.initState();
     _loadCheckpointData();
+    _loadUserLocation();
+  }
+
+  Future<void> _loadUserLocation() async {
+    if (_isLoadingLocation) {
+      return;
+    }
+
+    if (mounted) {
+      setState(() {
+        _isLoadingLocation = true;
+      });
+    } else {
+      _isLoadingLocation = true;
+    }
+
+    try {
+      final bool serviceEnabled =
+      await Geolocator.isLocationServiceEnabled();
+
+      if (!serviceEnabled) {
+        debugPrint(
+          'CHECKPOINT LOCATION: location service disabled',
+        );
+        return;
+      }
+
+      LocationPermission permission =
+      await Geolocator.checkPermission();
+
+      if (permission == LocationPermission.denied) {
+        permission =
+        await Geolocator.requestPermission();
+      }
+
+      if (permission == LocationPermission.denied ||
+          permission == LocationPermission.deniedForever) {
+        debugPrint(
+          'CHECKPOINT LOCATION: permission denied',
+        );
+        return;
+      }
+
+      // Show a distance quickly if Android/iOS already has a recent fix.
+      final Position? lastKnown =
+      await Geolocator.getLastKnownPosition();
+
+      if (lastKnown != null && mounted) {
+        setState(() {
+          _currentPosition = lastKnown;
+        });
+      }
+
+      // Then refresh with the user's actual current position.
+      final Position position =
+      await Geolocator.getCurrentPosition(
+        locationSettings:
+        const LocationSettings(
+          accuracy: LocationAccuracy.high,
+          distanceFilter: 0,
+        ),
+      ).timeout(
+        const Duration(seconds: 15),
+      );
+
+      if (!mounted) {
+        return;
+      }
+
+      setState(() {
+        _currentPosition = position;
+      });
+
+      debugPrint(
+        'CHECKPOINT LOCATION READY: '
+            '${position.latitude}, ${position.longitude}',
+      );
+    } catch (e, stackTrace) {
+      debugPrint(
+        'CHECKPOINT LOCATION ERROR: $e',
+      );
+      debugPrint(
+        'CHECKPOINT LOCATION STACK: $stackTrace',
+      );
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isLoadingLocation = false;
+        });
+      } else {
+        _isLoadingLocation = false;
+      }
+    }
+  }
+
+  double? _distanceMetersTo(
+      _NfcCheckpointItem checkpoint,
+      ) {
+    final Position? position =
+        _currentPosition;
+
+    if (position == null) {
+      return null;
+    }
+
+    if (checkpoint.latitude == 0.0 &&
+        checkpoint.longitude == 0.0) {
+      return null;
+    }
+
+    return Geolocator.distanceBetween(
+      position.latitude,
+      position.longitude,
+      checkpoint.latitude,
+      checkpoint.longitude,
+    );
+  }
+
+  String? _distanceLabelFor(
+      _NfcCheckpointItem checkpoint,
+      ) {
+    final double? meters =
+    _distanceMetersTo(checkpoint);
+
+    if (meters == null) {
+      return null;
+    }
+
+    if (meters < 1000) {
+      return '${meters.round()} m away';
+    }
+
+    final double km = meters / 1000;
+
+    if (km < 10) {
+      return '${km.toStringAsFixed(1)} km away';
+    }
+
+    return '${km.round()} km away';
   }
 
   Future<void> _loadCheckpointData() async {
@@ -253,17 +396,20 @@ class _NfcCheckpointPageState
   }
 
   List<_NfcCheckpointItem> get _visibleItems {
-    return _allCheckpoints.where((item) {
+    final List<_NfcCheckpointItem> items =
+    _allCheckpoints.where((item) {
       final bool matchesStatus;
 
       switch (_selectedCategory) {
         case _CheckpointCategory.unlocked:
           matchesStatus =
-              item.status == _NfcCheckpointStatus.unlocked;
+              item.status ==
+                  _NfcCheckpointStatus.unlocked;
           break;
         case _CheckpointCategory.locked:
           matchesStatus =
-              item.status == _NfcCheckpointStatus.locked;
+              item.status ==
+                  _NfcCheckpointStatus.locked;
           break;
       }
 
@@ -271,12 +417,53 @@ class _NfcCheckpointPageState
         return false;
       }
 
-      if (_selectedCity == _CheckpointCity.all) {
+      if (_selectedCity ==
+          _CheckpointCity.all) {
         return true;
       }
 
-      return item.cityKey == _selectedCity;
+      return item.cityKey ==
+          _selectedCity;
     }).toList();
+
+    // All = nearest checkpoint first.
+    // If location is unavailable, keep the original DB unlock_order.
+    if (_selectedCity ==
+        _CheckpointCity.all &&
+        _currentPosition != null) {
+      items.sort((a, b) {
+        final double? distanceA =
+        _distanceMetersTo(a);
+        final double? distanceB =
+        _distanceMetersTo(b);
+
+        if (distanceA == null &&
+            distanceB == null) {
+          return a.unlockOrder
+              .compareTo(b.unlockOrder);
+        }
+
+        if (distanceA == null) {
+          return 1;
+        }
+
+        if (distanceB == null) {
+          return -1;
+        }
+
+        final int byDistance =
+        distanceA.compareTo(distanceB);
+
+        if (byDistance != 0) {
+          return byDistance;
+        }
+
+        return a.unlockOrder
+            .compareTo(b.unlockOrder);
+      });
+    }
+
+    return items;
   }
 
   String _cityLabel(_CheckpointCity city) {
@@ -364,8 +551,12 @@ class _NfcCheckpointPageState
                 _buildCategorySelector(),
                 Expanded(
                   child: RefreshIndicator(
-                    onRefresh:
-                    _loadCheckpointData,
+                    onRefresh: () async {
+                      await Future.wait([
+                        _loadCheckpointData(),
+                        _loadUserLocation(),
+                      ]);
+                    },
                     color: _blue,
                     child: _buildBody(),
                   ),
@@ -600,7 +791,7 @@ class _NfcCheckpointPageState
                       alignment: Alignment.center,
                       decoration: BoxDecoration(
                         color: selected
-                            ? Colors.white.withValues(alpha: 0.20)
+                            ? Colors.white.withOpacity(0.20)
                             : _lightBlue,
                         borderRadius: BorderRadius.circular(99),
                       ),
@@ -660,7 +851,7 @@ class _NfcCheckpointPageState
                 .cloud_off_rounded,
             size: 52,
             color: _grey
-                .withValues(alpha: 0.75),
+                .withOpacity(0.75),
           ),
           const SizedBox(height: 14),
           const Text(
@@ -738,6 +929,66 @@ class _NfcCheckpointPageState
         ),
 
         _buildCityFilter(),
+
+        if (_selectedCity == _CheckpointCity.all) ...[
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              if (_isLoadingLocation)
+                const SizedBox(
+                  width: 13,
+                  height: 13,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 1.8,
+                    color: Color(0xFF1155F5),
+                  ),
+                )
+              else
+                Icon(
+                  _currentPosition != null
+                      ? Icons.near_me_rounded
+                      : Icons.location_off_rounded,
+                  size: 14,
+                  color: _currentPosition != null
+                      ? const Color(0xFF1155F5)
+                      : const Color(0xFF9AA6BE),
+                ),
+              const SizedBox(width: 5),
+              Expanded(
+                child: Text(
+                  _isLoadingLocation
+                      ? 'Getting your location...'
+                      : _currentPosition != null
+                      ? 'Nearest checkpoints first'
+                      : 'Location unavailable - tap to retry',
+                  style: TextStyle(
+                    fontFamily: 'Poppins',
+                    fontSize: 9.5,
+                    fontWeight: FontWeight.w600,
+                    color: _currentPosition != null
+                        ? const Color(0xFF7481A3)
+                        : const Color(0xFF9AA6BE),
+                  ),
+                ),
+              ),
+              if (!_isLoadingLocation &&
+                  _currentPosition == null)
+                InkWell(
+                  onTap: _loadUserLocation,
+                  borderRadius: BorderRadius.circular(99),
+                  child: const Padding(
+                    padding: EdgeInsets.all(4),
+                    child: Icon(
+                      Icons.refresh_rounded,
+                      size: 16,
+                      color: Color(0xFF1155F5),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ],
+
         const SizedBox(height: 12),
 
         if (items.isEmpty)
@@ -756,6 +1007,10 @@ class _NfcCheckpointPageState
                   _CheckpointCard(
                     checkpoint:
                     checkpoint,
+                    distanceLabel:
+                    _distanceLabelFor(
+                      checkpoint,
+                    ),
                     onTap: () =>
                         _openCheckpointOnMap(
                           checkpoint,
@@ -977,10 +1232,12 @@ class _CheckpointCard
     extends StatelessWidget {
   const _CheckpointCard({
     required this.checkpoint,
+    required this.distanceLabel,
     required this.onTap,
   });
 
   final _NfcCheckpointItem checkpoint;
+  final String? distanceLabel;
   final VoidCallback onTap;
 
   static const Color _navy =
@@ -1129,8 +1386,25 @@ class _CheckpointCard
                         ),
                       ),
                       const SizedBox(
-                        height: 10,
+                        height: 8,
                       ),
+
+                      if (distanceLabel != null) ...[
+                        _MiniPill(
+                          icon:
+                          Icons.near_me_rounded,
+                          text:
+                          distanceLabel!,
+                          color:
+                          const Color(
+                            0xFF1155F5,
+                          ),
+                        ),
+                        const SizedBox(
+                          height: 6,
+                        ),
+                      ],
+
                       Wrap(
                         spacing: 6,
                         runSpacing: 6,
@@ -1296,7 +1570,7 @@ class _MiniPill
       ),
       decoration: BoxDecoration(
         color:
-        color.withValues(alpha: 0.11),
+        color.withOpacity(0.11),
         borderRadius:
         BorderRadius.circular(99),
       ),

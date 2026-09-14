@@ -18,8 +18,7 @@ class KyNfcScanSuccessPage extends StatefulWidget {
   });
 
   @override
-  State<KyNfcScanSuccessPage> createState() =>
-      _KyNfcScanSuccessPageState();
+  State<KyNfcScanSuccessPage> createState() => _KyNfcScanSuccessPageState();
 }
 
 class _KyNfcScanSuccessPageState extends State<KyNfcScanSuccessPage> {
@@ -49,8 +48,7 @@ class _KyNfcScanSuccessPageState extends State<KyNfcScanSuccessPage> {
   @override
   Widget build(BuildContext context) {
     final Size screen = MediaQuery.sizeOf(context);
-    final double cardWidth =
-    screen.width > 430 ? 350 : screen.width - 48;
+    final double cardWidth = screen.width > 430 ? 350 : screen.width - 48;
 
     return Scaffold(
       backgroundColor: const Color(0xFF18B5F6),
@@ -79,18 +77,12 @@ class _KyNfcScanSuccessPageState extends State<KyNfcScanSuccessPage> {
           Positioned(
             left: -28,
             top: 150,
-            child: _NfcCloud(
-              width: 145,
-              opacity: 0.78,
-            ),
+            child: _NfcCloud(width: 145, opacity: 0.78),
           ),
           Positioned(
             right: -40,
             top: 280,
-            child: _NfcCloud(
-              width: 175,
-              opacity: 0.70,
-            ),
+            child: _NfcCloud(width: 175, opacity: 0.70),
           ),
 
           // Green landscape
@@ -111,10 +103,7 @@ class _KyNfcScanSuccessPageState extends State<KyNfcScanSuccessPage> {
                   ],
                 ),
                 borderRadius: BorderRadius.vertical(
-                  top: Radius.elliptical(
-                    360,
-                    110,
-                  ),
+                  top: Radius.elliptical(360, 110),
                 ),
               ),
             ),
@@ -159,12 +148,7 @@ class _KyNfcScanSuccessPageState extends State<KyNfcScanSuccessPage> {
 
                 Center(
                   child: SingleChildScrollView(
-                    padding: const EdgeInsets.fromLTRB(
-                      16,
-                      24,
-                      16,
-                      28,
-                    ),
+                    padding: const EdgeInsets.fromLTRB(16, 24, 16, 28),
                     child: Stack(
                       clipBehavior: Clip.none,
                       alignment: Alignment.topCenter,
@@ -175,12 +159,7 @@ class _KyNfcScanSuccessPageState extends State<KyNfcScanSuccessPage> {
                         Container(
                           width: cardWidth,
                           margin: const EdgeInsets.only(top: 34),
-                          padding: const EdgeInsets.fromLTRB(
-                            18,
-                            74,
-                            18,
-                            20,
-                          ),
+                          padding: const EdgeInsets.fromLTRB(18, 74, 18, 20),
                           decoration: BoxDecoration(
                             color: const Color(0xFFFFFCF3),
                             borderRadius: BorderRadius.circular(30),
@@ -190,7 +169,7 @@ class _KyNfcScanSuccessPageState extends State<KyNfcScanSuccessPage> {
                             ),
                             boxShadow: [
                               BoxShadow(
-                                color: Colors.black.withValues(alpha: 0.13),
+                                color: Colors.black.withOpacity(0.13),
                                 blurRadius: 22,
                                 offset: const Offset(0, 9),
                               ),
@@ -211,73 +190,40 @@ class _KyNfcScanSuccessPageState extends State<KyNfcScanSuccessPage> {
                                       color: Colors.white,
                                       shape: BoxShape.circle,
                                       border: Border.all(
-                                        color:
-                                        const Color(
-                                          0xFFB8EAFF,
-                                        ),
+                                        color: const Color(0xFFB8EAFF),
                                         width: 8,
                                       ),
                                       boxShadow: [
                                         BoxShadow(
-                                          color:
-                                          Colors.black
-                                              .withOpacity(
-                                            0.10,
-                                          ),
+                                          color: Colors.black.withOpacity(0.10),
                                           blurRadius: 14,
-                                          offset:
-                                          const Offset(
-                                            0,
-                                            6,
-                                          ),
+                                          offset: const Offset(0, 6),
                                         ),
                                       ],
                                     ),
                                     child: ClipOval(
                                       child:
-                                      widget.badgeImageUrl
-                                          .trim()
-                                          .isNotEmpty
+                                          widget.badgeImageUrl.trim().isNotEmpty
                                           ? Padding(
-                                        padding:
-                                        const EdgeInsets
-                                            .all(
-                                          8,
-                                        ),
-                                        child:
-                                        Image.network(
-                                          widget
-                                              .badgeImageUrl,
-                                          fit:
-                                          BoxFit.contain,
-                                          errorBuilder:
-                                              (
-                                              _,
-                                              __,
-                                              ___,
-                                              ) {
-                                            return const Icon(
-                                              Icons
-                                                  .workspace_premium_rounded,
-                                              color:
-                                              Color(
-                                                0xFF1155F5,
+                                              padding: const EdgeInsets.all(8),
+                                              child: Image.network(
+                                                widget.badgeImageUrl,
+                                                fit: BoxFit.contain,
+                                                errorBuilder: (_, __, ___) {
+                                                  return const Icon(
+                                                    Icons
+                                                        .workspace_premium_rounded,
+                                                    color: Color(0xFF1155F5),
+                                                    size: 78,
+                                                  );
+                                                },
                                               ),
-                                              size:
-                                              78,
-                                            );
-                                          },
-                                        ),
-                                      )
+                                            )
                                           : const Icon(
-                                        Icons
-                                            .workspace_premium_rounded,
-                                        color:
-                                        Color(
-                                          0xFF1155F5,
-                                        ),
-                                        size: 78,
-                                      ),
+                                              Icons.workspace_premium_rounded,
+                                              color: Color(0xFF1155F5),
+                                              size: 78,
+                                            ),
                                     ),
                                   ),
 
@@ -287,39 +233,25 @@ class _KyNfcScanSuccessPageState extends State<KyNfcScanSuccessPage> {
                                     child: Container(
                                       width: 44,
                                       height: 44,
-                                      decoration:
-                                      BoxDecoration(
-                                        color:
-                                        const Color(
-                                          0xFF20B83A,
-                                        ),
-                                        shape:
-                                        BoxShape.circle,
-                                        border:
-                                        Border.all(
-                                          color:
-                                          Colors.white,
+                                      decoration: BoxDecoration(
+                                        color: const Color(0xFF20B83A),
+                                        shape: BoxShape.circle,
+                                        border: Border.all(
+                                          color: Colors.white,
                                           width: 4,
                                         ),
                                         boxShadow: [
                                           BoxShadow(
-                                            color:
-                                            const Color(
+                                            color: const Color(
                                               0xFF20B83A,
-                                            ).withOpacity(
-                                              0.25,
-                                            ),
-                                            blurRadius:
-                                            8,
+                                            ).withOpacity(0.25),
+                                            blurRadius: 8,
                                           ),
                                         ],
                                       ),
-                                      child:
-                                      const Icon(
-                                        Icons
-                                            .check_rounded,
-                                        color:
-                                        Colors.white,
+                                      child: const Icon(
+                                        Icons.check_rounded,
+                                        color: Colors.white,
                                         size: 28,
                                       ),
                                     ),
@@ -329,12 +261,8 @@ class _KyNfcScanSuccessPageState extends State<KyNfcScanSuccessPage> {
                                     left: -7,
                                     top: 17,
                                     child: Icon(
-                                      Icons
-                                          .auto_awesome_rounded,
-                                      color:
-                                      Color(
-                                        0xFFFFC628,
-                                      ),
+                                      Icons.auto_awesome_rounded,
+                                      color: Color(0xFFFFC628),
                                       size: 25,
                                     ),
                                   ),
@@ -406,7 +334,7 @@ class _KyNfcScanSuccessPageState extends State<KyNfcScanSuccessPage> {
                                     Expanded(
                                       child: Column(
                                         crossAxisAlignment:
-                                        CrossAxisAlignment.start,
+                                            CrossAxisAlignment.start,
                                         children: [
                                           const Text(
                                             'Checkpoint',
@@ -486,37 +414,23 @@ class _KyNfcScanSuccessPageState extends State<KyNfcScanSuccessPage> {
                                     ),
                                     Column(
                                       crossAxisAlignment:
-                                      CrossAxisAlignment.end,
+                                          CrossAxisAlignment.end,
                                       children: [
                                         Text(
                                           '+${widget.reward} Points',
-                                          style:
-                                          const TextStyle(
-                                            color:
-                                            Color(
-                                              0xFF1264D8,
-                                            ),
-                                            fontSize:
-                                            17,
-                                            fontWeight:
-                                            FontWeight.w900,
+                                          style: const TextStyle(
+                                            color: Color(0xFF1264D8),
+                                            fontSize: 17,
+                                            fontWeight: FontWeight.w900,
                                           ),
                                         ),
-                                        const SizedBox(
-                                          height: 2,
-                                        ),
+                                        const SizedBox(height: 2),
                                         Text(
                                           'Total ${widget.totalPoints} pts',
-                                          style:
-                                          const TextStyle(
-                                            color:
-                                            Color(
-                                              0xFF6A7893,
-                                            ),
-                                            fontSize:
-                                            10.5,
-                                            fontWeight:
-                                            FontWeight.w600,
+                                          style: const TextStyle(
+                                            color: Color(0xFF6A7893),
+                                            fontSize: 10.5,
+                                            fontWeight: FontWeight.w600,
                                           ),
                                         ),
                                       ],
@@ -535,23 +449,17 @@ class _KyNfcScanSuccessPageState extends State<KyNfcScanSuccessPage> {
                                     Navigator.of(context).pop();
                                   },
                                   style: ElevatedButton.styleFrom(
-                                    backgroundColor:
-                                    const Color(0xFF12B528),
+                                    backgroundColor: const Color(0xFF12B528),
                                     foregroundColor: Colors.white,
                                     elevation: 0,
                                     shape: RoundedRectangleBorder(
-                                      borderRadius:
-                                      BorderRadius.circular(18),
+                                      borderRadius: BorderRadius.circular(18),
                                     ),
                                   ),
                                   child: const Row(
-                                    mainAxisAlignment:
-                                    MainAxisAlignment.center,
+                                    mainAxisAlignment: MainAxisAlignment.center,
                                     children: [
-                                      Icon(
-                                        Icons.map_rounded,
-                                        size: 22,
-                                      ),
+                                      Icon(Icons.map_rounded, size: 22),
                                       SizedBox(width: 8),
                                       Text(
                                         'Back to Map',
@@ -590,8 +498,7 @@ class _KyNfcScanSuccessPageState extends State<KyNfcScanSuccessPage> {
                     alignment: Alignment.topCenter,
                     child: ConfettiWidget(
                       confettiController: _confettiController,
-                      blastDirectionality:
-                      BlastDirectionality.explosive,
+                      blastDirectionality: BlastDirectionality.explosive,
                       shouldLoop: false,
                       emissionFrequency: 0.04,
                       numberOfParticles: 28,
@@ -613,9 +520,7 @@ class _KyNfcScanSuccessPageState extends State<KyNfcScanSuccessPage> {
 class _NfcSuccessRibbonHeader extends StatelessWidget {
   final double width;
 
-  const _NfcSuccessRibbonHeader({
-    required this.width,
-  });
+  const _NfcSuccessRibbonHeader({required this.width});
 
   @override
   Widget build(BuildContext context) {
@@ -633,9 +538,7 @@ class _NfcSuccessRibbonHeader extends StatelessWidget {
               height: 36,
               decoration: const BoxDecoration(
                 color: Color(0xFF0C72E7),
-                borderRadius: BorderRadius.horizontal(
-                  left: Radius.circular(7),
-                ),
+                borderRadius: BorderRadius.horizontal(left: Radius.circular(7)),
               ),
             ),
           ),
@@ -659,25 +562,16 @@ class _NfcSuccessRibbonHeader extends StatelessWidget {
         ),
         Container(
           width: width,
-          padding: const EdgeInsets.symmetric(
-            horizontal: 16,
-            vertical: 12,
-          ),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
           decoration: BoxDecoration(
             gradient: const LinearGradient(
-              colors: [
-                Color(0xFF1778EE),
-                Color(0xFF0B5FD4),
-              ],
+              colors: [Color(0xFF1778EE), Color(0xFF0B5FD4)],
             ),
             borderRadius: BorderRadius.circular(15),
-            border: Border.all(
-              color: const Color(0xFF074FAE),
-              width: 2,
-            ),
+            border: Border.all(color: const Color(0xFF074FAE), width: 2),
             boxShadow: [
               BoxShadow(
-                color: Colors.black.withValues(alpha: 0.18),
+                color: Colors.black.withOpacity(0.18),
                 blurRadius: 8,
                 offset: const Offset(0, 5),
               ),
@@ -736,23 +630,16 @@ class _NfcRoundTopButton extends StatelessWidget {
           decoration: BoxDecoration(
             color: backgroundColor,
             shape: BoxShape.circle,
-            border: Border.all(
-              color: Colors.white,
-              width: 3,
-            ),
+            border: Border.all(color: Colors.white, width: 3),
             boxShadow: [
               BoxShadow(
-                color: Colors.black.withValues(alpha: 0.16),
+                color: Colors.black.withOpacity(0.16),
                 blurRadius: 8,
                 offset: const Offset(0, 4),
               ),
             ],
           ),
-          child: Icon(
-            icon,
-            color: iconColor,
-            size: 28,
-          ),
+          child: Icon(icon, color: iconColor, size: 28),
         ),
       ),
     );
@@ -763,10 +650,7 @@ class _NfcCloud extends StatelessWidget {
   final double width;
   final double opacity;
 
-  const _NfcCloud({
-    required this.width,
-    required this.opacity,
-  });
+  const _NfcCloud({required this.width, required this.opacity});
 
   @override
   Widget build(BuildContext context) {
@@ -785,8 +669,7 @@ class _NfcCloud extends StatelessWidget {
                 height: width * 0.30,
                 decoration: BoxDecoration(
                   color: Colors.white,
-                  borderRadius:
-                  BorderRadius.circular(width),
+                  borderRadius: BorderRadius.circular(width),
                 ),
               ),
             ),

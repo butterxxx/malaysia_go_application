@@ -41,6 +41,16 @@ class _PastPresentPageState extends State<PastPresentPage> {
   String? _placeImageUrl;
 
   // =========================================================
+  // RESIZABLE COMPARISON AREA
+  // =========================================================
+
+  double _comparisonHeight = 380.0;
+
+  static const double _minComparisonHeight = 280.0;
+  static const double _maxComparisonHeight = 540.0;
+  static const double _defaultComparisonHeight = 380.0;
+
+  // =========================================================
   // INIT
   // =========================================================
 
@@ -82,7 +92,6 @@ class _PastPresentPageState extends State<PastPresentPage> {
         return Scaffold(
           backgroundColor: ARModuleColors.pageBackground,
 
-          // No bottom navigation on this page.
           body: SafeArea(
             child: SingleChildScrollView(
               physics: const BouncingScrollPhysics(),
@@ -428,9 +437,7 @@ class _PastPresentPageState extends State<PastPresentPage> {
       return _buildMessageState(
         icon: Icons.compare_arrows_rounded,
         title: 'Comparison unavailable',
-        message:
-            'Past and present images '
-            'are not available yet.',
+        message: 'Past and present images are not available yet.',
       );
     }
 
@@ -438,7 +445,11 @@ class _PastPresentPageState extends State<PastPresentPage> {
       children: [
         _buildComparisonSlider(),
 
-        const SizedBox(height: 9),
+        const SizedBox(height: 7),
+
+        _buildResizeHandle(),
+
+        const SizedBox(height: 5),
 
         _buildDragHint(),
 
@@ -471,8 +482,11 @@ class _PastPresentPageState extends State<PastPresentPage> {
 
     final String? presentImageUrl = _controller.getImageUrl(presentEvent);
 
-    return AspectRatio(
-      aspectRatio: 1.12,
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 120),
+      curve: Curves.easeOut,
+      width: double.infinity,
+      height: _comparisonHeight,
       child: LayoutBuilder(
         builder: (context, constraints) {
           final double width = constraints.maxWidth;
@@ -500,13 +514,13 @@ class _PastPresentPageState extends State<PastPresentPage> {
                 fit: StackFit.expand,
                 children: [
                   // ==========================================
-                  // PRESENT IMAGE — BASE LAYER
+                  // PRESENT IMAGE
                   // ==========================================
 
                   _comparisonImage(presentImageUrl, presentEvent),
 
                   // ==========================================
-                  // PAST IMAGE — CLIPPED LAYER
+                  // PAST IMAGE
                   // ==========================================
                   Align(
                     alignment: Alignment.centerLeft,
@@ -525,7 +539,7 @@ class _PastPresentPageState extends State<PastPresentPage> {
                   ),
 
                   // ==========================================
-                  // IMAGE LABELS
+                  // LABELS
                   // ==========================================
                   Positioned(
                     top: 10,
@@ -592,6 +606,72 @@ class _PastPresentPageState extends State<PastPresentPage> {
   }
 
   // =========================================================
+  // RESIZE HANDLE
+  // =========================================================
+
+  Widget _buildResizeHandle() {
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+
+      onVerticalDragUpdate: (details) {
+        setState(() {
+          _comparisonHeight = (_comparisonHeight + details.delta.dy)
+              .clamp(_minComparisonHeight, _maxComparisonHeight)
+              .toDouble();
+        });
+      },
+
+      onDoubleTap: () {
+        setState(() {
+          _comparisonHeight = _defaultComparisonHeight;
+        });
+      },
+
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(vertical: 3),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 54,
+              height: 5,
+              decoration: BoxDecoration(
+                color: ARModuleColors.indicatorInactive,
+                borderRadius: BorderRadius.circular(20),
+              ),
+            ),
+
+            const SizedBox(height: 4),
+
+            const Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(
+                  Icons.unfold_more_rounded,
+                  size: 13,
+                  color: ARModuleColors.mutedText,
+                ),
+
+                SizedBox(width: 3),
+
+                Text(
+                  'Drag to resize',
+                  style: TextStyle(
+                    fontSize: 8.5,
+                    fontWeight: FontWeight.w500,
+                    color: ARModuleColors.mutedText,
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // =========================================================
   // UPDATE SLIDER POSITION
   // =========================================================
 
@@ -605,14 +685,6 @@ class _PastPresentPageState extends State<PastPresentPage> {
 
   // =========================================================
   // COMPARISON IMAGE
-  //
-  // Each image gets its focus and zoom values from Supabase:
-  //
-  // focus_x
-  // focus_y
-  // image_scale
-  //
-  // No landmark/year values are hardcoded here.
   // =========================================================
 
   Widget _comparisonImage(String? imageUrl, HeritageTimelineEvent event) {
@@ -638,16 +710,12 @@ class _PastPresentPageState extends State<PastPresentPage> {
           child: Stack(
             fit: StackFit.expand,
             children: [
-              // Background layer:
-              // Always fills the comparison frame.
               Image.network(
                 imageUrl,
                 fit: BoxFit.cover,
                 alignment: Alignment.center,
               ),
 
-              // Foreground layer:
-              // Can show more of the full image.
               Transform.translate(
                 offset: Offset(translateX, translateY),
                 child: Transform.scale(

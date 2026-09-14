@@ -1730,28 +1730,33 @@ class _KyNfcScanPageState extends State<KyNfcScanPage> {
                       true;
 
               if (alreadyCompleted) {
-                final bool? goBackToMap =
-                await showDialog<bool>(
-                  context: context,
-                  barrierDismissible: false,
-                  barrierColor:
-                  Colors.black.withValues(
-                    alpha: 0.58,
+                await _showStyledNfcDialog(
+                  title: 'Already Completed',
+                  message:
+                  'You have already completed this checkpoint and received its reward.',
+                  buttonText: 'OK',
+                  illustration: Container(
+                    width: 82 *
+                        _nfcResponsiveScale(context),
+                    height: 82 *
+                        _nfcResponsiveScale(context),
+                    decoration:
+                    const BoxDecoration(
+                      color:
+                      Color(0xFFEAF8EE),
+                      shape:
+                      BoxShape.circle,
+                    ),
+                    child:
+                    const Icon(
+                      Icons
+                          .check_circle_rounded,
+                      color:
+                      Color(0xFF20A451),
+                      size: 48,
+                    ),
                   ),
-                  builder: (dialogContext) {
-                    return const
-                    _NfcAlreadyCompletedDialog();
-                  },
                 );
-
-                if (!mounted) {
-                  return;
-                }
-
-                if (goBackToMap == true) {
-                  Navigator.of(context).maybePop();
-                  return;
-                }
 
                 _scanFinished = false;
                 return;
@@ -3529,291 +3534,6 @@ class _NfcWrongCheckpointDialog extends StatelessWidget {
                     fontWeight:
                     FontWeight.w800,
                   ),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-
-// =============================================================
-// ALREADY COMPLETED NFC CHECKPOINT DIALOG
-// Same visual language as the Wrong Checkpoint popup.
-// =============================================================
-
-class _NfcAlreadyCompletedDialog extends StatelessWidget {
-  const _NfcAlreadyCompletedDialog();
-
-  static const Color _navy =
-  Color(0xFF102257);
-
-  static const Color _blue =
-  Color(0xFF1155F5);
-
-  static const Color _greyText =
-  Color(0xFF61708F);
-
-  @override
-  Widget build(BuildContext context) {
-    return Dialog(
-      backgroundColor:
-      Colors.transparent,
-      elevation: 0,
-      insetPadding:
-      const EdgeInsets.symmetric(
-        horizontal: 28,
-        vertical: 24,
-      ),
-      child: Container(
-        width:
-        double.infinity,
-        constraints:
-        const BoxConstraints(
-          maxWidth: 430,
-        ),
-        padding:
-        const EdgeInsets.fromLTRB(
-          24,
-          26,
-          24,
-          22,
-        ),
-        decoration:
-        BoxDecoration(
-          color:
-          Colors.white,
-          borderRadius:
-          BorderRadius.circular(
-            30,
-          ),
-          boxShadow:
-          const [
-            BoxShadow(
-              color:
-              Color(
-                0x33000000,
-              ),
-              blurRadius:
-              30,
-              offset:
-              Offset(
-                0,
-                14,
-              ),
-            ),
-          ],
-        ),
-        child:
-        Column(
-          mainAxisSize:
-          MainAxisSize.min,
-          children: [
-            // =================================================
-            // TIGER + COMPLETED ELEMENT
-            // =================================================
-
-            SizedBox(
-              width:
-              150,
-              height:
-              118,
-              child:
-              Stack(
-                alignment:
-                Alignment.center,
-                children: [
-                  Positioned(
-                    left: 3,
-                    top: 29,
-                    child:
-                    Container(
-                      width:
-                      66,
-                      height:
-                      66,
-                      decoration:
-                      const BoxDecoration(
-                        color:
-                        Color(
-                          0xFFE8F9EE,
-                        ),
-                        shape:
-                        BoxShape.circle,
-                      ),
-                      child:
-                      const Icon(
-                        Icons
-                            .check_circle_rounded,
-                        color:
-                        Color(
-                          0xFF20B455,
-                        ),
-                        size:
-                        50,
-                      ),
-                    ),
-                  ),
-
-                  Positioned(
-                    right: 0,
-                    top: 4,
-                    bottom: 0,
-                    child:
-                    Image.asset(
-                      'assets/images/ky/tiger_tip_1.png',
-                      width:
-                      105,
-                      fit:
-                      BoxFit.contain,
-                      errorBuilder: (
-                          context,
-                          error,
-                          stackTrace,
-                          ) {
-                        return const Icon(
-                          Icons
-                              .pets_rounded,
-                          color:
-                          _blue,
-                          size:
-                          76,
-                        );
-                      },
-                    ),
-                  ),
-                ],
-              ),
-            ),
-
-            const SizedBox(
-              height:
-              16,
-            ),
-
-            // =================================================
-            // TITLE
-            // =================================================
-
-            const Text(
-              'Checkpoint Already Completed',
-              textAlign:
-              TextAlign.center,
-              style:
-              TextStyle(
-                fontFamily:
-                'Poppins',
-                color:
-                _navy,
-                fontSize:
-                23,
-                height:
-                1.2,
-                fontWeight:
-                FontWeight.w800,
-              ),
-            ),
-
-            const SizedBox(
-              height:
-              10,
-            ),
-
-            // =================================================
-            // MESSAGE
-            // =================================================
-
-            const Text(
-              'You have already unlocked this NFC checkpoint. '
-                  'Each checkpoint can only award points once, '
-                  'so no extra points were added.',
-              textAlign:
-              TextAlign.center,
-              style:
-              TextStyle(
-                fontFamily:
-                'Poppins',
-                color:
-                _greyText,
-                fontSize:
-                11.5,
-                height:
-                1.55,
-                fontWeight:
-                FontWeight.w500,
-              ),
-            ),
-
-            const SizedBox(
-              height:
-              22,
-            ),
-
-            // =================================================
-            // BACK TO MAP BUTTON
-            // =================================================
-
-            SizedBox(
-              width:
-              double.infinity,
-              height:
-              52,
-              child:
-              ElevatedButton(
-                onPressed: () {
-                  Navigator.of(
-                    context,
-                  ).pop(
-                    true,
-                  );
-                },
-                style:
-                ElevatedButton.styleFrom(
-                  backgroundColor:
-                  _blue,
-                  foregroundColor:
-                  Colors.white,
-                  elevation:
-                  0,
-                  shape:
-                  RoundedRectangleBorder(
-                    borderRadius:
-                    BorderRadius.circular(
-                      17,
-                    ),
-                  ),
-                ),
-                child:
-                const Row(
-                  mainAxisAlignment:
-                  MainAxisAlignment.center,
-                  children: [
-                    Icon(
-                      Icons
-                          .map_rounded,
-                      size:
-                      20,
-                    ),
-                    SizedBox(
-                      width:
-                      8,
-                    ),
-                    Text(
-                      'Back to Map',
-                      style:
-                      TextStyle(
-                        fontFamily:
-                        'Poppins',
-                        fontSize:
-                        13.5,
-                        fontWeight:
-                        FontWeight.w800,
-                      ),
-                    ),
-                  ],
                 ),
               ),
             ),

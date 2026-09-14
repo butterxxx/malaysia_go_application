@@ -129,6 +129,64 @@ class CulturalRestaurant {
   final String? halalStatus;
   final bool isActive;
 
+  // ============================================================
+  // LOCAL GAME MAP BUILDING ICON
+  //
+  // These are app assets stored in:
+  // assets/images/ky/
+  //
+  // No database column is required. The restaurant name returned
+  // from Supabase is mapped to its local game-style building icon.
+  // ============================================================
+
+  String? get mapIconAsset {
+    switch (name.trim().toLowerCase()) {
+    // --------------------------------------------------------
+    // MID-AUTUMN FESTIVAL
+    // --------------------------------------------------------
+      case 'ng kee cake shop':
+        return 'assets/images/ky/ng_kee_cake_shop_icon.png';
+
+      case 'hock lok siew biscuit trading':
+        return 'assets/images/ky/hock_lok_siew_biscuit_shop_icon.png';
+
+      case 'ghee hiang':
+        return 'assets/images/ky/ghee_hiang_shop_icon.png';
+
+    // --------------------------------------------------------
+    // MALAYSIA DAY
+    // --------------------------------------------------------
+      case 'tek sen restaurant':
+        return 'assets/images/ky/tek_sen_restaurant_icon.png';
+
+      case 'toh soon cafe':
+        return 'assets/images/ky/toh_soon_cafe_icon.png';
+
+      case 'air itam sister curry mee':
+        return 'assets/images/ky/air_itam_sister_curry_mee_icon.png';
+
+      case 'kedai makan lidiana - nasi campur':
+        return 'assets/images/ky/kedai_makan_lidiana_nasi_campur_icon.png';
+
+      case 'syazana nasi melayu':
+        return 'assets/images/ky/syazana_nasi_melayu_icon.png';
+
+      case 'jom bungkus':
+        return 'assets/images/ky/jom_bungkus_icon.png';
+
+      case 'sri ananda bahwan':
+        return 'assets/images/ky/sri_ananda_bahwan_icon.png';
+
+      case 'woodlands vegetarian restaurant':
+        return 'assets/images/ky/woodlands_vegetarian_restaurant_icon.png';
+
+      case 'passions of kerala restaurant':
+        return 'assets/images/ky/passions_of_kerala_restaurant_icon.png';
+    }
+
+    return null;
+  }
+
   factory CulturalRestaurant.fromMap(Map<String, dynamic> map) {
     return CulturalRestaurant(
       id: map['id']?.toString() ?? '',
