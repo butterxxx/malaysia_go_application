@@ -10,7 +10,7 @@ import 'transport_routing_service.dart';
 
 class TransportMultiDestinationService {
   static const int minimumDestinations = 2;
-  static const int maximumDestinations = 5;
+  static const int _pairMetricConcurrency = 4;
 
   final TransportRoutingService routingService;
 
@@ -23,9 +23,9 @@ class TransportMultiDestinationService {
     TransportRecommendationService? recommendationService,
     TransportRouteMapService? routeMapService,
   }) : routingService = routingService ?? TransportRoutingService(),
-       recommendationService =
-           recommendationService ?? TransportRecommendationService(),
-       routeMapService = routeMapService ?? TransportRouteMapService();
+        recommendationService =
+            recommendationService ?? TransportRecommendationService(),
+        routeMapService = routeMapService ?? TransportRouteMapService();
 
   Future<TransportMultiDestinationPlan> createPlan({
     required TransportLocationModel origin,
@@ -37,14 +37,8 @@ class TransportMultiDestinationService {
       );
     }
 
-    if (destinations.length > maximumDestinations) {
-      throw Exception(
-        'A maximum of $maximumDestinations destinations is supported.',
-      );
-    }
-
     final List<TransportLocationModel> originalDestinations =
-        List<TransportLocationModel>.from(destinations);
+    List<TransportLocationModel>.from(destinations);
 
     final _OptimisedSequence optimisedSequence = await _optimiseSequence(
       origin: origin,
@@ -56,25 +50,25 @@ class TransportMultiDestinationService {
     TransportLocationModel currentLocation = origin;
 
     for (
-      int index = 0;
-      index < optimisedSequence.destinations.length;
-      index++
+    int index = 0;
+    index < optimisedSequence.destinations.length;
+    index++
     ) {
       final TransportLocationModel destination =
-          optimisedSequence.destinations[index];
+      optimisedSequence.destinations[index];
 
       final List<TransportRecommendationModel> recommendations =
-          await recommendationService.getRecommendations(
-            originLatitude: currentLocation.latitude,
-            originLongitude: currentLocation.longitude,
-            destinationLatitude: destination.latitude,
-            destinationLongitude: destination.longitude,
-          );
+      await recommendationService.getRecommendations(
+        originLatitude: currentLocation.latitude,
+        originLongitude: currentLocation.longitude,
+        destinationLatitude: destination.latitude,
+        destinationLongitude: destination.longitude,
+      );
 
       if (recommendations.isEmpty) {
         throw Exception(
           'No transportation option was found from '
-          '${currentLocation.name} to ${destination.name}.',
+              '${currentLocation.name} to ${destination.name}.',
         );
       }
 
@@ -177,6 +171,10 @@ class TransportMultiDestinationService {
       ...destinations,
     ];
 
+    final Set<String> scheduledKeys = {};
+
+    final List<_PairMetricRequest> requests = [];
+
     for (final TransportLocationModel from in possibleOrigins) {
       for (final TransportLocationModel to in destinations) {
         if (_samePlace(from, to)) {
@@ -185,74 +183,191 @@ class TransportMultiDestinationService {
 
         final String key = _pairKey(from, to);
 
-        if (metrics.containsKey(key)) {
+        if (!scheduledKeys.add(key)) {
           continue;
         }
 
-        metrics[key] = await _calculatePairMetric(from: from, to: to);
+        requests.add(
+          _PairMetricRequest(
+            key: key,
+            from: from,
+            to: to,
+          ),
+        );
       }
     }
 
-    final List<List<TransportLocationModel>> permutations =
-        _generatePermutations(destinations);
+    for (
+    int startIndex = 0;
+    startIndex < requests.length;
+    startIndex += _pairMetricConcurrency
+    ) {
+      final int endIndex = math.min(
+        startIndex + _pairMetricConcurrency,
+        requests.length,
+      );
 
-    List<TransportLocationModel>? bestOrder;
+      final List<_PairMetricRequest> batch = requests.sublist(
+        startIndex,
+        endIndex,
+      );
 
-    double bestScore = double.infinity;
+      final List<TransportMultiDestinationPairMetric> batchResults =
+      await Future.wait(
+        batch.map((_PairMetricRequest request) {
+          return _calculatePairMetric(
+            from: request.from,
+            to: request.to,
+          );
+        }),
+      );
 
-    double bestDistance = 0;
-
-    double bestDuration = 0;
-
-    for (final List<TransportLocationModel> order in permutations) {
-      TransportLocationModel currentLocation = origin;
-
-      double totalScore = 0;
-      double totalDistance = 0;
-      double totalDuration = 0;
-
-      bool valid = true;
-
-      for (final TransportLocationModel nextLocation in order) {
-        final TransportMultiDestinationPairMetric? metric =
-            metrics[_pairKey(currentLocation, nextLocation)];
-
-        if (metric == null) {
-          valid = false;
-          break;
-        }
-
-        totalScore += metric.score;
-        totalDistance += metric.distanceKm;
-        totalDuration += metric.durationMinutes;
-
-        currentLocation = nextLocation;
+      for (int index = 0; index < batch.length; index++) {
+        metrics[batch[index].key] = batchResults[index];
       }
+    }
 
-      if (!valid) {
+    final int destinationCount = destinations.length;
+    final int fullMask = (1 << destinationCount) - 1;
+
+    final Map<int, Map<int, _OptimisationState>> states = {};
+
+    for (int index = 0; index < destinationCount; index++) {
+      final TransportMultiDestinationPairMetric? metric =
+      metrics[_pairKey(origin, destinations[index])];
+
+      if (metric == null) {
         continue;
       }
 
-      if (totalScore < bestScore) {
-        bestScore = totalScore;
+      final int mask = 1 << index;
 
-        bestDistance = totalDistance;
+      states.putIfAbsent(mask, () => {})[index] = _OptimisationState(
+        score: metric.score,
+        distanceKm: metric.distanceKm,
+        durationMinutes: metric.durationMinutes,
+        orderIndices: [index],
+      );
+    }
 
-        bestDuration = totalDuration;
+    for (int mask = 1; mask <= fullMask; mask++) {
+      final Map<int, _OptimisationState>? currentStates = states[mask];
 
-        bestOrder = List<TransportLocationModel>.from(order);
+      if (currentStates == null || currentStates.isEmpty) {
+        continue;
+      }
+
+      for (final MapEntry<int, _OptimisationState> entry
+      in currentStates.entries) {
+        final int lastIndex = entry.key;
+        final _OptimisationState current = entry.value;
+
+        for (int nextIndex = 0;
+        nextIndex < destinationCount;
+        nextIndex++) {
+          final int nextBit = 1 << nextIndex;
+
+          if ((mask & nextBit) != 0) {
+            continue;
+          }
+
+          final TransportMultiDestinationPairMetric? metric = metrics[
+          _pairKey(
+            destinations[lastIndex],
+            destinations[nextIndex],
+          )];
+
+          if (metric == null) {
+            continue;
+          }
+
+          final int nextMask = mask | nextBit;
+
+          final _OptimisationState candidate = _OptimisationState(
+            score: current.score + metric.score,
+            distanceKm: current.distanceKm + metric.distanceKm,
+            durationMinutes:
+            current.durationMinutes + metric.durationMinutes,
+            orderIndices: [
+              ...current.orderIndices,
+              nextIndex,
+            ],
+          );
+
+          final Map<int, _OptimisationState> targetStates =
+          states.putIfAbsent(nextMask, () => {});
+
+          final _OptimisationState? existing =
+          targetStates[nextIndex];
+
+          if (existing == null ||
+              candidate.score < existing.score ||
+              (candidate.score == existing.score &&
+                  _isLexicographicallyEarlier(
+                    candidate.orderIndices,
+                    existing.orderIndices,
+                  ))) {
+            targetStates[nextIndex] = candidate;
+          }
+        }
       }
     }
 
-    if (bestOrder == null) {
+    final Map<int, _OptimisationState>? finalStates = states[fullMask];
+
+    if (finalStates == null || finalStates.isEmpty) {
       throw Exception('Unable to optimise the selected destinations.');
     }
 
+    _OptimisationState? bestState;
+
+    for (final _OptimisationState candidate in finalStates.values) {
+      if (bestState == null ||
+          candidate.score < bestState.score ||
+          (candidate.score == bestState.score &&
+              _isLexicographicallyEarlier(
+                candidate.orderIndices,
+                bestState.orderIndices,
+              ))) {
+        bestState = candidate;
+      }
+    }
+
+    if (bestState == null) {
+      throw Exception('Unable to optimise the selected destinations.');
+    }
+
+    final List<TransportLocationModel> bestOrder = bestState.orderIndices
+        .map((int index) => destinations[index])
+        .toList();
+
     return _OptimisedSequence(
       destinations: bestOrder,
-      totalDistanceKm: bestDistance,
-      totalDurationMinutes: bestDuration,
+      totalDistanceKm: bestState.distanceKm,
+      totalDurationMinutes: bestState.durationMinutes,
     );
+  }
+
+  bool _isLexicographicallyEarlier(
+      List<int> first,
+      List<int> second,
+      ) {
+    final int length = math.min(
+      first.length,
+      second.length,
+    );
+
+    for (int index = 0; index < length; index++) {
+      if (first[index] < second[index]) {
+        return true;
+      }
+
+      if (first[index] > second[index]) {
+        return false;
+      }
+    }
+
+    return first.length < second.length;
   }
 
   Future<TransportMultiDestinationPairMetric> _calculatePairMetric({
@@ -294,32 +409,6 @@ class TransportMultiDestinationService {
       distanceKm: estimatedRoadDistance,
       durationMinutes: estimatedTravelMinutes,
     );
-  }
-
-  List<List<TransportLocationModel>> _generatePermutations(
-    List<TransportLocationModel> values,
-  ) {
-    if (values.length <= 1) {
-      return [List<TransportLocationModel>.from(values)];
-    }
-
-    final List<List<TransportLocationModel>> result = [];
-
-    for (int index = 0; index < values.length; index++) {
-      final TransportLocationModel current = values[index];
-
-      final List<TransportLocationModel> remaining =
-          List<TransportLocationModel>.from(values)..removeAt(index);
-
-      final List<List<TransportLocationModel>> childPermutations =
-          _generatePermutations(remaining);
-
-      for (final List<TransportLocationModel> child in childPermutations) {
-        result.add([current, ...child]);
-      }
-    }
-
-    return result;
   }
 
   TransportRouteMapData _fallbackMap({
@@ -384,11 +473,11 @@ class TransportMultiDestinationService {
   }
 
   double _distanceKm(
-    double latitude1,
-    double longitude1,
-    double latitude2,
-    double longitude2,
-  ) {
+      double latitude1,
+      double longitude1,
+      double latitude2,
+      double longitude2,
+      ) {
     const double earthRadiusKm = 6371.0;
 
     final double latitudeDifference = _toRadians(latitude2 - latitude1);
@@ -401,10 +490,10 @@ class TransportMultiDestinationService {
 
     final double value =
         math.sin(latitudeDifference / 2) * math.sin(latitudeDifference / 2) +
-        math.cos(firstLatitude) *
-            math.cos(secondLatitude) *
-            math.sin(longitudeDifference / 2) *
-            math.sin(longitudeDifference / 2);
+            math.cos(firstLatitude) *
+                math.cos(secondLatitude) *
+                math.sin(longitudeDifference / 2) *
+                math.sin(longitudeDifference / 2);
 
     final double angle = 2 * math.atan2(math.sqrt(value), math.sqrt(1 - value));
 
@@ -429,6 +518,32 @@ class TransportMultiDestinationService {
       malaysiaTime.second,
     );
   }
+}
+
+class _PairMetricRequest {
+  final String key;
+  final TransportLocationModel from;
+  final TransportLocationModel to;
+
+  const _PairMetricRequest({
+    required this.key,
+    required this.from,
+    required this.to,
+  });
+}
+
+class _OptimisationState {
+  final double score;
+  final double distanceKm;
+  final double durationMinutes;
+  final List<int> orderIndices;
+
+  const _OptimisationState({
+    required this.score,
+    required this.distanceKm,
+    required this.durationMinutes,
+    required this.orderIndices,
+  });
 }
 
 class _OptimisedSequence {

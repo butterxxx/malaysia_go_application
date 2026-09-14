@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
 
@@ -586,27 +587,45 @@ out tags center;
   }
 
   Future<List<Map<String, dynamic>>> _requestOverpass(String query) async {
+    final Completer<List<Map<String, dynamic>>> completer =
+        Completer<List<Map<String, dynamic>>>();
+
+    int remaining = _overpassUrls.length;
+
     for (final String endpoint in _overpassUrls) {
-      final List<Map<String, dynamic>>? postResult = await _tryOverpassPost(
-        endpoint: endpoint,
-        query: query,
-      );
+      _requestOverpassEndpoint(endpoint: endpoint, query: query).then((
+        List<Map<String, dynamic>>? result,
+      ) {
+        if (result != null && !completer.isCompleted) {
+          completer.complete(result);
+          return;
+        }
 
-      if (postResult != null) {
-        return postResult;
-      }
+        remaining--;
 
-      final List<Map<String, dynamic>>? getResult = await _tryOverpassGet(
-        endpoint: endpoint,
-        query: query,
-      );
-
-      if (getResult != null) {
-        return getResult;
-      }
+        if (remaining == 0 && !completer.isCompleted) {
+          completer.complete([]);
+        }
+      });
     }
 
-    return [];
+    return completer.future;
+  }
+
+  Future<List<Map<String, dynamic>>?> _requestOverpassEndpoint({
+    required String endpoint,
+    required String query,
+  }) async {
+    final List<Map<String, dynamic>>? postResult = await _tryOverpassPost(
+      endpoint: endpoint,
+      query: query,
+    );
+
+    if (postResult != null) {
+      return postResult;
+    }
+
+    return _tryOverpassGet(endpoint: endpoint, query: query);
   }
 
   Future<List<Map<String, dynamic>>?> _tryOverpassPost({
