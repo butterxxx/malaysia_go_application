@@ -80,15 +80,21 @@ class TransportSavedRoutesService {
   }) async {
     final String userId = _requireUserId();
 
-    final List<Map<String, dynamic>> destinations = plan.optimisedDestinations
-        .map((location) {
-      return {
+    final List<Map<String, dynamic>> destinations = [];
+
+    for (int index = 0; index < plan.optimisedDestinations.length; index++) {
+      final location = plan.optimisedDestinations[index];
+      final leg = plan.legs[index];
+      final recommendation = leg.selectedRecommendation;
+
+      destinations.add({
         'name': location.name,
         'latitude': location.latitude,
         'longitude': location.longitude,
-      };
-    })
-        .toList();
+        'transport_mode': recommendation.databaseMode,
+        'route_summary': recommendation.routeSummary,
+      });
+    }
 
     final bool duplicate = await _optimizedRouteAlreadySaved(
       userId: userId,
@@ -189,12 +195,24 @@ class TransportSavedRoutesService {
         final double? savedLatitude = _toDouble(saved['latitude']);
         final double? savedLongitude = _toDouble(saved['longitude']);
 
+        final String currentMode =
+            current['transport_mode']?.toString().trim() ?? '';
+        final String savedMode =
+            saved['transport_mode']?.toString().trim() ?? '';
+
+        final String currentRouteSummary =
+            current['route_summary']?.toString().trim() ?? '';
+        final String savedRouteSummary =
+            saved['route_summary']?.toString().trim() ?? '';
+
         if (currentLatitude == null ||
             currentLongitude == null ||
             savedLatitude == null ||
             savedLongitude == null ||
             !_sameCoordinate(currentLatitude, savedLatitude) ||
-            !_sameCoordinate(currentLongitude, savedLongitude)) {
+            !_sameCoordinate(currentLongitude, savedLongitude) ||
+            currentMode != savedMode ||
+            currentRouteSummary != savedRouteSummary) {
           sameSequence = false;
           break;
         }
