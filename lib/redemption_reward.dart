@@ -4,7 +4,7 @@ import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:qr_flutter/qr_flutter.dart';
-
+import 'package:shared_preferences/shared_preferences.dart';
 import 'app_state.dart';
 import 'app_theme.dart';
 import 'database/database_link.dart';
@@ -43,7 +43,8 @@ class _RewardRedemptionPageState
 
   bool _isLoading = true;
   bool _isRedeeming = false;
-
+  bool _soundEnabled = false;
+  bool _soundPermissionAsked = false;
   List<Map<String, dynamic>> _vouchers = [];
 
   List<Map<String, dynamic>> _redemptionHistory = [];
@@ -59,23 +60,26 @@ class _RewardRedemptionPageState
   // ===========================================================
   // INIT
   // ===========================================================
-
   @override
   void initState() {
     super.initState();
 
-    _shakeController =
-        AnimationController(
-          vsync: this,
-          duration:
-          const Duration(
-            milliseconds: 450,
-          ),
-        );
+    _shakeController = AnimationController(
+      vsync: this,
+      duration: const Duration(
+        milliseconds: 450,
+      ),
+    );
 
     _loadData();
-  }
 
+    // Ask the user whether sound effects should be enabled.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        _askSoundPermission();
+      }
+    });
+  }
   // ===========================================================
   // DISPOSE
   // ===========================================================
@@ -91,18 +95,74 @@ class _RewardRedemptionPageState
     super.dispose();
   }
 
+  Future<void> _askSoundPermission() async {
+    if (_soundPermissionAsked) return;
+
+    final prefs = await SharedPreferences.getInstance();
+
+    if (prefs.getBool('sound_permission_asked') == true) {
+      setState(() {
+        _soundPermissionAsked = true;
+        _soundEnabled = prefs.getBool('sound_enabled') ?? false;
+      });
+      return;
+    }
+
+    if (!mounted) return;
+
+    final result = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) {
+        return AlertDialog(
+          title: const Row(
+            children: [
+              Icon(Icons.volume_up_rounded),
+              SizedBox(width: 8),
+              Text('Enable Sound?'),
+            ],
+          ),
+          content: const Text(
+            'This app may play sound effects when a reward '
+                'redemption succeeds or fails.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Not Now'),
+            ),
+            ElevatedButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Enable Sound'),
+            ),
+          ],
+        );
+      },
+    );
+
+    await prefs.setBool('sound_permission_asked', true);
+    await prefs.setBool('sound_enabled', result ?? false);
+
+    if (!mounted) return;
+
+    setState(() {
+      _soundPermissionAsked = true;
+      _soundEnabled = result ?? false;
+    });
+  }
   // ===========================================================
   // SUCCESS SOUND
   // ===========================================================
-
   Future<void> _playSuccessSound() async {
+    if (!_soundEnabled) {
+      return;
+    }
+
     try {
       await _audioPlayer.stop();
 
       await _audioPlayer.play(
-        AssetSource(
-          'sound/success.mp3',
-        ),
+        AssetSource('sound/success.mp3'),
       );
 
       await HapticFeedback.heavyImpact();
@@ -112,19 +172,19 @@ class _RewardRedemptionPageState
       );
     }
   }
-
   // ===========================================================
   // ERROR SOUND
   // ===========================================================
-
   Future<void> _playErrorSound() async {
+    if (!_soundEnabled) {
+      return;
+    }
+
     try {
       await _audioPlayer.stop();
 
       await _audioPlayer.play(
-        AssetSource(
-          'sound/fail.mp3',
-        ),
+        AssetSource('sound/fail.mp3'),
       );
 
       await HapticFeedback.heavyImpact();
@@ -134,7 +194,6 @@ class _RewardRedemptionPageState
       );
     }
   }
-
   // ===========================================================
   // LOAD DATA
   // ===========================================================
@@ -162,11 +221,14 @@ class _RewardRedemptionPageState
       // -------------------------------------------------------
       // LOAD LIVE XP
       // -------------------------------------------------------
+// -------------------------------------------------------
+// LOAD LIVE POINTS
+// -------------------------------------------------------
 
       final profileRes =
       await DatabaseLink.client
           .from('profiles')
-          .select('xp')
+          .select('points')
           .eq(
         'id',
         currentUser.id,
@@ -174,13 +236,13 @@ class _RewardRedemptionPageState
           .maybeSingle();
 
       if (profileRes != null &&
-          profileRes['xp'] != null) {
-        final int liveXp =
-        (profileRes['xp'] as num)
+          profileRes['points'] != null) {
+        final int livePoints =
+        (profileRes['points'] as num)
             .toInt();
 
         state.setUserPoints(
-          liveXp,
+          livePoints,
         );
       }
 
@@ -542,10 +604,14 @@ class _RewardRedemptionPageState
       // UPDATE PROFILE XP
       // -------------------------------------------------------
 
+      // -------------------------------------------------------
+// UPDATE PROFILE POINTS
+// -------------------------------------------------------
+
       await DatabaseLink.client
           .from('profiles')
           .update({
-        'xp':
+        'points':
         state.userPoints,
       }).eq(
         'id',

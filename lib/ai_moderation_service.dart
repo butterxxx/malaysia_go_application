@@ -59,7 +59,8 @@ class AiModerationResult {
       contentType: contentType,
       contentText: contentText,
       riskScore: score,
-      riskLevel: (json['risk_level'] ?? 'LOW').toString().toUpperCase(),
+      riskLevel:
+      (json['risk_level'] ?? 'LOW').toString().toUpperCase(),
       detectedCategories: categories,
       reason: (json['reason'] ?? '').toString(),
       aiRecommendation:
@@ -113,11 +114,14 @@ class AiModerationService {
     final postData = posts.map((post) {
       return {
         'id': post['id']?.toString(),
+        'title': post['title']?.toString() ?? '',
         'content': post['content']?.toString() ?? '',
         'status': post['status']?.toString(),
         'visibility': post['visibility']?.toString(),
+        'is_deleted': post['is_deleted'] == true,
         'location_name': post['location_name']?.toString(),
         'created_at': post['created_at']?.toString(),
+        'updated_at': post['updated_at']?.toString(),
       };
     }).toList();
 
@@ -126,7 +130,10 @@ class AiModerationService {
         'id': comment['id']?.toString(),
         'post_id': comment['post_id']?.toString(),
         'content': comment['content']?.toString() ?? '',
+        'status': comment['status']?.toString(),
+        'is_deleted': comment['is_deleted'] == true,
         'created_at': comment['created_at']?.toString(),
+        'updated_at': comment['updated_at']?.toString(),
       };
     }).toList();
 
@@ -139,6 +146,8 @@ class AiModerationService {
         'detected_categories': item['detected_categories'],
         'reason': item['reason']?.toString(),
         'admin_action': item['admin_action']?.toString(),
+        'reviewed_by': item['reviewed_by']?.toString(),
+        'reviewed_at': item['reviewed_at']?.toString(),
         'created_at': item['created_at']?.toString(),
       };
     }).toList();
@@ -179,6 +188,9 @@ class AiModerationService {
         'travel_style':
         trip['travel_style']?.toString(),
         'status': trip['status']?.toString(),
+        'trip_status':
+        trip['trip_status']?.toString(),
+        'is_deleted': trip['is_deleted'] == true,
         'created_at':
         trip['created_at']?.toString(),
       };
@@ -187,11 +199,12 @@ class AiModerationService {
     final prompt = '''
 You are an AI moderation assistant for a Malaysian tourism community application.
 
-Your task is to analyse the user's OVERALL COMMUNITY BEHAVIOUR, not just individual posts.
+Your task is to analyse the user's OVERALL COMMUNITY BEHAVIOUR.
 
 The AI must distinguish normal tourism behaviour from genuinely concerning behaviour.
 
-IMPORTANT:
+IMPORTANT RULES:
+
 - Checking in at many tourist attractions is NORMAL.
 - Attending many events is NORMAL.
 - Creating many trips is NORMAL.
@@ -201,9 +214,13 @@ IMPORTANT:
 - Frequent activity should only be considered relevant when combined with suspicious behaviour.
 - Do not infer malicious behaviour from travel frequency alone.
 - Do not make decisions based on protected or sensitive personal characteristics.
-- AI provides recommendations only. A human administrator makes the final decision.
+- AI provides recommendations only.
+- A human administrator makes the final decision.
+- Do not recommend punishment merely because a user is highly active.
+- Analyse actual content when determining moderation risk.
 
 Potential concerning patterns include:
+
 - repeated harassment
 - targeted insults
 - threats
@@ -218,10 +235,11 @@ Potential concerning patterns include:
 - attempts to manipulate or abuse the community
 
 Analyse:
+
 1. Individual posts
 2. Individual comments
 3. Previous AI moderation history
-4. User's travel/check-in behaviour as CONTEXT
+4. User travel/check-in behaviour as CONTEXT
 5. Event attendance as CONTEXT
 6. Trip creation/history as CONTEXT
 7. Whether the overall activity shows a repeated problematic pattern
@@ -241,11 +259,13 @@ Required JSON format:
 }
 
 Risk levels:
+
 - LOW
 - MEDIUM
 - HIGH
 
 Behaviour score:
+
 0.0 = no concerning behaviour
 1.0 = very concerning repeated behaviour
 
@@ -312,9 +332,9 @@ ${jsonEncode(tripData)}
           'parts': [
             {
               'text': prompt,
-            }
-          ]
-        }
+            },
+          ],
+        },
       ],
       'generationConfig': {
         'temperature': 0.1,
@@ -456,8 +476,7 @@ ${jsonEncode(tripData)}
     final commentResults =
     <AiModerationResult>[];
 
-    final postJson =
-    jsonResult['posts'];
+    final postJson = jsonResult['posts'];
 
     if (postJson is List) {
       for (final item in postJson) {
@@ -468,11 +487,14 @@ ${jsonEncode(tripData)}
         final contentId =
             item['content_id']?.toString() ?? '';
 
-        final matchingPost = posts.cast<
-            Map<String, dynamic>>().firstWhere(
+        if (contentId.isEmpty) {
+          continue;
+        }
+
+        final matchingPost = posts.firstWhere(
               (post) =>
           post['id']?.toString() == contentId,
-          orElse: () => {},
+          orElse: () => <String, dynamic>{},
         );
 
         final contentText =
@@ -501,11 +523,14 @@ ${jsonEncode(tripData)}
         final contentId =
             item['content_id']?.toString() ?? '';
 
-        final matchingComment = comments.cast<
-            Map<String, dynamic>>().firstWhere(
+        if (contentId.isEmpty) {
+          continue;
+        }
+
+        final matchingComment = comments.firstWhere(
               (comment) =>
           comment['id']?.toString() == contentId,
-          orElse: () => {},
+          orElse: () => <String, dynamic>{},
         );
 
         final contentText =

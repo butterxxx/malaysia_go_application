@@ -3,9 +3,10 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
-
+import 'all_badges_page.dart';
 import 'digital_passport.dart';
 import 'app_theme.dart';
+import 'achievement_service.dart';
 
 class MalaysiaGoColors {
   static const Color deepBlue = Color(0xFF064A86);
@@ -329,27 +330,36 @@ class _PassportGalleryPageState
         _badges = [];
         _unlockedBadges = 0;
       }
+      debugPrint('');
+      debugPrint('!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!');
+      debugPrint('PASSPORT REACHED ACHIEVEMENT SECTION');
+      debugPrint('USER ID: $userId');
+      debugPrint('!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!');
+      // ==============================================================
+// 4. ACHIEVEMENTS
+// ==============================================================
 
-      // ==============================================================
-      // 4. ACHIEVEMENTS
-      // ==============================================================
+      debugPrint('');
+      debugPrint('==============================================');
+      debugPrint('LOADING ACHIEVEMENTS');
+      debugPrint('==============================================');
+      debugPrint('AUTH USER ID: $userId');
 
       try {
-        final achievementResponse =
-        await _supabase
+        final achievementResponse = await _supabase
             .from('user_achievements')
             .select('''
-                  id,
-                  unlocked_at,
-                  achievement_id,
-                  achievements (
-                    id,
-                    title,
-                    description,
-                    milestone,
-                    reward_xp
-                  )
-                ''')
+        id,
+        unlocked_at,
+        achievement_id,
+        achievements (
+          id,
+          title,
+          description,
+          milestone,
+          reward_xp
+        )
+      ''')
             .eq(
           'user_id',
           userId,
@@ -359,19 +369,33 @@ class _PassportGalleryPageState
           ascending: false,
         );
 
-        _achievements =
-            (achievementResponse as List)
-                .whereType<Map>()
-                .map(
-                  (item) =>
-              Map<String, dynamic>.from(
-                item,
-              ),
-            )
-                .toList();
-      } catch (e) {
+        debugPrint(
+          'RAW ACHIEVEMENT RESPONSE: $achievementResponse',
+        );
+
+        _achievements = (achievementResponse as List)
+            .whereType<Map>()
+            .map(
+              (item) => Map<String, dynamic>.from(item),
+        )
+            .toList();
+
+        debugPrint(
+          'TOTAL ACHIEVEMENTS LOADED: ${_achievements.length}',
+        );
+
+        for (final achievementRecord in _achievements) {
+          debugPrint(
+            'ACHIEVEMENT RECORD: $achievementRecord',
+          );
+        }
+      } catch (e, stackTrace) {
         debugPrint(
           'ACHIEVEMENTS ERROR: $e',
+        );
+
+        debugPrint(
+          stackTrace.toString(),
         );
 
         _achievements = [];
@@ -487,31 +511,370 @@ class _PassportGalleryPageState
       // 6. COMPLETED TRAILS
       // ==============================================================
 
+      // ==============================================================
+// 6. COMPLETED TOURISM TRAILS
+// ==============================================================
+//
+// Tourism Trails are COMPLETELY INDEPENDENT from My Trips.
+//
+// Completion is calculated from:
+//
+// tourism_trails
+//      ↓
+// tourism_trail_events
+//      ↓
+// event_id
+//      ↓
+// event_attendance
+//      ↓
+// current authenticated user
+//      ↓
+// status = successful
+//
+// IMPORTANT:
+// - My Trips / trips is NOT used here.
+// - Rejected attendance does NOT count.
+// - Duplicate attendance for the same event counts only once.
+// - A trail is completed ONLY when every unique linked event
+//   has at least one successful attendance for the current user.
+// - A trail with zero linked events is NOT completed.
+// ==============================================================
+
       try {
-        final trailResponse =
-        await _supabase
-            .from('user_trails')
-            .select(
-          'id, trail_id, progress_percent, is_completed',
-        )
-            .eq(
-          'user_id',
-          userId,
-        )
-            .eq(
-          'is_completed',
-          true,
+        debugPrint('');
+        debugPrint('================================================');
+        debugPrint('CALCULATING COMPLETED TOURISM TRAILS');
+        debugPrint('================================================');
+
+        // --------------------------------------------------------------
+        // 1. Get the CURRENT authenticated Supabase user.
+        // --------------------------------------------------------------
+
+        final currentUser = _supabase.auth.currentUser;
+
+        if (currentUser == null) {
+          debugPrint(
+            'TOURISM TRAILS: No authenticated user found.',
+          );
+
+          _completedTrails = 0;
+        } else {
+          final String currentUserId = currentUser.id;
+
+          debugPrint(
+            'AUTH UID: $currentUserId',
+          );
+
+          // ------------------------------------------------------------
+          // 2. Get all ACTIVE tourism trails.
+          //
+          // IMPORTANT:
+          // No trips table is used.
+          // Tourism Trails are independent from My Trips.
+          // ------------------------------------------------------------
+
+          final trailResponse = await _supabase
+              .from('tourism_trails')
+              .select('''
+          id,
+          title,
+          is_active
+        ''')
+              .eq('is_active', true)
+              .order('created_at', ascending: false);
+
+          final List<Map<String, dynamic>> trailRows =
+          (trailResponse as List)
+              .whereType<Map>()
+              .map(
+                (item) =>
+            Map<String, dynamic>.from(item),
+          )
+              .toList();
+
+          debugPrint(
+            'Active tourism trails found: ${trailRows.length}',
+          );
+
+          int completedTrailCount = 0;
+
+          // ------------------------------------------------------------
+          // 3. Process EVERY active tourism trail.
+          // ------------------------------------------------------------
+
+          for (final trail in trailRows) {
+            final String trailId =
+                trail['id']?.toString().trim() ?? '';
+
+            final String trailTitle =
+                trail['title']?.toString().trim() ??
+                    'Tourism Trail';
+
+            if (trailId.isEmpty) {
+              debugPrint(
+                'Skipping trail because trail ID is empty.',
+              );
+
+              continue;
+            }
+
+            debugPrint('');
+            debugPrint('------------------------------------------------');
+            debugPrint('TRAIL: $trailTitle');
+            debugPrint('TRAIL ID: $trailId');
+            debugPrint('------------------------------------------------');
+
+            // ----------------------------------------------------------
+            // 4. Get ALL events linked to this tourism trail.
+            // ----------------------------------------------------------
+
+            final trailEventResponse = await _supabase
+                .from('tourism_trail_events')
+                .select('''
+            id,
+            tourism_trail_id,
+            event_id
+          ''')
+                .eq(
+              'tourism_trail_id',
+              trailId,
+            );
+
+            final List<Map<String, dynamic>> trailEventRows =
+            (trailEventResponse as List)
+                .whereType<Map>()
+                .map(
+                  (item) =>
+              Map<String, dynamic>.from(item),
+            )
+                .toList();
+
+            debugPrint(
+              'Trail-event linking rows: '
+                  '${trailEventRows.length}',
+            );
+
+            // ----------------------------------------------------------
+            // 5. Extract UNIQUE event IDs.
+            //
+            // Using Set prevents duplicate linking rows from causing
+            // the same event to be counted multiple times.
+            // ----------------------------------------------------------
+
+            final Set<String> eventIds = {};
+
+            for (final trailEvent in trailEventRows) {
+              final String eventId =
+                  trailEvent['event_id']
+                      ?.toString()
+                      .trim() ??
+                      '';
+
+              if (eventId.isNotEmpty) {
+                eventIds.add(eventId);
+              }
+            }
+
+            debugPrint(
+              'Linked unique event IDs: '
+                  '${eventIds.toList()}',
+            );
+
+            // ----------------------------------------------------------
+            // 6. A trail with ZERO events cannot be completed.
+            // ----------------------------------------------------------
+
+            if (eventIds.isEmpty) {
+              debugPrint(
+                'No linked events -> NOT COMPLETED',
+              );
+
+              continue;
+            }
+
+            // ----------------------------------------------------------
+            // 7. Get attendance belonging ONLY to the current user
+            //    and ONLY for events belonging to this trail.
+            // ----------------------------------------------------------
+
+            debugPrint(
+              'Checking attendance for user: '
+                  '$currentUserId',
+            );
+
+            debugPrint(
+              'Checking event IDs: '
+                  '${eventIds.toList()}',
+            );
+
+            final attendanceResponse = await _supabase
+                .from('event_attendance')
+                .select('''
+            id,
+            user_id,
+            event_id,
+            status,
+            checked_in_at
+          ''')
+                .eq(
+              'user_id',
+              currentUserId,
+            )
+                .inFilter(
+              'event_id',
+              eventIds.toList(),
+            );
+
+            final List<Map<String, dynamic>> attendanceRows =
+            (attendanceResponse as List)
+                .whereType<Map>()
+                .map(
+                  (item) =>
+              Map<String, dynamic>.from(item),
+            )
+                .toList();
+
+            debugPrint(
+              'Attendance rows found: '
+                  '${attendanceRows.length}',
+            );
+
+            // ----------------------------------------------------------
+            // 8. Find UNIQUE events with successful attendance.
+            //
+            // Example:
+            //
+            // Event A -> rejected
+            // Event A -> rejected
+            // Event A -> successful
+            //
+            // Event A counts as COMPLETED only once.
+            // ----------------------------------------------------------
+
+            final Set<String> successfulEventIds = {};
+
+            for (final attendance in attendanceRows) {
+              final String attendanceUserId =
+                  attendance['user_id']
+                      ?.toString()
+                      .trim() ??
+                      '';
+
+              final String eventId =
+                  attendance['event_id']
+                      ?.toString()
+                      .trim() ??
+                      '';
+
+              final String status =
+                  attendance['status']
+                      ?.toString()
+                      .trim()
+                      .toLowerCase() ??
+                      '';
+
+              debugPrint(
+                'ATTENDANCE: '
+                    'user=$attendanceUserId | '
+                    'event=$eventId | '
+                    'status=$status | '
+                    'checked_in_at=${attendance['checked_in_at']}',
+              );
+
+              // --------------------------------------------------------
+              // Only count:
+              //
+              // 1. Correct user
+              // 2. Event belongs to this trail
+              // 3. Status is successful
+              // --------------------------------------------------------
+
+              if (attendanceUserId == currentUserId &&
+                  eventId.isNotEmpty &&
+                  eventIds.contains(eventId) &&
+                  status == 'successful') {
+                successfulEventIds.add(eventId);
+              }
+            }
+
+            // ----------------------------------------------------------
+            // 9. Calculate completion.
+            // ----------------------------------------------------------
+
+            final int totalEvents = eventIds.length;
+
+            final int completedEvents =
+                successfulEventIds.length;
+
+            final double progress =
+            totalEvents == 0
+                ? 0.0
+                : completedEvents / totalEvents;
+
+            final bool isTrailCompleted =
+                totalEvents > 0 &&
+                    completedEvents == totalEvents;
+
+            debugPrint(
+              'Successful event IDs: '
+                  '${successfulEventIds.toList()}',
+            );
+
+            debugPrint(
+              'Completed events: '
+                  '$completedEvents / $totalEvents',
+            );
+
+            debugPrint(
+              'Progress: '
+                  '${(progress * 100).toStringAsFixed(0)}%',
+            );
+
+            if (isTrailCompleted) {
+              completedTrailCount++;
+
+              debugPrint(
+                'RESULT: COMPLETED',
+              );
+            } else {
+              debugPrint(
+                'RESULT: INCOMPLETE',
+              );
+            }
+          }
+
+          // ------------------------------------------------------------
+          // 10. Save final completed Tourism Trail count.
+          // ------------------------------------------------------------
+
+          _completedTrails = completedTrailCount;
+
+          debugPrint('');
+          debugPrint('================================================');
+          debugPrint(
+            'TOTAL COMPLETED TOURISM TRAILS: '
+                '$_completedTrails',
+          );
+          debugPrint('================================================');
+          debugPrint('');
+        }
+      } catch (e, stackTrace) {
+        debugPrint('');
+        debugPrint('================================================');
+        debugPrint('TOURISM TRAILS ERROR');
+        debugPrint('================================================');
+
+        debugPrint(
+          'Error: $e',
         );
 
-        _completedTrails =
-            (trailResponse as List).length;
-      } catch (e) {
         debugPrint(
-          'TRAILS ERROR: $e',
+          'Stack trace: $stackTrace',
         );
 
         _completedTrails = 0;
       }
+
 
       if (!mounted) {
         return;
@@ -2738,203 +3101,288 @@ class _PassportGalleryPageState
   // ==================================================================
   // BADGES
   // ==================================================================
+// ==================================================================
+// BADGES
+// ==================================================================
 
   Widget _buildBadges() {
     if (_badges.isEmpty) {
-      return _buildEmptyCard(
-        icon:
-        Icons.military_tech_outlined,
-        title:
-        'No badges unlocked',
-        message:
-        'Earn enough XP to unlock the badges created by the admin.',
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _buildEmptyCard(
+            icon: Icons.military_tech_outlined,
+            title: 'No badges unlocked',
+            message:
+            'Earn enough XP to unlock the badges created by the admin.',
+          ),
+
+          const SizedBox(height: 10),
+
+          // ----------------------------------------------------------
+          // SEE ALL BADGES
+          // ----------------------------------------------------------
+
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton.icon(
+              onPressed: () async {
+                await Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => const AllBadgesPage(),
+                  ),
+                );
+
+                if (mounted) {
+                  await _loadPassport();
+                }
+              },
+              icon: const Icon(
+                Icons.arrow_forward_rounded,
+                size: 16,
+              ),
+              label: const Text(
+                'See All Badges',
+                style: TextStyle(
+                  fontWeight: FontWeight.w800,
+                  fontSize: 12,
+                ),
+              ),
+              style: TextButton.styleFrom(
+                foregroundColor:
+                MalaysiaGoColors.primaryBlue,
+                padding: EdgeInsets.zero,
+              ),
+            ),
+          ),
+        ],
       );
     }
 
-    return SizedBox(
-      height: 170,
-      child: ListView.builder(
-        scrollDirection:
-        Axis.horizontal,
-        itemCount:
-        _badges.length,
-        itemBuilder:
-            (context, index) {
-          final badge =
-          _badges[index];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        // ============================================================
+        // UNLOCKED BADGES PREVIEW
+        // ============================================================
 
-          final name =
-              badge['name']
-                  ?.toString() ??
-                  'Badge';
+        SizedBox(
+          height: 170,
+          child: ListView.builder(
+            scrollDirection: Axis.horizontal,
 
-          final description =
-              badge['description']
-                  ?.toString() ??
-                  '';
+            // Show only the first 6 unlocked badges in Passport Gallery.
+            itemCount: _badges.length > 6
+                ? 6
+                : _badges.length,
 
-          final iconName =
-              badge['icon_name']
-                  ?.toString() ??
-                  'medal';
+            itemBuilder: (context, index) {
+              final badge = _badges[index];
 
-          final requiredXp =
-          _toInt(
-            badge['xp_required'],
-          );
+              final name =
+                  badge['name']?.toString() ?? 'Badge';
 
-          final imageUrl =
-          _badgeImageUrl(
-            badge['image_url'],
-          );
+              final description =
+                  badge['description']?.toString() ?? '';
 
-          return Container(
-            width: 150,
-            margin: EdgeInsets.only(
-              right:
-              index ==
-                  _badges.length -
-                      1
-                  ? 0
-                  : 10,
-            ),
-            padding:
-            const EdgeInsets.all(
-              13,
-            ),
-            decoration:
-            BoxDecoration(
-              color: Colors.white,
-              borderRadius:
-              BorderRadius.circular(
-                16,
-              ),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black
-                      .withOpacity(
-                    0.04,
-                  ),
-                  blurRadius: 10,
-                  offset:
-                  const Offset(
-                    0,
-                    4,
-                  ),
+              final iconName =
+                  badge['icon_name']?.toString() ?? 'medal';
+
+              final requiredXp =
+              _toInt(badge['xp_required']);
+
+              final imageUrl =
+              _badgeImageUrl(
+                badge['image_url'],
+              );
+
+              return Container(
+                width: 150,
+                margin: EdgeInsets.only(
+                  right: index ==
+                      (_badges.length > 6
+                          ? 6
+                          : _badges.length) -
+                          1
+                      ? 0
+                      : 10,
                 ),
-              ],
-            ),
-            child: Column(
-              mainAxisAlignment:
-              MainAxisAlignment
-                  .center,
-              children: [
-                Container(
-                  width: 55,
-                  height: 55,
-                  decoration:
-                  const BoxDecoration(
-                    shape:
-                    BoxShape.circle,
-                    color:
-                    MalaysiaGoColors
-                        .goldSoft,
-                  ),
-                  child:
-                  imageUrl.isNotEmpty
-                      ? ClipOval(
-                    child:
-                    Image.network(
-                      imageUrl,
+                padding:
+                const EdgeInsets.all(13),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius:
+                  BorderRadius.circular(16),
+                  boxShadow: [
+                    BoxShadow(
+                      color:
+                      Colors.black.withOpacity(0.04),
+                      blurRadius: 10,
+                      offset:
+                      const Offset(0, 4),
+                    ),
+                  ],
+                ),
+                child: Column(
+                  mainAxisAlignment:
+                  MainAxisAlignment.center,
+                  children: [
+                    // ------------------------------------------------
+                    // BADGE IMAGE
+                    // ------------------------------------------------
+
+                    Container(
                       width: 55,
                       height: 55,
-                      fit:
-                      BoxFit.cover,
-                      errorBuilder:
-                          (_, __, ___) {
-                        return const Icon(
-                          Icons
-                              .military_tech_rounded,
+                      decoration:
+                      const BoxDecoration(
+                        shape: BoxShape.circle,
+                        color:
+                        MalaysiaGoColors.goldSoft,
+                      ),
+                      child: imageUrl.isNotEmpty
+                          ? ClipOval(
+                        child: Image.network(
+                          imageUrl,
+                          width: 55,
+                          height: 55,
+                          fit: BoxFit.cover,
+                          errorBuilder:
+                              (_, __, ___) {
+                            return const Icon(
+                              Icons
+                                  .military_tech_rounded,
+                              color:
+                              MalaysiaGoColors
+                                  .goldDark,
+                              size: 29,
+                            );
+                          },
+                        ),
+                      )
+                          : Icon(
+                        _getBadgeIcon(
+                          iconName,
+                        ),
+                        color:
+                        MalaysiaGoColors
+                            .goldDark,
+                        size: 29,
+                      ),
+                    ),
+
+                    const SizedBox(height: 8),
+
+                    // ------------------------------------------------
+                    // BADGE NAME
+                    // ------------------------------------------------
+
+                    Text(
+                      name,
+                      maxLines: 1,
+                      overflow:
+                      TextOverflow.ellipsis,
+                      textAlign:
+                      TextAlign.center,
+                      style: const TextStyle(
+                        fontWeight:
+                        FontWeight.w800,
+                        fontSize: 11,
+                        color:
+                        MalaysiaGoColors.navy,
+                      ),
+                    ),
+
+                    const SizedBox(height: 3),
+
+                    // ------------------------------------------------
+                    // DESCRIPTION
+                    // ------------------------------------------------
+
+                    if (description.isNotEmpty)
+                      Text(
+                        description,
+                        maxLines: 2,
+                        overflow:
+                        TextOverflow.ellipsis,
+                        textAlign:
+                        TextAlign.center,
+                        style: const TextStyle(
+                          fontSize: 9,
                           color:
                           MalaysiaGoColors
-                              .goldDark,
-                          size: 29,
-                        );
-                      },
+                              .greyText,
+                        ),
+                      ),
+
+                    const SizedBox(height: 4),
+
+                    // ------------------------------------------------
+                    // XP
+                    // ------------------------------------------------
+
+                    Text(
+                      '$requiredXp XP',
+                      style: const TextStyle(
+                        fontSize: 9,
+                        fontWeight:
+                        FontWeight.w800,
+                        color:
+                        MalaysiaGoColors
+                            .goldDark,
+                      ),
                     ),
-                  )
-                      : Icon(
-                    _getBadgeIcon(
-                      iconName,
-                    ),
-                    color:
-                    MalaysiaGoColors
-                        .goldDark,
-                    size: 29,
-                  ),
+                  ],
                 ),
-                const SizedBox(
-                  height: 8,
+              );
+            },
+          ),
+        ),
+
+        const SizedBox(height: 10),
+
+        // ============================================================
+        // SEE ALL BADGES
+        // ============================================================
+
+        Align(
+          alignment: Alignment.centerRight,
+          child: TextButton.icon(
+            onPressed: () async {
+              await Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) =>
+                  const AllBadgesPage(),
                 ),
-                Text(
-                  name,
-                  maxLines: 1,
-                  overflow:
-                  TextOverflow
-                      .ellipsis,
-                  textAlign:
-                  TextAlign.center,
-                  style:
-                  const TextStyle(
-                    fontWeight:
-                    FontWeight.w800,
-                    fontSize: 11,
-                    color:
-                    MalaysiaGoColors
-                        .navy,
-                  ),
-                ),
-                const SizedBox(
-                  height: 3,
-                ),
-                if (description
-                    .isNotEmpty)
-                  Text(
-                    description,
-                    maxLines: 2,
-                    overflow:
-                    TextOverflow
-                        .ellipsis,
-                    textAlign:
-                    TextAlign.center,
-                    style:
-                    const TextStyle(
-                      fontSize: 9,
-                      color:
-                      MalaysiaGoColors
-                          .greyText,
-                    ),
-                  ),
-                const SizedBox(
-                  height: 4,
-                ),
-                Text(
-                  '$requiredXp XP',
-                  style:
-                  const TextStyle(
-                    fontSize: 9,
-                    fontWeight:
-                    FontWeight.w800,
-                    color:
-                    MalaysiaGoColors
-                        .goldDark,
-                  ),
-                ),
-              ],
+              );
+
+              // Refresh Passport Gallery when user
+              // comes back from All Badges page.
+              if (mounted) {
+                await _loadPassport();
+              }
+            },
+            icon: const Icon(
+              Icons.arrow_forward_rounded,
+              size: 16,
             ),
-          );
-        },
-      ),
+            label: const Text(
+              'See All Badges',
+              style: TextStyle(
+                fontWeight: FontWeight.w800,
+                fontSize: 12,
+              ),
+            ),
+            style: TextButton.styleFrom(
+              foregroundColor:
+              MalaysiaGoColors.primaryBlue,
+              padding: EdgeInsets.zero,
+            ),
+          ),
+        ),
+      ],
     );
   }
 

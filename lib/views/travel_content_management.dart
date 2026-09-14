@@ -1,16 +1,28 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:http/http.dart' as http;
+import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
-
+import '../models/interest_trip_page.dart';
 import '../database/database_link.dart';
+
+// ============================================================
+// THEME
+// ============================================================
 
 const Color deepBlue = Color(0xFF064A86);
 const Color navy = Color(0xFF102257);
 const Color primaryBlue = Color(0xFF2E7CF6);
 const Color yellow = Color(0xFFFFB51B);
+
+
+// ============================================================
+// EVENT CATEGORIES
+// ============================================================
 
 const List<String> eventCategories = [
   'Festivals & Celebrations',
@@ -21,6 +33,16 @@ const List<String> eventCategories = [
   'Sports & Activities',
 ];
 
+// ============================================================
+// ATTRACTION IMAGE STORAGE
+// ============================================================
+
+const String placeImagesBucket = 'place-images';
+const String placeImagesFolder = 'penang';
+
+// ============================================================
+// MAIN TRAVEL CONTENT MENU
+// ============================================================
 class TravelContentMenuScreen extends StatefulWidget {
   const TravelContentMenuScreen({super.key});
 
@@ -30,59 +52,93 @@ class TravelContentMenuScreen extends StatefulWidget {
 }
 
 class _TravelContentMenuScreenState
-    extends State<TravelContentMenuScreen> {
-  int _selectedIndex = 0;
+    extends State<TravelContentMenuScreen>
+    with SingleTickerProviderStateMixin {
+  late TabController _tabController;
 
-  final List<Widget> _pages = const [
-    ManageAttractionsTab(),
-    ManageHeritageTab(),
-    ManageEventsTab(),
-  ];
+  @override
+  void initState() {
+    super.initState();
+
+    _tabController = TabController(
+      length: 4,
+      vsync: this,
+    );
+  }
+
+  @override
+  void dispose() {
+    _tabController.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF5F7FB),
+      backgroundColor: Colors.grey.shade100,
+
       appBar: AppBar(
         backgroundColor: deepBlue,
         foregroundColor: Colors.white,
+
         title: const Text(
           'Tourism Content Management',
           style: TextStyle(
             fontWeight: FontWeight.bold,
           ),
         ),
+
+        bottom: TabBar(
+          controller: _tabController,
+          indicatorColor: yellow,
+          labelColor: Colors.white,
+          unselectedLabelColor: Colors.white70,
+
+          tabs: const [
+            Tab(
+              icon: Icon(
+                Icons.place_outlined,
+              ),
+              text: 'Attractions',
+            ),
+
+            Tab(
+              icon: Icon(
+                Icons.account_balance_outlined,
+              ),
+              text: 'Heritage',
+            ),
+
+            Tab(
+              icon: Icon(
+                Icons.event_outlined,
+              ),
+              text: 'Events',
+            ),
+
+            Tab(
+              icon: Icon(
+                Icons.route_outlined,
+              ),
+              text: 'Itinerary',
+            ),
+          ],
+        ),
       ),
-      body: _pages[_selectedIndex],
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _selectedIndex,
-        onDestinationSelected: (index) {
-          setState(() {
-            _selectedIndex = index;
-          });
-        },
-        destinations: const [
-          NavigationDestination(
-            icon: Icon(Icons.place_outlined),
-            selectedIcon: Icon(Icons.place),
-            label: 'Attractions',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.account_balance_outlined),
-            selectedIcon: Icon(Icons.account_balance),
-            label: 'Heritage',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.event_outlined),
-            selectedIcon: Icon(Icons.event),
-            label: 'Events',
-          ),
+
+      body: TabBarView(
+        controller: _tabController,
+
+        children: const [
+          ManageAttractionsTab(),
+          ManageHeritageTab(),
+          ManageEventsTab(),
+          ManageTourismTrailsTab(),
         ],
       ),
     );
   }
 }
-
 // ============================================================
 // ATTRACTIONS
 // ============================================================
@@ -110,7 +166,9 @@ class _ManageAttractionsTabState
     super.initState();
 
     _searchController.addListener(() {
-      setState(() {});
+      if (mounted) {
+        setState(() {});
+      }
     });
 
     _loadPlaces();
@@ -123,22 +181,26 @@ class _ManageAttractionsTabState
   }
 
   Future<void> _loadPlaces() async {
-    if (!mounted) return;
-
-    setState(() {
-      _isLoading = true;
-    });
+    if (mounted) {
+      setState(() {
+        _isLoading = true;
+      });
+    }
 
     try {
       final response = await _supabase
           .from('places')
           .select()
-          .order('name', ascending: true);
+          .order(
+        'name',
+        ascending: true,
+      );
 
       if (!mounted) return;
 
       setState(() {
-        _places = List<Map<String, dynamic>>.from(response);
+        _places =
+        List<Map<String, dynamic>>.from(response);
         _isLoading = false;
       });
     } catch (e) {
@@ -175,7 +237,10 @@ class _ManageAttractionsTabState
           place['address']?.toString().toLowerCase() ?? '';
 
       final description =
-          place['description']?.toString().toLowerCase() ?? '';
+          place['description']
+              ?.toString()
+              .toLowerCase() ??
+              '';
 
       return name.contains(query) ||
           city.contains(query) ||
@@ -213,7 +278,8 @@ class _ManageAttractionsTabState
   Future<void> _toggleActive(
       Map<String, dynamic> place,
       ) async {
-    final currentStatus = place['is_active'] == true;
+    final currentStatus =
+        place['is_active'] == true;
 
     try {
       await _supabase
@@ -250,16 +316,8 @@ class _ManageAttractionsTabState
                   controller: _searchController,
                   decoration: InputDecoration(
                     hintText: 'Search attractions...',
-                    prefixIcon: const Icon(Icons.search),
-                    suffixIcon:
-                    _searchController.text.isNotEmpty
-                        ? IconButton(
-                      icon: const Icon(Icons.clear),
-                      onPressed: () {
-                        _searchController.clear();
-                      },
-                    )
-                        : null,
+                    prefixIcon:
+                    const Icon(Icons.search),
                     filled: true,
                     fillColor: Colors.white,
                     border: OutlineInputBorder(
@@ -283,29 +341,30 @@ class _ManageAttractionsTabState
         Expanded(
           child: _isLoading
               ? const Center(
-            child: CircularProgressIndicator(),
+            child:
+            CircularProgressIndicator(),
           )
               : places.isEmpty
               ? const Center(
             child: Text(
               'No attractions found.',
-              style: TextStyle(
-                color: Colors.grey,
-              ),
             ),
           )
               : RefreshIndicator(
             onRefresh: _loadPlaces,
             child: ListView.builder(
-              padding: const EdgeInsets.fromLTRB(
+              padding:
+              const EdgeInsets.fromLTRB(
                 16,
                 0,
                 16,
                 20,
               ),
               itemCount: places.length,
-              itemBuilder: (context, index) {
-                final place = places[index];
+              itemBuilder:
+                  (context, index) {
+                final place =
+                places[index];
 
                 return _AttractionCard(
                   place: place,
@@ -323,6 +382,9 @@ class _ManageAttractionsTabState
   }
 }
 
+// ============================================================
+// ATTRACTION CARD
+// ============================================================
 class _AttractionCard extends StatelessWidget {
   final Map<String, dynamic> place;
   final VoidCallback onEdit;
@@ -337,32 +399,47 @@ class _AttractionCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final name =
-        place['name']?.toString() ?? 'Unnamed Attraction';
-
-    final address =
-        place['address']?.toString() ?? 'No address';
+        place['name']?.toString() ??
+            'Untitled Attraction';
 
     final city =
-        place['city']?.toString() ?? 'Unknown area';
+        place['city']?.toString() ?? '';
+
+    final address =
+        place['address']?.toString() ?? '';
 
     final description =
         place['description']?.toString() ?? '';
 
-    final rating = place['rating'];
+    final entryFee =
+    _formatNumber(place['entry_fee']);
 
-    final fee = place['entry_fee'];
+    final visitMinutes =
+        place['average_visit_minutes']
+            ?.toString() ??
+            '0';
 
-    final duration =
-    place['average_visit_minutes'];
+    final rating =
+    _formatNumber(place['rating']);
 
-    final isActive = place['is_active'] == true;
+    // ========================================================
+    // LINK IMAGE_PATH TO SUPABASE STORAGE
+    // ========================================================
+
+    final String imagePath =
+        place['image_path']?.toString().trim() ?? '';
+
+    final String imageUrl = imagePath.isNotEmpty
+        ? DatabaseLink.client.storage
+        .from(placeImagesBucket)
+        .getPublicUrl(imagePath)
+        : '';
+
+    final active =
+        place['is_active'] == true;
 
     return Card(
       margin: const EdgeInsets.only(bottom: 12),
-      elevation: 1,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(14),
-      ),
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
@@ -373,138 +450,211 @@ class _AttractionCard extends StatelessWidget {
               crossAxisAlignment:
               CrossAxisAlignment.start,
               children: [
-                Expanded(
-                  child: Text(
-                    name,
-                    style: const TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.bold,
-                      color: navy,
+                ClipRRect(
+                  borderRadius:
+                  BorderRadius.circular(12),
+
+                  child: imageUrl.isEmpty
+                      ? Container(
+                    width: 110,
+                    height: 110,
+                    color: Colors.grey.shade200,
+                    child: const Icon(
+                      Icons.image_not_supported_outlined,
+                      color: Colors.grey,
+                      size: 35,
                     ),
+                  )
+                      : Image.network(
+                    imageUrl,
+                    width: 110,
+                    height: 110,
+                    fit: BoxFit.cover,
+
+                    loadingBuilder: (
+                        BuildContext context,
+                        Widget child,
+                        ImageChunkEvent?
+                        loadingProgress,
+                        ) {
+                      if (loadingProgress == null) {
+                        return child;
+                      }
+
+                      return const SizedBox(
+                        width: 110,
+                        height: 110,
+                        child: Center(
+                          child:
+                          CircularProgressIndicator(
+                            strokeWidth: 2,
+                          ),
+                        ),
+                      );
+                    },
+
+                    errorBuilder: (
+                        BuildContext context,
+                        Object error,
+                        StackTrace? stackTrace,
+                        ) {
+                      debugPrint(
+                        'Failed to load attraction image',
+                      );
+                      debugPrint(
+                        'Image path: $imagePath',
+                      );
+                      debugPrint(
+                        'Image URL: $imageUrl',
+                      );
+                      debugPrint(
+                        'Image error: $error',
+                      );
+
+                      return Container(
+                        width: 110,
+                        height: 110,
+                        color: Colors.grey.shade200,
+                        child: const Icon(
+                          Icons.broken_image_outlined,
+                          color: Colors.grey,
+                          size: 35,
+                        ),
+                      );
+                    },
                   ),
                 ),
-                PopupMenuButton<String>(
-                  onSelected: (value) {
-                    if (value == 'edit') {
-                      onEdit();
-                    } else if (value == 'toggle') {
-                      onToggle();
-                    }
-                  },
-                  itemBuilder: (_) => [
-                    const PopupMenuItem(
-                      value: 'edit',
-                      child: ListTile(
-                        leading: Icon(Icons.edit),
-                        title: Text('Edit'),
+
+                const SizedBox(width: 14),
+
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment:
+                    CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        crossAxisAlignment:
+                        CrossAxisAlignment.start,
+                        children: [
+                          Expanded(
+                            child: Text(
+                              name,
+                              style:
+                              const TextStyle(
+                                fontSize: 18,
+                                fontWeight:
+                                FontWeight.bold,
+                                color: navy,
+                              ),
+                            ),
+                          ),
+
+                          PopupMenuButton<String>(
+                            onSelected: (value) {
+                              if (value == 'edit') {
+                                onEdit();
+                              } else {
+                                onToggle();
+                              }
+                            },
+                            itemBuilder: (_) =>
+                            const [
+                              PopupMenuItem(
+                                value: 'edit',
+                                child: Text('Edit'),
+                              ),
+                              PopupMenuItem(
+                                value: 'toggle',
+                                child: Text(
+                                  'Activate / Deactivate',
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
                       ),
-                    ),
-                    PopupMenuItem(
-                      value: 'toggle',
-                      child: ListTile(
-                        leading: Icon(
-                          Icons.power_settings_new,
+
+                      if (city.isNotEmpty)
+                        Text(
+                          city,
+                          style:
+                          const TextStyle(
+                            color: primaryBlue,
+                            fontWeight:
+                            FontWeight.w600,
+                          ),
                         ),
-                        title: Text(
-                          'Activate / Deactivate',
-                        ),
-                      ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ],
             ),
 
-            const SizedBox(height: 8),
+            const SizedBox(height: 12),
 
             Wrap(
               spacing: 8,
               runSpacing: 8,
               children: [
                 _InfoChip(
-                  icon: Icons.location_city,
-                  text: city,
-                ),
-                _InfoChip(
                   icon: Icons.payments_outlined,
-                  text:
-                  'RM ${_formatNumber(fee)}',
+                  text: 'RM $entryFee',
                 ),
                 _InfoChip(
-                  icon: Icons.access_time,
-                  text:
-                  '${duration ?? 60} min',
+                  icon: Icons.timer_outlined,
+                  text: '$visitMinutes min',
                 ),
-                if (rating != null)
-                  _InfoChip(
-                    icon: Icons.star,
-                    text: '$rating',
-                  ),
-              ],
-            ),
-
-            const SizedBox(height: 10),
-
-            Row(
-              crossAxisAlignment:
-              CrossAxisAlignment.start,
-              children: [
-                const Icon(
-                  Icons.location_on_outlined,
-                  size: 20,
-                  color: primaryBlue,
-                ),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: Text(
-                    address,
-                    style: const TextStyle(
-                      color: Colors.black87,
-                    ),
-                  ),
+                _InfoChip(
+                  icon: Icons.star_outline,
+                  text: rating,
                 ),
               ],
             ),
+
+            if (address.isNotEmpty) ...[
+              const SizedBox(height: 12),
+
+              Row(
+                crossAxisAlignment:
+                CrossAxisAlignment.start,
+                children: [
+                  const Icon(
+                    Icons.location_on_outlined,
+                    size: 20,
+                    color: primaryBlue,
+                  ),
+                  const SizedBox(width: 6),
+
+                  Expanded(
+                    child: Text(address),
+                  ),
+                ],
+              ),
+            ],
 
             if (description.isNotEmpty) ...[
               const SizedBox(height: 10),
+
               Text(
                 description,
                 maxLines: 3,
-                overflow: TextOverflow.ellipsis,
+                overflow:
+                TextOverflow.ellipsis,
                 style: const TextStyle(
                   color: Colors.black54,
                 ),
               ),
             ],
 
-            const SizedBox(height: 12),
+            const SizedBox(height: 10),
 
-            Align(
-              alignment: Alignment.centerLeft,
-              child: Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 6,
-                ),
-                decoration: BoxDecoration(
-                  color: isActive
-                      ? Colors.green.withOpacity(0.1)
-                      : Colors.red.withOpacity(0.1),
-                  borderRadius:
-                  BorderRadius.circular(20),
-                ),
-                child: Text(
-                  isActive
-                      ? 'Active'
-                      : 'Inactive',
-                  style: TextStyle(
-                    color: isActive
-                        ? Colors.green
-                        : Colors.red,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
+            Text(
+              active ? 'Active' : 'Inactive',
+              style: TextStyle(
+                color: active
+                    ? Colors.green
+                    : Colors.red,
+                fontWeight: FontWeight.bold,
               ),
             ),
           ],
@@ -513,7 +663,6 @@ class _AttractionCard extends StatelessWidget {
     );
   }
 }
-
 // ============================================================
 // ATTRACTION FORM
 // ============================================================
@@ -533,41 +682,55 @@ class AttractionFormDialog extends StatefulWidget {
 
 class _AttractionFormDialogState
     extends State<AttractionFormDialog> {
-  final SupabaseClient _supabase = DatabaseLink.client;
+  final SupabaseClient _supabase =
+      DatabaseLink.client;
 
-  final _formKey = GlobalKey<FormState>();
+  final _formKey =
+  GlobalKey<FormState>();
 
-  final TextEditingController _nameController =
+  final TextEditingController
+  _nameController =
   TextEditingController();
 
-  final TextEditingController _addressController =
+  final TextEditingController
+  _addressController =
   TextEditingController();
 
-  final TextEditingController _descriptionController =
+  final TextEditingController
+  _cityController =
   TextEditingController();
 
-  final TextEditingController _entryFeeController =
+  final TextEditingController
+  _descriptionController =
   TextEditingController();
 
-  final TextEditingController _visitMinutesController =
+  final TextEditingController
+  _entryFeeController =
   TextEditingController();
 
-  final TextEditingController _ratingController =
+  final TextEditingController
+  _visitMinutesController =
   TextEditingController();
 
-  Timer? _addressDetectionTimer;
+  final TextEditingController
+  _ratingController =
+  TextEditingController();
 
   double? _latitude;
   double? _longitude;
 
-  String? _detectedCity;
+  String? _currentImageUrl;
+
+  Uint8List? _selectedImageBytes;
+  String? _selectedImageName;
+
+  bool _removeExistingImage = false;
 
   bool _isSaving = false;
-  bool _isDetectingAddress = false;
+  bool _isDetectingLocation = false;
 
-  int _geocodeRequestId = 0;
-
-  bool get _isEditing => widget.place != null;
+  bool get _isEditing =>
+      widget.place != null;
 
   @override
   void initState() {
@@ -581,6 +744,9 @@ class _AttractionFormDialogState
 
       _addressController.text =
           place['address']?.toString() ?? '';
+
+      _cityController.text =
+          place['city']?.toString() ?? '';
 
       _descriptionController.text =
           place['description']?.toString() ?? '';
@@ -596,25 +762,22 @@ class _AttractionFormDialogState
       _ratingController.text =
           place['rating']?.toString() ?? '';
 
-      _latitude = _toDouble(place['latitude']);
+      _latitude =
+          _toDouble(place['latitude']);
 
-      _longitude = _toDouble(place['longitude']);
+      _longitude =
+          _toDouble(place['longitude']);
 
-      _detectedCity =
-          place['city']?.toString();
+      _currentImageUrl =
+          place['image_url']?.toString();
     }
-
-    _nameController.addListener(
-      _onAttractionNameChanged,
-    );
   }
 
   @override
   void dispose() {
-    _addressDetectionTimer?.cancel();
-
     _nameController.dispose();
     _addressController.dispose();
+    _cityController.dispose();
     _descriptionController.dispose();
     _entryFeeController.dispose();
     _visitMinutesController.dispose();
@@ -623,190 +786,13 @@ class _AttractionFormDialogState
     super.dispose();
   }
 
-  void _onAttractionNameChanged() {
-    if (_isSaving) return;
-
-    _addressDetectionTimer?.cancel();
-
-    final name =
-    _nameController.text.trim();
-
-    if (name.isEmpty) {
-      if (mounted) {
-        setState(() {
-          _addressController.clear();
-          _latitude = null;
-          _longitude = null;
-          _detectedCity = null;
-        });
-      }
-
-      return;
-    }
-
-    if (name.length < 3) {
-      return;
-    }
-
-    _addressDetectionTimer = Timer(
-      const Duration(milliseconds: 1000),
-          () {
-        if (!mounted) return;
-
-        _autoDetectAddress();
-      },
-    );
-  }
-
-  Future<void> _autoDetectAddress() async {
-    final requestId =
-    ++_geocodeRequestId;
-
-    final name =
-    _nameController.text.trim();
-
-    if (name.length < 3) {
-      return;
-    }
-
-    setState(() {
-      _isDetectingAddress = true;
-    });
-
-    try {
-      final query =
-          '$name, Penang, Malaysia';
-
-      final uri = Uri.https(
-        'nominatim.openstreetmap.org',
-        '/search',
-        {
-          'q': query,
-          'format': 'json',
-          'addressdetails': '1',
-          'limit': '1',
-        },
-      );
-
-      final response = await http.get(
-        uri,
-        headers: {
-          'User-Agent':
-          'MalaysiaGO/1.0 (tourism content management)',
-          'Accept-Language': 'en',
-        },
-      );
-
-      if (requestId != _geocodeRequestId) {
-        return;
-      }
-
-      if (response.statusCode != 200) {
-        throw Exception(
-          'Address service returned '
-              '${response.statusCode}.',
-        );
-      }
-
-      final List<dynamic> results =
-      jsonDecode(response.body);
-
-      if (results.isEmpty) {
-        throw Exception(
-          'No address was found for this attraction.',
-        );
-      }
-
-      final first =
-      results.first as Map<String, dynamic>;
-
-      final displayName =
-          first['display_name']
-              ?.toString() ??
-              '';
-
-      final lat =
-      double.tryParse(
-        first['lat']?.toString() ?? '',
-      );
-
-      final lon =
-      double.tryParse(
-        first['lon']?.toString() ?? '',
-      );
-
-      final addressDetails =
-      first['address']
-      as Map<String, dynamic>?;
-
-      final detectedCity =
-          addressDetails?['city']
-              ?.toString() ??
-              addressDetails?['town']
-                  ?.toString() ??
-              addressDetails?['municipality']
-                  ?.toString() ??
-              addressDetails?['suburb']
-                  ?.toString() ??
-              addressDetails?['village']
-                  ?.toString() ??
-              '';
-
-      if (displayName.isEmpty ||
-          lat == null ||
-          lon == null) {
-        throw Exception(
-          'Incomplete location information '
-              'was returned.',
-        );
-      }
-
-      if (lat < -90 ||
-          lat > 90 ||
-          lon < -180 ||
-          lon > 180) {
-        throw Exception(
-          'Invalid coordinates were returned.',
-        );
-      }
-
-      if (!mounted ||
-          requestId != _geocodeRequestId) {
-        return;
-      }
-
-      setState(() {
-        _addressController.text =
-            displayName;
-
-        _latitude = lat;
-        _longitude = lon;
-
-        _detectedCity =
-        detectedCity.isNotEmpty
-            ? detectedCity
-            : null;
-
-        _isDetectingAddress = false;
-      });
-    } catch (e) {
-      if (!mounted ||
-          requestId != _geocodeRequestId) {
-        return;
-      }
-
-      setState(() {
-        _isDetectingAddress = false;
-        _addressController.clear();
-        _latitude = null;
-        _longitude = null;
-        _detectedCity = null;
-      });
-    }
-  }
+  // ==========================================================
+  // VALIDATION
+  // ==========================================================
 
   String? _validateName(String? value) {
-    final text = value?.trim() ?? '';
+    final text =
+        value?.trim() ?? '';
 
     if (text.isEmpty) {
       return 'Attraction name is required.';
@@ -824,22 +810,39 @@ class _AttractionFormDialogState
   }
 
   String? _validateAddress(String? value) {
-    final text = value?.trim() ?? '';
+    final text =
+        value?.trim() ?? '';
 
     if (text.isEmpty) {
-      return 'Address could not be detected.';
+      return 'Address is required.';
     }
 
-    if (_latitude == null ||
-        _longitude == null) {
-      return 'Valid coordinates have not been detected.';
+    if (text.length < 5) {
+      return 'Address must be at least 5 characters.';
     }
 
     return null;
   }
 
-  String? _validateDescription(String? value) {
-    final text = value?.trim() ?? '';
+  String? _validateCity(String? value) {
+    final text =
+        value?.trim() ?? '';
+
+    if (text.isEmpty) {
+      return 'City / area is required.';
+    }
+
+    if (text.length < 2) {
+      return 'City / area is invalid.';
+    }
+
+    return null;
+  }
+
+  String? _validateDescription(
+      String? value) {
+    final text =
+        value?.trim() ?? '';
 
     if (text.isEmpty) {
       return 'Description is required.';
@@ -856,96 +859,485 @@ class _AttractionFormDialogState
     return null;
   }
 
-  String? _validateEntryFee(String? value) {
-    final text = value?.trim() ?? '';
+  String? _validateEntryFee(
+      String? value) {
+    final text =
+        value?.trim() ?? '';
 
     if (text.isEmpty) {
       return 'Entry fee is required.';
     }
 
-    final fee = double.tryParse(text);
+    final number =
+    double.tryParse(text);
 
-    if (fee == null) {
-      return 'Enter a valid number.';
+    if (number == null) {
+      return 'Enter a valid entry fee.';
     }
 
-    if (fee < 0) {
+    if (number < 0) {
       return 'Entry fee cannot be negative.';
     }
 
     return null;
   }
 
-  String? _validateVisitDuration(String? value) {
-    final text = value?.trim() ?? '';
+  String? _validateVisitMinutes(
+      String? value) {
+    final text =
+        value?.trim() ?? '';
 
     if (text.isEmpty) {
       return 'Visit duration is required.';
     }
 
-    final minutes = int.tryParse(text);
+    final number =
+    int.tryParse(text);
 
-    if (minutes == null) {
-      return 'Enter a whole number.';
-    }
-
-    if (minutes <= 0) {
-      return 'Visit duration must be greater than 0.';
+    if (number == null ||
+        number <= 0) {
+      return 'Enter a valid duration.';
     }
 
     return null;
   }
 
-  String? _validateRating(String? value) {
-    final text = value?.trim() ?? '';
+  String? _validateRating(
+      String? value) {
+    final text =
+        value?.trim() ?? '';
 
     if (text.isEmpty) {
       return 'Rating is required.';
     }
 
-    final rating = double.tryParse(text);
+    final number =
+    double.tryParse(text);
 
-    if (rating == null) {
+    if (number == null) {
       return 'Enter a valid rating.';
     }
 
-    if (rating < 0 || rating > 5) {
+    if (number < 0 || number > 5) {
       return 'Rating must be between 0 and 5.';
     }
 
     return null;
   }
 
-  Future<void> _saveAttraction() async {
+  // ==========================================================
+  // AUTO DETECT FROM NAME
+  // ==========================================================
+
+  Future<void> _autoDetectAddress() async {
+    final name =
+    _nameController.text.trim();
+
+    if (name.isEmpty) {
+      _showMessage(
+        context,
+        'Please enter the attraction name first.',
+        isError: true,
+      );
+      return;
+    }
+
+    setState(() {
+      _isDetectingLocation = true;
+    });
+
+    try {
+      final query =
+          '$name, Penang, Malaysia';
+
+      final uri = Uri.https(
+        'nominatim.openstreetmap.org',
+        '/search',
+        {
+          'format': 'jsonv2',
+          'q': query,
+          'limit': '1',
+          'addressdetails': '1',
+        },
+      );
+
+      final response = await http.get(
+        uri,
+        headers: const {
+          'User-Agent':
+          'MalaysiaGO/1.0 (tourism content management)',
+          'Accept-Language': 'en',
+        },
+      );
+
+      if (response.statusCode != 200) {
+        throw Exception(
+          'Location service returned ${response.statusCode}.',
+        );
+      }
+
+      final decoded =
+      jsonDecode(response.body);
+
+      if (decoded is! List ||
+          decoded.isEmpty) {
+        throw Exception(
+          'No location was found for this attraction.',
+        );
+      }
+
+      final result =
+      Map<String, dynamic>.from(
+        decoded.first,
+      );
+
+      final latitude =
+      double.tryParse(
+        result['lat']?.toString() ?? '',
+      );
+
+      final longitude =
+      double.tryParse(
+        result['lon']?.toString() ?? '',
+      );
+
+      if (latitude == null ||
+          longitude == null) {
+        throw Exception(
+          'The detected location has invalid coordinates.',
+        );
+      }
+
+      final addressData =
+      result['address'];
+
+      String detectedCity = '';
+
+      if (addressData is Map) {
+        detectedCity =
+            addressData['city']
+                ?.toString() ??
+                addressData['town']
+                    ?.toString() ??
+                addressData['municipality']
+                    ?.toString() ??
+                addressData['suburb']
+                    ?.toString() ??
+                addressData['village']
+                    ?.toString() ??
+                '';
+      }
+
+      if (!mounted) return;
+
+      setState(() {
+        _addressController.text =
+            result['display_name']
+                ?.toString() ??
+                '';
+
+        _latitude = latitude;
+        _longitude = longitude;
+
+        if (detectedCity.isNotEmpty) {
+          _cityController.text =
+              detectedCity;
+        }
+      });
+
+      _showMessage(
+        context,
+        'Location detected successfully. You can edit the address manually.',
+      );
+    } catch (e) {
+      if (!mounted) return;
+
+      _showMessage(
+        context,
+        'Could not detect attraction location: $e',
+        isError: true,
+      );
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isDetectingLocation = false;
+        });
+      }
+    }
+  }
+
+  // ==========================================================
+  // USE CURRENT DEVICE LOCATION
+  // ==========================================================
+
+  Future<void> _useCurrentLocation() async {
+    setState(() {
+      _isDetectingLocation = true;
+    });
+
+    try {
+      bool serviceEnabled =
+      await Geolocator.isLocationServiceEnabled();
+
+      if (!serviceEnabled) {
+        if (!mounted) return;
+
+        _showMessage(
+          context,
+          'Location services are disabled. Please enable location services on the device.',
+          isError: true,
+        );
+
+        return;
+      }
+
+      LocationPermission permission =
+      await Geolocator.checkPermission();
+
+      if (permission ==
+          LocationPermission.denied) {
+        permission =
+        await Geolocator.requestPermission();
+      }
+
+      if (permission ==
+          LocationPermission.denied ||
+          permission ==
+              LocationPermission.deniedForever) {
+        if (!mounted) return;
+
+        _showMessage(
+          context,
+          'Location permission was not granted.',
+          isError: true,
+        );
+
+        return;
+      }
+
+      final position =
+      await Geolocator.getCurrentPosition(
+        locationSettings:
+        const LocationSettings(
+          accuracy: LocationAccuracy.high,
+        ),
+      );
+
+      if (!mounted) return;
+
+      setState(() {
+        _latitude =
+            position.latitude;
+
+        _longitude =
+            position.longitude;
+      });
+
+      await _reverseGeocode(
+        position.latitude,
+        position.longitude,
+      );
+
+      if (!mounted) return;
+
+      _showMessage(
+        context,
+        'Current location detected successfully. You can edit the address manually.',
+      );
+    } catch (e) {
+      if (!mounted) return;
+
+      _showMessage(
+        context,
+        'Could not get current location: $e',
+        isError: true,
+      );
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isDetectingLocation = false;
+        });
+      }
+    }
+  }
+
+  // ==========================================================
+  // REVERSE GEOCODE
+  // ==========================================================
+
+  Future<void> _reverseGeocode(
+      double latitude,
+      double longitude,
+      ) async {
+    final uri = Uri.https(
+      'nominatim.openstreetmap.org',
+      '/reverse',
+      {
+        'format': 'jsonv2',
+        'lat': latitude.toString(),
+        'lon': longitude.toString(),
+        'zoom': '18',
+        'addressdetails': '1',
+      },
+    );
+
+    final response = await http.get(
+      uri,
+      headers: const {
+        'User-Agent':
+        'MalaysiaGO/1.0 (tourism content management)',
+        'Accept-Language': 'en',
+      },
+    );
+
+    if (response.statusCode != 200) {
+      throw Exception(
+        'Reverse geocoding failed with status ${response.statusCode}.',
+      );
+    }
+
+    final result =
+    jsonDecode(response.body);
+
+    if (result is! Map) {
+      throw Exception(
+        'Invalid reverse geocoding response.',
+      );
+    }
+
+    final addressData =
+    result['address'];
+
+    String city = '';
+
+    if (addressData is Map) {
+      city =
+          addressData['city']
+              ?.toString() ??
+              addressData['town']
+                  ?.toString() ??
+              addressData['municipality']
+                  ?.toString() ??
+              addressData['suburb']
+                  ?.toString() ??
+              addressData['village']
+                  ?.toString() ??
+              '';
+    }
+
+    if (!mounted) return;
+
+    setState(() {
+      final displayName =
+      result['display_name']
+          ?.toString();
+
+      if (displayName != null &&
+          displayName.isNotEmpty) {
+        _addressController.text =
+            displayName;
+      }
+
+      if (city.isNotEmpty) {
+        _cityController.text = city;
+      }
+    });
+  }
+
+  // ==========================================================
+  // PICK IMAGE
+  // ==========================================================
+
+  Future<void> _pickImage() async {
+    try {
+      final picker =
+      ImagePicker();
+
+      final pickedFile =
+      await picker.pickImage(
+        source: ImageSource.gallery,
+        imageQuality: 85,
+      );
+
+      if (pickedFile == null) {
+        return;
+      }
+
+      final bytes =
+      await pickedFile.readAsBytes();
+
+      if (!mounted) return;
+
+      setState(() {
+        _selectedImageBytes = bytes;
+        _selectedImageName =
+            pickedFile.name;
+        _removeExistingImage = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+
+      _showMessage(
+        context,
+        'Failed to select image: $e',
+        isError: true,
+      );
+    }
+  }
+
+  // ==========================================================
+  // UPLOAD IMAGE
+  // ==========================================================
+  Future<String?> _uploadImage() async {
+    if (_selectedImageBytes == null) {
+      return null;
+    }
+
+    final bytes = _selectedImageBytes!;
+
+    final originalName =
+        _selectedImageName ?? 'image.jpg';
+
+    final extension =
+    originalName.contains('.')
+        ? originalName
+        .split('.')
+        .last
+        .toLowerCase()
+        : 'jpg';
+
+    final fileName =
+        '${DateTime.now().millisecondsSinceEpoch}.$extension';
+
+    final storagePath =
+        '$placeImagesFolder/$fileName';
+
+    await _supabase.storage
+        .from(placeImagesBucket)
+        .uploadBinary(
+      storagePath,
+      bytes,
+      fileOptions: const FileOptions(
+        upsert: true,
+      ),
+    );
+
+    return storagePath;
+  }
+  // ==========================================================
+  // SAVE ATTRACTION
+  // ==========================================================
+
+  Future<void> _savePlace() async {
     if (!_formKey.currentState!.validate()) {
       return;
     }
 
-    if (_isDetectingAddress) {
-      _showMessage(
-        context,
-        'Please wait for the address detection to finish.',
-        isError: true,
-      );
-      return;
-    }
-
     if (_latitude == null ||
-        _longitude == null ||
-        _addressController.text.trim().isEmpty) {
+        _longitude == null) {
       _showMessage(
         context,
-        'Please enter a valid attraction name and wait for the address to be detected.',
-        isError: true,
-      );
-      return;
-    }
-
-    if (_detectedCity == null ||
-        _detectedCity!.trim().isEmpty) {
-      _showMessage(
-        context,
-        'The system could not determine the attraction area from the detected address.',
+        'Please use Auto Detect or Use Current Location to set a valid location.',
         isError: true,
       );
       return;
@@ -956,14 +1348,16 @@ class _AttractionFormDialogState
     });
 
     try {
-      final data = <String, dynamic>{
+      final data =
+      <String, dynamic>{
         'name':
         _nameController.text.trim(),
 
         'city':
-        _detectedCity!.trim(),
+        _cityController.text.trim(),
 
-        'state': 'Penang',
+        'state':
+        'Penang',
 
         'address':
         _addressController.text.trim(),
@@ -993,12 +1387,50 @@ class _AttractionFormDialogState
         ),
       };
 
+      // --------------------------------------------------------
+      // IMAGE
+      // --------------------------------------------------------
+      final uploadedImagePath =
+      await _uploadImage();
+
+      if (uploadedImagePath != null) {
+        data['image_path'] =
+            uploadedImagePath;
+
+        data['image_url'] =
+            _supabase.storage
+                .from(placeImagesBucket)
+                .getPublicUrl(
+              uploadedImagePath,
+            );
+
+        data['image_source'] =
+            placeImagesBucket;
+      } else if (_removeExistingImage) {
+        data['image_path'] = null;
+        data['image_url'] = null;
+        data['image_source'] = null;
+      }
+
+      // --------------------------------------------------------
+      // UPDATE EXISTING
+      // --------------------------------------------------------
+
       if (_isEditing) {
         await _supabase
             .from('places')
             .update(data)
-            .eq('id', widget.place!['id']);
-      } else {
+            .eq(
+          'id',
+          widget.place!['id'],
+        );
+      }
+
+      // --------------------------------------------------------
+      // INSERT NEW
+      // --------------------------------------------------------
+
+      else {
         data['is_active'] = true;
 
         await _supabase
@@ -1024,6 +1456,83 @@ class _AttractionFormDialogState
     }
   }
 
+  // ==========================================================
+  // LOCATION DISPLAY
+  // ==========================================================
+
+  Widget _buildLocationStatus() {
+    final hasCoordinates =
+        _latitude != null &&
+            _longitude != null;
+
+    return Container(
+      width: double.infinity,
+      padding:
+      const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: hasCoordinates
+            ? Colors.green.withOpacity(0.08)
+            : Colors.orange.withOpacity(0.08),
+        borderRadius:
+        BorderRadius.circular(12),
+        border: Border.all(
+          color: hasCoordinates
+              ? Colors.green.withOpacity(0.3)
+              : Colors.orange.withOpacity(0.3),
+        ),
+      ),
+      child: Row(
+        crossAxisAlignment:
+        CrossAxisAlignment.start,
+        children: [
+          Icon(
+            hasCoordinates
+                ? Icons.check_circle_outline
+                : Icons.location_searching,
+            color: hasCoordinates
+                ? Colors.green
+                : Colors.orange,
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment:
+              CrossAxisAlignment.start,
+              children: [
+                Text(
+                  hasCoordinates
+                      ? 'Location coordinates set'
+                      : 'Location coordinates not set',
+                  style:
+                  const TextStyle(
+                    fontWeight:
+                    FontWeight.bold,
+                    color: navy,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  hasCoordinates
+                      ? 'Latitude: ${_latitude!.toStringAsFixed(6)}\nLongitude: ${_longitude!.toStringAsFixed(6)}'
+                      : 'Use Auto Detect or Use Current Location.',
+                  style:
+                  const TextStyle(
+                    fontSize: 12,
+                    color: Colors.black54,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ==========================================================
+  // BUILD
+  // ==========================================================
+
   @override
   Widget build(BuildContext context) {
     return _ResponsiveDialog(
@@ -1032,112 +1541,181 @@ class _AttractionFormDialogState
           : 'Add Attraction',
       onClose: _isSaving
           ? null
-          : () => Navigator.pop(context),
+          : () =>
+          Navigator.pop(context),
       child: Form(
         key: _formKey,
         child: Column(
           children: [
             Expanded(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.all(20),
+              child:
+              SingleChildScrollView(
+                padding:
+                const EdgeInsets.all(20),
                 child: Column(
                   children: [
+                    // ------------------------------------------------
+                    // NAME
+                    // ------------------------------------------------
+
                     TextFormField(
-                      controller: _nameController,
-                      enabled: !_isSaving,
-                      validator: _validateName,
+                      controller:
+                      _nameController,
+                      enabled:
+                      !_isSaving,
+                      validator:
+                      _validateName,
                       decoration:
                       _inputDecoration(
                         'Attraction Name *',
-                        Icons.place,
-                        helperText:
-                        'Address and location will be detected automatically.',
+                        Icons.place_outlined,
                       ),
                     ),
 
-                    const SizedBox(height: 16),
+                    const SizedBox(
+                      height: 16,
+                    ),
+
+                    // ------------------------------------------------
+                    // ADDRESS
+                    // ------------------------------------------------
 
                     TextFormField(
-                      controller: _addressController,
-                      readOnly: true,
-                      validator: _validateAddress,
+                      controller:
+                      _addressController,
+                      enabled:
+                      !_isSaving,
+                      validator:
+                      _validateAddress,
+                      maxLines: 3,
                       decoration:
                       _inputDecoration(
-                        'Auto-Detected Address *',
-                        Icons.location_on,
-                        suffixIcon:
-                        _isDetectingAddress
-                            ? const Padding(
-                          padding:
-                          EdgeInsets.all(12),
-                          child:
-                          SizedBox(
-                            width: 18,
-                            height: 18,
-                            child:
-                            CircularProgressIndicator(
-                              strokeWidth: 2,
-                            ),
-                          ),
-                        )
-                            : Icon(
-                          _addressController
-                              .text
-                              .isNotEmpty
-                              ? Icons.check_circle
-                              : Icons.search,
-                          color:
-                          _addressController
-                              .text
-                              .isNotEmpty
-                              ? Colors.green
-                              : Colors.grey,
-                        ),
+                        'Address *',
+                        Icons.location_on_outlined,
+                        helperText:
+                        'The detected address can be edited manually.',
                       ),
                     ),
 
-                    if (_detectedCity != null &&
-                        _detectedCity!
-                            .trim()
-                            .isNotEmpty) ...[
-                      const SizedBox(height: 8),
-                      Align(
-                        alignment:
-                        Alignment.centerLeft,
-                        child: Text(
-                          'Detected Area: $_detectedCity',
-                          style: const TextStyle(
-                            color: primaryBlue,
-                            fontWeight:
-                            FontWeight.w600,
+                    const SizedBox(
+                      height: 10,
+                    ),
+
+                    // ------------------------------------------------
+                    // LOCATION BUTTONS
+                    // ------------------------------------------------
+
+                    Row(
+                      children: [
+                        Expanded(
+                          child:
+                          OutlinedButton.icon(
+                            onPressed:
+                            _isSaving ||
+                                _isDetectingLocation
+                                ? null
+                                : _autoDetectAddress,
+                            icon: _isDetectingLocation
+                                ? const SizedBox(
+                              width: 16,
+                              height: 16,
+                              child:
+                              CircularProgressIndicator(
+                                strokeWidth:
+                                2,
+                              ),
+                            )
+                                : const Icon(
+                              Icons.search,
+                            ),
+                            label:
+                            const Text(
+                              'Auto Detect',
+                            ),
+                            style:
+                            OutlinedButton
+                                .styleFrom(
+                              foregroundColor:
+                              primaryBlue,
+                            ),
                           ),
                         ),
-                      ),
-                    ],
-
-                    if (_latitude != null &&
-                        _longitude != null) ...[
-                      const SizedBox(height: 4),
-                      Align(
-                        alignment:
-                        Alignment.centerLeft,
-                        child: Text(
-                          'Coordinates: ${_latitude!.toStringAsFixed(6)}, '
-                              '${_longitude!.toStringAsFixed(6)}',
-                          style: const TextStyle(
-                            fontSize: 12,
-                            color: Colors.grey,
+                        const SizedBox(
+                          width: 10,
+                        ),
+                        Expanded(
+                          child:
+                          OutlinedButton.icon(
+                            onPressed:
+                            _isSaving ||
+                                _isDetectingLocation
+                                ? null
+                                : _useCurrentLocation,
+                            icon:
+                            const Icon(
+                              Icons.my_location,
+                            ),
+                            label:
+                            const Text(
+                              'Current Location',
+                              overflow:
+                              TextOverflow
+                                  .ellipsis,
+                            ),
+                            style:
+                            OutlinedButton
+                                .styleFrom(
+                              foregroundColor:
+                              deepBlue,
+                            ),
                           ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
 
-                    const SizedBox(height: 16),
+                    const SizedBox(
+                      height: 12,
+                    ),
+
+                    _buildLocationStatus(),
+
+                    const SizedBox(
+                      height: 16,
+                    ),
+
+                    // ------------------------------------------------
+                    // CITY
+                    // ------------------------------------------------
+
+                    TextFormField(
+                      controller:
+                      _cityController,
+                      enabled:
+                      !_isSaving,
+                      validator:
+                      _validateCity,
+                      decoration:
+                      _inputDecoration(
+                        'City / Area *',
+                        Icons.location_city_outlined,
+                        helperText:
+                        'Automatically detected city/area can also be edited.',
+                      ),
+                    ),
+
+                    const SizedBox(
+                      height: 16,
+                    ),
+
+                    // ------------------------------------------------
+                    // DESCRIPTION
+                    // ------------------------------------------------
 
                     TextFormField(
                       controller:
                       _descriptionController,
-                      enabled: !_isSaving,
+                      enabled:
+                      !_isSaving,
                       validator:
                       _validateDescription,
                       maxLines: 5,
@@ -1149,12 +1727,19 @@ class _AttractionFormDialogState
                       ),
                     ),
 
-                    const SizedBox(height: 16),
+                    const SizedBox(
+                      height: 16,
+                    ),
+
+                    // ------------------------------------------------
+                    // ENTRY FEE
+                    // ------------------------------------------------
 
                     TextFormField(
                       controller:
                       _entryFeeController,
-                      enabled: !_isSaving,
+                      enabled:
+                      !_isSaving,
                       validator:
                       _validateEntryFee,
                       keyboardType:
@@ -1169,29 +1754,43 @@ class _AttractionFormDialogState
                       ),
                     ),
 
-                    const SizedBox(height: 16),
+                    const SizedBox(
+                      height: 16,
+                    ),
+
+                    // ------------------------------------------------
+                    // VISIT DURATION
+                    // ------------------------------------------------
 
                     TextFormField(
                       controller:
                       _visitMinutesController,
-                      enabled: !_isSaving,
+                      enabled:
+                      !_isSaving,
                       validator:
-                      _validateVisitDuration,
+                      _validateVisitMinutes,
                       keyboardType:
                       TextInputType.number,
                       decoration:
                       _inputDecoration(
                         'Average Visit Duration (minutes) *',
-                        Icons.access_time,
+                        Icons.timer_outlined,
                       ),
                     ),
 
-                    const SizedBox(height: 16),
+                    const SizedBox(
+                      height: 16,
+                    ),
+
+                    // ------------------------------------------------
+                    // RATING
+                    // ------------------------------------------------
 
                     TextFormField(
                       controller:
                       _ratingController,
-                      enabled: !_isSaving,
+                      enabled:
+                      !_isSaving,
                       validator:
                       _validateRating,
                       keyboardType:
@@ -1201,10 +1800,39 @@ class _AttractionFormDialogState
                       ),
                       decoration:
                       _inputDecoration(
-                        'Rating (0–5) *',
-                        Icons.star,
+                        'Rating (0 - 5) *',
+                        Icons.star_outline,
                       ),
                     ),
+
+                    const SizedBox(
+                      height: 20,
+                    ),
+
+                    // ------------------------------------------------
+                    // IMAGE
+                    // ------------------------------------------------
+
+                    Align(
+                      alignment:
+                      Alignment.centerLeft,
+                      child: Text(
+                        'Attraction Image',
+                        style:
+                        const TextStyle(
+                          fontSize: 16,
+                          fontWeight:
+                          FontWeight.bold,
+                          color: navy,
+                        ),
+                      ),
+                    ),
+
+                    const SizedBox(
+                      height: 10,
+                    ),
+
+                    _buildImageSection(),
                   ],
                 ),
               ),
@@ -1214,15 +1842,144 @@ class _AttractionFormDialogState
               isSaving: _isSaving,
               onCancel: () =>
                   Navigator.pop(context),
-              onSave: _saveAttraction,
+              onSave: _savePlace,
             ),
           ],
         ),
       ),
     );
   }
+
+  // ==========================================================
+  // IMAGE SECTION
+  // ==========================================================
+
+  Widget _buildImageSection() {
+    Widget imageWidget;
+
+    if (_selectedImageBytes != null) {
+      imageWidget =
+          Image.memory(
+            _selectedImageBytes!,
+            fit: BoxFit.cover,
+          );
+    } else if (_currentImageUrl != null &&
+        _currentImageUrl!.isNotEmpty &&
+        !_removeExistingImage) {
+      imageWidget =
+          Image.network(
+            _currentImageUrl!,
+            fit: BoxFit.cover,
+            errorBuilder:
+                (_, __, ___) {
+              return const Center(
+                child: Icon(
+                  Icons.broken_image_outlined,
+                  size: 40,
+                  color: Colors.grey,
+                ),
+              );
+            },
+          );
+    } else {
+      imageWidget =
+      const Center(
+        child: Icon(
+          Icons.image_outlined,
+          size: 40,
+          color: Colors.grey,
+        ),
+      );
+    }
+
+    return Column(
+      children: [
+        ClipRRect(
+          borderRadius:
+          BorderRadius.circular(12),
+          child: Container(
+            width: double.infinity,
+            height: 180,
+            color: Colors.grey.shade100,
+            child: imageWidget,
+          ),
+        ),
+
+        const SizedBox(height: 10),
+
+        Wrap(
+          spacing: 10,
+          runSpacing: 8,
+          children: [
+            OutlinedButton.icon(
+              onPressed:
+              _isSaving
+                  ? null
+                  : _pickImage,
+              icon:
+              const Icon(Icons.image),
+              label: Text(
+                _selectedImageBytes != null
+                    ? 'Change Image'
+                    : 'Select Image',
+              ),
+            ),
+
+            if ((_currentImageUrl != null &&
+                _currentImageUrl!.isNotEmpty) ||
+                _selectedImageBytes != null)
+              OutlinedButton.icon(
+                onPressed:
+                _isSaving
+                    ? null
+                    : () {
+                  setState(() {
+                    _removeExistingImage =
+                    true;
+                    _selectedImageBytes =
+                    null;
+                    _selectedImageName =
+                    null;
+                  });
+                },
+                icon:
+                const Icon(
+                  Icons.delete_outline,
+                ),
+                label:
+                const Text(
+                  'Remove',
+                ),
+                style:
+                OutlinedButton.styleFrom(
+                  foregroundColor:
+                  Colors.red,
+                ),
+              ),
+          ],
+        ),
+
+        const SizedBox(height: 5),
+
+        const Align(
+          alignment:
+          Alignment.centerLeft,
+          child: Text(
+            'Images are stored in the existing place-images/penang folder.',
+            style: TextStyle(
+              fontSize: 12,
+              color: Colors.black54,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
 }
 
+// ============================================================
+// HERITAGE
+// ============================================================
 // ============================================================
 // HERITAGE
 // ============================================================
@@ -1237,12 +1994,14 @@ class ManageHeritageTab extends StatefulWidget {
 
 class _ManageHeritageTabState
     extends State<ManageHeritageTab> {
-  final SupabaseClient _supabase = DatabaseLink.client;
+  final SupabaseClient _supabase =
+      DatabaseLink.client;
 
   final TextEditingController _searchController =
   TextEditingController();
 
   List<Map<String, dynamic>> _heritage = [];
+
   bool _isLoading = true;
 
   @override
@@ -1250,7 +2009,9 @@ class _ManageHeritageTabState
     super.initState();
 
     _searchController.addListener(() {
-      setState(() {});
+      if (mounted) {
+        setState(() {});
+      }
     });
 
     _loadHeritage();
@@ -1262,22 +2023,23 @@ class _ManageHeritageTabState
     super.dispose();
   }
 
+  // ==========================================================
+  // LOAD HERITAGE
+  // ==========================================================
+
   Future<void> _loadHeritage() async {
-    setState(() {
-      _isLoading = true;
-    });
+    if (mounted) {
+      setState(() {
+        _isLoading = true;
+      });
+    }
 
     try {
       final response = await _supabase
-          .from('historical_places')
-          .select(
-        'id, place_id, recognition_label, '
-            'heritage_title, heritage_description, '
-            'built_year, cultural_significance, '
-            'is_active, places(name, city, address)',
-      )
+          .from('heritage_themes')
+          .select()
           .order(
-        'heritage_title',
+        'theme_name',
         ascending: true,
       );
 
@@ -1285,9 +2047,7 @@ class _ManageHeritageTabState
 
       setState(() {
         _heritage =
-        List<Map<String, dynamic>>.from(
-          response,
-        );
+        List<Map<String, dynamic>>.from(response);
 
         _isLoading = false;
       });
@@ -1306,6 +2066,10 @@ class _ManageHeritageTabState
     }
   }
 
+  // ==========================================================
+  // SEARCH
+  // ==========================================================
+
   List<Map<String, dynamic>> get _filteredHeritage {
     final query =
     _searchController.text.trim().toLowerCase();
@@ -1315,37 +2079,30 @@ class _ManageHeritageTabState
     }
 
     return _heritage.where((item) {
-      final title =
-          item['heritage_title']
+      final themeName =
+          item['theme_name']
               ?.toString()
               .toLowerCase() ??
               '';
 
-      final label =
-          item['recognition_label']
+      final description =
+          item['description']
               ?.toString()
               .toLowerCase() ??
               '';
 
-      final place =
-      item['places'];
-
-      final placeName =
-      place is Map
-          ? place['name']
-          ?.toString()
-          .toLowerCase() ??
-          ''
-          : '';
-
-      return title.contains(query) ||
-          label.contains(query) ||
-          placeName.contains(query);
+      return themeName.contains(query) ||
+          description.contains(query);
     }).toList();
   }
 
+  // ==========================================================
+  // ADD
+  // ==========================================================
+
   Future<void> _openAddDialog() async {
-    final result = await showDialog<bool>(
+    final result =
+    await showDialog<bool>(
       context: context,
       builder: (_) =>
       const HeritageFormDialog(),
@@ -1356,14 +2113,20 @@ class _ManageHeritageTabState
     }
   }
 
+  // ==========================================================
+  // EDIT
+  // ==========================================================
+
   Future<void> _openEditDialog(
-      Map<String, dynamic> item,
+      Map<String, dynamic> heritage,
       ) async {
-    final result = await showDialog<bool>(
+    final result =
+    await showDialog<bool>(
       context: context,
-      builder: (_) => HeritageFormDialog(
-        heritage: item,
-      ),
+      builder: (_) =>
+          HeritageFormDialog(
+            heritage: heritage,
+          ),
     );
 
     if (result == true) {
@@ -1371,19 +2134,76 @@ class _ManageHeritageTabState
     }
   }
 
-  Future<void> _toggleActive(
-      Map<String, dynamic> item,
+  // ==========================================================
+  // DELETE
+  // ==========================================================
+
+  Future<void> _deleteHeritage(
+      Map<String, dynamic> heritage,
       ) async {
-    final currentStatus =
-        item['is_active'] == true;
+    final themeName =
+        heritage['theme_name']?.toString() ??
+            'this heritage theme';
+
+    final confirmed =
+    await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) {
+        return AlertDialog(
+          title: const Text(
+            'Delete Heritage Content',
+          ),
+          content: Text(
+            'Are you sure you want to delete "$themeName"?',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () =>
+                  Navigator.pop(
+                    dialogContext,
+                    false,
+                  ),
+              child:
+              const Text('Cancel'),
+            ),
+            ElevatedButton(
+              onPressed: () =>
+                  Navigator.pop(
+                    dialogContext,
+                    true,
+                  ),
+              style:
+              ElevatedButton.styleFrom(
+                backgroundColor: Colors.red,
+                foregroundColor: Colors.white,
+              ),
+              child:
+              const Text('Delete'),
+            ),
+          ],
+        );
+      },
+    );
+
+    if (confirmed != true) {
+      return;
+    }
 
     try {
       await _supabase
-          .from('historical_places')
-          .update({
-        'is_active': !currentStatus,
-      })
-          .eq('id', item['id']);
+          .from('heritage_themes')
+          .delete()
+          .eq(
+        'id',
+        heritage['id'],
+      );
+
+      if (!mounted) return;
+
+      _showMessage(
+        context,
+        'Heritage content deleted successfully.',
+      );
 
       _loadHeritage();
     } catch (e) {
@@ -1391,50 +2211,76 @@ class _ManageHeritageTabState
 
       _showMessage(
         context,
-        'Failed to update heritage content: $e',
+        'Failed to delete heritage content: $e',
         isError: true,
       );
     }
   }
 
+  // ==========================================================
+  // BUILD
+  // ==========================================================
+
   @override
   Widget build(BuildContext context) {
-    final items = _filteredHeritage;
+    final items =
+        _filteredHeritage;
 
     return Column(
       children: [
         Padding(
-          padding: const EdgeInsets.all(16),
+          padding:
+          const EdgeInsets.all(16),
           child: Row(
             children: [
               Expanded(
                 child: TextField(
-                  controller: _searchController,
-                  decoration: InputDecoration(
+                  controller:
+                  _searchController,
+                  decoration:
+                  InputDecoration(
                     hintText:
-                    'Search heritage content...',
+                    'Search heritage...',
                     prefixIcon:
-                    const Icon(Icons.search),
+                    const Icon(
+                      Icons.search,
+                    ),
                     filled: true,
-                    fillColor: Colors.white,
-                    border: OutlineInputBorder(
+                    fillColor:
+                    Colors.white,
+                    border:
+                    OutlineInputBorder(
                       borderRadius:
-                      BorderRadius.circular(12),
-                      borderSide: BorderSide.none,
+                      BorderRadius.circular(
+                        12,
+                      ),
+                      borderSide:
+                      BorderSide.none,
                     ),
                   ),
                 ),
               ),
-              const SizedBox(width: 12),
+
+              const SizedBox(
+                width: 12,
+              ),
+
               FloatingActionButton(
-                backgroundColor: primaryBlue,
-                foregroundColor: Colors.white,
-                onPressed: _openAddDialog,
-                child: const Icon(Icons.add),
+                backgroundColor:
+                primaryBlue,
+                foregroundColor:
+                Colors.white,
+                onPressed:
+                _openAddDialog,
+                child:
+                const Icon(
+                  Icons.add,
+                ),
               ),
             ],
           ),
         ),
+
         Expanded(
           child: _isLoading
               ? const Center(
@@ -1448,8 +2294,10 @@ class _ManageHeritageTabState
             ),
           )
               : RefreshIndicator(
-            onRefresh: _loadHeritage,
-            child: ListView.builder(
+            onRefresh:
+            _loadHeritage,
+            child:
+            ListView.builder(
               padding:
               const EdgeInsets.fromLTRB(
                 16,
@@ -1457,18 +2305,124 @@ class _ManageHeritageTabState
                 16,
                 20,
               ),
-              itemCount: items.length,
+              itemCount:
+              items.length,
               itemBuilder:
                   (context, index) {
                 final item =
                 items[index];
 
-                return _HeritageCard(
-                  item: item,
-                  onEdit: () =>
-                      _openEditDialog(item),
-                  onToggle: () =>
-                      _toggleActive(item),
+                final themeName =
+                    item['theme_name']
+                        ?.toString() ??
+                        'Untitled Heritage';
+
+                final description =
+                    item['description']
+                        ?.toString() ??
+                        '';
+
+                return Card(
+                  margin:
+                  const EdgeInsets.only(
+                    bottom: 12,
+                  ),
+                  child:
+                  Padding(
+                    padding:
+                    const EdgeInsets.all(
+                      16,
+                    ),
+                    child:
+                    Column(
+                      crossAxisAlignment:
+                      CrossAxisAlignment
+                          .start,
+                      children: [
+                        Row(
+                          crossAxisAlignment:
+                          CrossAxisAlignment
+                              .start,
+                          children: [
+                            Expanded(
+                              child:
+                              Text(
+                                themeName,
+                                style:
+                                const TextStyle(
+                                  fontSize:
+                                  18,
+                                  fontWeight:
+                                  FontWeight.bold,
+                                  color:
+                                  navy,
+                                ),
+                              ),
+                            ),
+
+                            PopupMenuButton<
+                                String>(
+                              onSelected:
+                                  (value) {
+                                if (value ==
+                                    'edit') {
+                                  _openEditDialog(
+                                    item,
+                                  );
+                                } else if (value ==
+                                    'delete') {
+                                  _deleteHeritage(
+                                    item,
+                                  );
+                                }
+                              },
+                              itemBuilder:
+                                  (_) =>
+                              const [
+                                PopupMenuItem(
+                                  value:
+                                  'edit',
+                                  child:
+                                  Text(
+                                    'Edit',
+                                  ),
+                                ),
+                                PopupMenuItem(
+                                  value:
+                                  'delete',
+                                  child:
+                                  Text(
+                                    'Delete',
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+
+                        if (description
+                            .isNotEmpty) ...[
+                          const SizedBox(
+                            height: 10,
+                          ),
+
+                          Text(
+                            description,
+                            maxLines:
+                            4,
+                            overflow:
+                            TextOverflow
+                                .ellipsis,
+                            style:
+                            const TextStyle(
+                              color:
+                              Colors.black54,
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
                 );
               },
             ),
@@ -1478,158 +2432,14 @@ class _ManageHeritageTabState
     );
   }
 }
-
-class _HeritageCard extends StatelessWidget {
-  final Map<String, dynamic> item;
-  final VoidCallback onEdit;
-  final VoidCallback onToggle;
-
-  const _HeritageCard({
-    required this.item,
-    required this.onEdit,
-    required this.onToggle,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final place =
-    item['places'];
-
-    final placeName =
-    place is Map
-        ? place['name']?.toString() ??
-        'Unknown attraction'
-        : 'Unknown attraction';
-
-    final title =
-        item['heritage_title']?.toString() ??
-            '';
-
-    final description =
-        item['heritage_description']
-            ?.toString() ??
-            '';
-
-    final builtYear =
-    item['built_year']?.toString();
-
-    final isActive =
-        item['is_active'] == true;
-
-    return Card(
-      margin:
-      const EdgeInsets.only(bottom: 12),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment:
-          CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    title,
-                    style: const TextStyle(
-                      fontSize: 18,
-                      fontWeight:
-                      FontWeight.bold,
-                      color: navy,
-                    ),
-                  ),
-                ),
-                PopupMenuButton<String>(
-                  onSelected: (value) {
-                    if (value == 'edit') {
-                      onEdit();
-                    } else {
-                      onToggle();
-                    }
-                  },
-                  itemBuilder: (_) => const [
-                    PopupMenuItem(
-                      value: 'edit',
-                      child: Text('Edit'),
-                    ),
-                    PopupMenuItem(
-                      value: 'toggle',
-                      child:
-                      Text('Activate / Deactivate'),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-
-            const SizedBox(height: 8),
-
-            Text(
-              placeName,
-              style: const TextStyle(
-                color: primaryBlue,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-
-            const SizedBox(height: 8),
-
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                if (builtYear != null &&
-                    builtYear.isNotEmpty)
-                  _InfoChip(
-                    icon: Icons.history,
-                    text:
-                    'Built $builtYear',
-                  ),
-                _InfoChip(
-                  icon: Icons.account_balance,
-                  text: 'Heritage',
-                ),
-              ],
-            ),
-
-            const SizedBox(height: 10),
-
-            Text(
-              description,
-              maxLines: 3,
-              overflow:
-              TextOverflow.ellipsis,
-              style: const TextStyle(
-                color: Colors.black54,
-              ),
-            ),
-
-            const SizedBox(height: 10),
-
-            Text(
-              isActive
-                  ? 'Active'
-                  : 'Inactive',
-              style: TextStyle(
-                color: isActive
-                    ? Colors.green
-                    : Colors.red,
-                fontWeight:
-                FontWeight.bold,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
 // ============================================================
 // HERITAGE FORM
 // ============================================================
 
-class HeritageFormDialog extends StatefulWidget {
-  final Map<String, dynamic>? heritage;
+class HeritageFormDialog
+    extends StatefulWidget {
+  final Map<String, dynamic>?
+  heritage;
 
   const HeritageFormDialog({
     super.key,
@@ -1643,75 +2453,47 @@ class HeritageFormDialog extends StatefulWidget {
 
 class _HeritageFormDialogState
     extends State<HeritageFormDialog> {
-  final SupabaseClient _supabase = DatabaseLink.client;
+  final SupabaseClient _supabase =
+      DatabaseLink.client;
 
-  final _formKey = GlobalKey<FormState>();
+  final _formKey =
+  GlobalKey<FormState>();
 
   final TextEditingController
-  _recognitionLabelController =
+  _nameController =
   TextEditingController();
 
   final TextEditingController
-  _heritageTitleController =
+  _locationController =
   TextEditingController();
 
   final TextEditingController
-  _heritageDescriptionController =
+  _descriptionController =
   TextEditingController();
 
-  final TextEditingController
-  _builtYearController =
-  TextEditingController();
-
-  final TextEditingController
-  _culturalSignificanceController =
-  TextEditingController();
-
-  List<Map<String, dynamic>> _places = [];
-
-  String? _selectedPlaceId;
-  String? _existingHeritageId;
-
-  bool _isLoadingPlaces = true;
   bool _isSaving = false;
+
+  bool get _isEditing =>
+      widget.heritage != null;
 
   @override
   void initState() {
     super.initState();
 
-    _loadPlaces();
+    if (_isEditing) {
+      final item =
+      widget.heritage!;
 
-    if (widget.heritage != null) {
-      final item = widget.heritage!;
-
-      _selectedPlaceId =
-          item['place_id']?.toString();
-
-      _existingHeritageId =
-          item['id']?.toString();
-
-      _recognitionLabelController.text =
-          item['recognition_label']
-              ?.toString() ??
+      _nameController.text =
+          item['name']?.toString() ??
               '';
 
-      _heritageTitleController.text =
-          item['heritage_title']
-              ?.toString() ??
+      _locationController.text =
+          item['location']?.toString() ??
               '';
 
-      _heritageDescriptionController.text =
-          item['heritage_description']
-              ?.toString() ??
-              '';
-
-      _builtYearController.text =
-          item['built_year']
-              ?.toString() ??
-              '';
-
-      _culturalSignificanceController.text =
-          item['cultural_significance']
+      _descriptionController.text =
+          item['description']
               ?.toString() ??
               '';
     }
@@ -1719,283 +2501,63 @@ class _HeritageFormDialogState
 
   @override
   void dispose() {
-    _recognitionLabelController.dispose();
-    _heritageTitleController.dispose();
-    _heritageDescriptionController.dispose();
-    _builtYearController.dispose();
-    _culturalSignificanceController.dispose();
+    _nameController.dispose();
+    _locationController.dispose();
+    _descriptionController.dispose();
 
     super.dispose();
   }
 
-  Future<void> _loadPlaces() async {
-    try {
-      final response = await _supabase
-          .from('places')
-          .select(
-        'id, name, city, description',
-      )
-          .order(
-        'name',
-        ascending: true,
-      );
-
-      if (!mounted) return;
-
-      setState(() {
-        _places =
-        List<Map<String, dynamic>>.from(
-          response,
-        );
-
-        _isLoadingPlaces = false;
-      });
-
-      if (_selectedPlaceId != null) {
-        await _onAttractionSelected(
-          _selectedPlaceId,
-        );
-      }
-    } catch (e) {
-      if (!mounted) return;
-
-      setState(() {
-        _isLoadingPlaces = false;
-      });
-
-      _showMessage(
-        context,
-        'Failed to load attractions: $e',
-        isError: true,
-      );
-    }
-  }
-
-  Future<void> _onAttractionSelected(
-      String? placeId,
-      ) async {
-    if (placeId == null || _isSaving) {
-      return;
-    }
-
-    setState(() {
-      _selectedPlaceId = placeId;
-    });
-
-    try {
-      final historyResponse =
-      await _supabase
-          .from('historical_places')
-          .select(
-        'id, place_id, recognition_label, '
-            'heritage_title, heritage_description, '
-            'built_year, cultural_significance',
-      )
-          .eq('place_id', placeId)
-          .maybeSingle();
-
-      if (!mounted) return;
-
-      if (historyResponse != null) {
-        _existingHeritageId =
-            historyResponse['id']?.toString();
-
-        _recognitionLabelController.text =
-            historyResponse[
-            'recognition_label']
-                ?.toString() ??
-                '';
-
-        _heritageTitleController.text =
-            historyResponse[
-            'heritage_title']
-                ?.toString() ??
-                '';
-
-        _heritageDescriptionController
-            .text =
-            historyResponse[
-            'heritage_description']
-                ?.toString() ??
-                '';
-
-        _builtYearController.text =
-            historyResponse['built_year']
-                ?.toString() ??
-                '';
-
-        _culturalSignificanceController
-            .text =
-            historyResponse[
-            'cultural_significance']
-                ?.toString() ??
-                '';
-
-        return;
-      }
-
-      final placeResponse =
-      await _supabase
-          .from('places')
-          .select(
-        'id, name, city, description',
-      )
-          .eq('id', placeId)
-          .maybeSingle();
-
-      if (!mounted ||
-          placeResponse == null) {
-        return;
-      }
-
-      _existingHeritageId = null;
-
-      final name =
-          placeResponse['name']
-              ?.toString() ??
-              '';
-
-      final description =
-          placeResponse['description']
-              ?.toString() ??
-              '';
-
-      _recognitionLabelController.text =
-          name;
-
-      _heritageTitleController.text =
-      name.isEmpty
-          ? ''
-          : '$name Heritage';
-
-      _heritageDescriptionController
-          .text = description;
-
-      _builtYearController.clear();
-
-      _culturalSignificanceController
-          .clear();
-    } catch (e) {
-      if (!mounted) return;
-
-      _showMessage(
-        context,
-        'Failed to load attraction information: $e',
-        isError: true,
-      );
-    }
-  }
-
-  String? _validatePlace(String? value) {
-    if (value == null ||
-        value.trim().isEmpty) {
-      return 'Attraction is required.';
-    }
-
-    return null;
-  }
-
-  String? _validateRecognitionLabel(
+  String? _validateName(
       String? value,
       ) {
-    final text = value?.trim() ?? '';
+    final text =
+        value?.trim() ?? '';
 
     if (text.isEmpty) {
-      return 'Recognition label is required.';
+      return 'Heritage name is required.';
     }
 
     if (text.length < 3) {
-      return 'Recognition label must be at least 3 characters.';
+      return 'Name must be at least 3 characters.';
     }
 
     return null;
   }
 
-  String? _validateHeritageTitle(
+  String? _validateLocation(
       String? value,
       ) {
-    final text = value?.trim() ?? '';
+    final text =
+        value?.trim() ?? '';
 
     if (text.isEmpty) {
-      return 'Heritage title is required.';
-    }
-
-    if (text.length < 3) {
-      return 'Heritage title must be at least 3 characters.';
+      return 'Location is required.';
     }
 
     return null;
   }
 
-  String? _validateHeritageDescription(
+  String? _validateDescription(
       String? value,
       ) {
-    final text = value?.trim() ?? '';
+    final text =
+        value?.trim() ?? '';
 
     if (text.isEmpty) {
-      return 'Heritage description is required.';
+      return 'Description is required.';
     }
 
     if (text.length < 20) {
-      return 'Heritage description must be at least 20 characters.';
-    }
-
-    return null;
-  }
-
-  String? _validateBuiltYear(
-      String? value,
-      ) {
-    final text = value?.trim() ?? '';
-
-    if (text.isEmpty) {
-      return 'Built year is required.';
-    }
-
-    final year = int.tryParse(text);
-
-    if (year == null) {
-      return 'Enter a valid year.';
-    }
-
-    final currentYear =
-        DateTime.now().year;
-
-    if (year < 1 ||
-        year > currentYear) {
-      return 'Enter a valid historical year.';
-    }
-
-    return null;
-  }
-
-  String? _validateCulturalSignificance(
-      String? value,
-      ) {
-    final text = value?.trim() ?? '';
-
-    if (text.isEmpty) {
-      return 'Cultural significance is required.';
-    }
-
-    if (text.length < 20) {
-      return 'Cultural significance must be at least 20 characters.';
+      return 'Description must be at least 20 characters.';
     }
 
     return null;
   }
 
   Future<void> _saveHeritage() async {
-    if (!_formKey.currentState!.validate()) {
-      return;
-    }
-
-    if (_selectedPlaceId == null) {
-      _showMessage(
-        context,
-        'Please select an attraction.',
-        isError: true,
-      );
+    if (!_formKey.currentState!
+        .validate()) {
       return;
     }
 
@@ -2004,49 +2566,29 @@ class _HeritageFormDialogState
     });
 
     try {
-      final data = <String, dynamic>{
-        'place_id':
-        _selectedPlaceId,
-
-        'recognition_label':
-        _recognitionLabelController
-            .text
-            .trim(),
-
-        'heritage_title':
-        _heritageTitleController
-            .text
-            .trim(),
-
-        'heritage_description':
-        _heritageDescriptionController
-            .text
-            .trim(),
-
-        'built_year':
-        int.parse(
-          _builtYearController.text.trim(),
-        ),
-
-        'cultural_significance':
-        _culturalSignificanceController
-            .text
-            .trim(),
+      final data =
+      <String, dynamic>{
+        'name':
+        _nameController.text.trim(),
+        'location':
+        _locationController.text.trim(),
+        'description':
+        _descriptionController.text.trim(),
       };
 
-      if (_existingHeritageId != null) {
+      if (_isEditing) {
         await _supabase
-            .from('historical_places')
+            .from('heritage_themes')
             .update(data)
             .eq(
           'id',
-          _existingHeritageId!,
+          widget.heritage!['id'],
         );
       } else {
-        data['is_active'] = true;
+        data['active'] = true;
 
         await _supabase
-            .from('historical_places')
+            .from('heritage_themes')
             .insert(data);
       }
 
@@ -2071,162 +2613,85 @@ class _HeritageFormDialogState
   @override
   Widget build(BuildContext context) {
     return _ResponsiveDialog(
-      title: widget.heritage != null
+      title: _isEditing
           ? 'Edit Heritage Content'
           : 'Add Heritage Content',
       onClose: _isSaving
           ? null
-          : () => Navigator.pop(context),
+          : () =>
+          Navigator.pop(context),
       child: Form(
         key: _formKey,
         child: Column(
           children: [
             Expanded(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.all(20),
+              child:
+              SingleChildScrollView(
+                padding:
+                const EdgeInsets.all(20),
                 child: Column(
                   children: [
-                    if (_isLoadingPlaces)
-                      const Padding(
-                        padding:
-                        EdgeInsets.all(20),
-                        child:
-                        CircularProgressIndicator(),
-                      )
-                    else
-                      DropdownButtonFormField<String>(
-                        initialValue:
-                        _selectedPlaceId,
-                        isExpanded: true,
-                        onChanged: _isSaving
-                            ? null
-                            : _onAttractionSelected,
-                        validator: _validatePlace,
-                        decoration:
-                        _inputDecoration(
-                          'Attraction *',
-                          Icons.place,
-                        ),
-                        items: _places.map((place) {
-                          final id =
-                          place['id']
-                              .toString();
-
-                          final name =
-                              place['name']
-                                  ?.toString() ??
-                                  'Unnamed';
-
-                          final city =
-                              place['city']
-                                  ?.toString() ??
-                                  '';
-
-                          return DropdownMenuItem<
-                              String>(
-                            value: id,
-                            child: Text(
-                              city.isEmpty
-                                  ? name
-                                  : '$name — $city',
-                              overflow:
-                              TextOverflow
-                                  .ellipsis,
-                            ),
-                          );
-                        }).toList(),
-                      ),
-
-                    const SizedBox(height: 16),
-
                     TextFormField(
                       controller:
-                      _recognitionLabelController,
-                      enabled: !_isSaving,
+                      _nameController,
+                      enabled:
+                      !_isSaving,
                       validator:
-                      _validateRecognitionLabel,
+                      _validateName,
                       decoration:
                       _inputDecoration(
-                        'Recognition Label *',
-                        Icons.label_outline,
+                        'Heritage Name *',
+                        Icons.account_balance_outlined,
                       ),
                     ),
 
-                    const SizedBox(height: 16),
+                    const SizedBox(
+                      height: 16,
+                    ),
 
                     TextFormField(
                       controller:
-                      _heritageTitleController,
-                      enabled: !_isSaving,
+                      _locationController,
+                      enabled:
+                      !_isSaving,
                       validator:
-                      _validateHeritageTitle,
+                      _validateLocation,
                       decoration:
                       _inputDecoration(
-                        'Heritage Title *',
-                        Icons.title,
+                        'Location *',
+                        Icons.location_on_outlined,
                       ),
                     ),
 
-                    const SizedBox(height: 16),
+                    const SizedBox(
+                      height: 16,
+                    ),
 
                     TextFormField(
                       controller:
-                      _heritageDescriptionController,
-                      enabled: !_isSaving,
+                      _descriptionController,
+                      enabled:
+                      !_isSaving,
                       validator:
-                      _validateHeritageDescription,
-                      maxLines: 5,
+                      _validateDescription,
+                      maxLines: 7,
                       maxLength: 2000,
                       decoration:
                       _inputDecoration(
-                        'Heritage Description *',
+                        'Description *',
                         Icons.description_outlined,
-                      ),
-                    ),
-
-                    const SizedBox(height: 16),
-
-                    TextFormField(
-                      controller:
-                      _builtYearController,
-                      enabled: !_isSaving,
-                      validator:
-                      _validateBuiltYear,
-                      keyboardType:
-                      TextInputType.number,
-                      decoration:
-                      _inputDecoration(
-                        'Built Year *',
-                        Icons.calendar_today,
-                      ),
-                    ),
-
-                    const SizedBox(height: 16),
-
-                    TextFormField(
-                      controller:
-                      _culturalSignificanceController,
-                      enabled: !_isSaving,
-                      validator:
-                      _validateCulturalSignificance,
-                      maxLines: 5,
-                      maxLength: 2000,
-                      decoration:
-                      _inputDecoration(
-                        'Cultural Significance *',
-                        Icons.account_balance,
                       ),
                     ),
                   ],
                 ),
               ),
             ),
-
             _DialogActions(
               isSaving: _isSaving,
               onCancel: () =>
                   Navigator.pop(context),
-              onSave: _saveHeritage,
+              onSave:
+              _saveHeritage,
             ),
           ],
         ),
@@ -2249,12 +2714,16 @@ class ManageEventsTab extends StatefulWidget {
 
 class _ManageEventsTabState
     extends State<ManageEventsTab> {
-  final SupabaseClient _supabase = DatabaseLink.client;
+  final SupabaseClient _supabase =
+      DatabaseLink.client;
 
-  final TextEditingController _searchController =
+  final TextEditingController
+  _searchController =
   TextEditingController();
 
-  List<Map<String, dynamic>> _events = [];
+  List<Map<String, dynamic>>
+  _events = [];
+
   bool _isLoading = true;
 
   @override
@@ -2280,7 +2749,8 @@ class _ManageEventsTabState
     });
 
     try {
-      final response = await _supabase
+      final response =
+      await _supabase
           .from('events')
           .select()
           .order(
@@ -2313,9 +2783,12 @@ class _ManageEventsTabState
     }
   }
 
-  List<Map<String, dynamic>> get _filteredEvents {
+  List<Map<String, dynamic>>
+  get _filteredEvents {
     final query =
-    _searchController.text.trim().toLowerCase();
+    _searchController.text
+        .trim()
+        .toLowerCase();
 
     if (query.isEmpty) {
       return _events;
@@ -2323,7 +2796,9 @@ class _ManageEventsTabState
 
     return _events.where((event) {
       final title =
-          event['title']?.toString().toLowerCase() ??
+          event['title']
+              ?.toString()
+              .toLowerCase() ??
               '';
 
       final category =
@@ -2345,7 +2820,8 @@ class _ManageEventsTabState
   }
 
   Future<void> _openAddDialog() async {
-    final result = await showDialog<bool>(
+    final result =
+    await showDialog<bool>(
       context: context,
       builder: (_) =>
       const EventFormDialog(),
@@ -2359,7 +2835,8 @@ class _ManageEventsTabState
   Future<void> _openEditDialog(
       Map<String, dynamic> event,
       ) async {
-    final result = await showDialog<bool>(
+    final result =
+    await showDialog<bool>(
       context: context,
       builder: (_) =>
           EventFormDialog(
@@ -2382,9 +2859,13 @@ class _ManageEventsTabState
       await _supabase
           .from('events')
           .update({
-        'active': !currentStatus,
+        'active':
+        !currentStatus,
       })
-          .eq('id', event['id']);
+          .eq(
+        'id',
+        event['id'],
+      );
 
       _loadEvents();
     } catch (e) {
@@ -2400,38 +2881,55 @@ class _ManageEventsTabState
 
   @override
   Widget build(BuildContext context) {
-    final events = _filteredEvents;
+    final events =
+        _filteredEvents;
 
     return Column(
       children: [
         Padding(
-          padding: const EdgeInsets.all(16),
+          padding:
+          const EdgeInsets.all(16),
           child: Row(
             children: [
               Expanded(
                 child: TextField(
-                  controller: _searchController,
-                  decoration: InputDecoration(
+                  controller:
+                  _searchController,
+                  decoration:
+                  InputDecoration(
                     hintText:
                     'Search events...',
                     prefixIcon:
-                    const Icon(Icons.search),
+                    const Icon(
+                      Icons.search,
+                    ),
                     filled: true,
-                    fillColor: Colors.white,
-                    border: OutlineInputBorder(
+                    fillColor:
+                    Colors.white,
+                    border:
+                    OutlineInputBorder(
                       borderRadius:
-                      BorderRadius.circular(12),
-                      borderSide: BorderSide.none,
+                      BorderRadius.circular(
+                        12,
+                      ),
+                      borderSide:
+                      BorderSide.none,
                     ),
                   ),
                 ),
               ),
-              const SizedBox(width: 12),
+              const SizedBox(
+                width: 12,
+              ),
               FloatingActionButton(
-                backgroundColor: primaryBlue,
-                foregroundColor: Colors.white,
-                onPressed: _openAddDialog,
-                child: const Icon(Icons.add),
+                backgroundColor:
+                primaryBlue,
+                foregroundColor:
+                Colors.white,
+                onPressed:
+                _openAddDialog,
+                child:
+                const Icon(Icons.add),
               ),
             ],
           ),
@@ -2449,8 +2947,10 @@ class _ManageEventsTabState
             ),
           )
               : RefreshIndicator(
-            onRefresh: _loadEvents,
-            child: ListView.builder(
+            onRefresh:
+            _loadEvents,
+            child:
+            ListView.builder(
               padding:
               const EdgeInsets.fromLTRB(
                 16,
@@ -2458,7 +2958,8 @@ class _ManageEventsTabState
                 16,
                 20,
               ),
-              itemCount: events.length,
+              itemCount:
+              events.length,
               itemBuilder:
                   (context, index) {
                 final event =
@@ -2467,9 +2968,13 @@ class _ManageEventsTabState
                 return _EventCard(
                   event: event,
                   onEdit: () =>
-                      _openEditDialog(event),
+                      _openEditDialog(
+                        event,
+                      ),
                   onToggle: () =>
-                      _toggleActive(event),
+                      _toggleActive(
+                        event,
+                      ),
                 );
               },
             ),
@@ -2480,7 +2985,12 @@ class _ManageEventsTabState
   }
 }
 
-class _EventCard extends StatelessWidget {
+// ============================================================
+// EVENT CARD
+// ============================================================
+
+class _EventCard
+    extends StatelessWidget {
   final Map<String, dynamic> event;
   final VoidCallback onEdit;
   final VoidCallback onToggle;
@@ -2510,7 +3020,8 @@ class _EventCard extends StatelessWidget {
             '';
 
     final duration =
-        event['duration_text']?.toString() ??
+        event['duration_text']
+            ?.toString() ??
             '';
 
     final location =
@@ -2518,7 +3029,8 @@ class _EventCard extends StatelessWidget {
             '';
 
     final description =
-        event['description']?.toString() ??
+        event['description']
+            ?.toString() ??
             '';
 
     final active =
@@ -2526,9 +3038,12 @@ class _EventCard extends StatelessWidget {
 
     return Card(
       margin:
-      const EdgeInsets.only(bottom: 12),
+      const EdgeInsets.only(
+        bottom: 12,
+      ),
       child: Padding(
-        padding: const EdgeInsets.all(16),
+        padding:
+        const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment:
           CrossAxisAlignment.start,
@@ -2540,7 +3055,8 @@ class _EventCard extends StatelessWidget {
                 Expanded(
                   child: Text(
                     title,
-                    style: const TextStyle(
+                    style:
+                    const TextStyle(
                       fontSize: 18,
                       fontWeight:
                       FontWeight.bold,
@@ -2550,39 +3066,47 @@ class _EventCard extends StatelessWidget {
                 ),
                 PopupMenuButton<String>(
                   onSelected: (value) {
-                    if (value == 'edit') {
+                    if (value ==
+                        'edit') {
                       onEdit();
                     } else {
                       onToggle();
                     }
                   },
-                  itemBuilder: (_) => const [
+                  itemBuilder: (_) =>
+                  const [
                     PopupMenuItem(
                       value: 'edit',
-                      child: Text('Edit'),
+                      child:
+                      Text('Edit'),
                     ),
                     PopupMenuItem(
                       value: 'toggle',
-                      child:
-                      Text('Activate / Deactivate'),
+                      child: Text(
+                        'Activate / Deactivate',
+                      ),
                     ),
                   ],
                 ),
               ],
             ),
 
-            const SizedBox(height: 8),
+            const SizedBox(
+              height: 8,
+            ),
 
             Wrap(
               spacing: 8,
               runSpacing: 8,
               children: [
                 _InfoChip(
-                  icon: Icons.category_outlined,
+                  icon: Icons
+                      .category_outlined,
                   text: category,
                 ),
                 _InfoChip(
-                  icon: Icons.calendar_today,
+                  icon: Icons
+                      .calendar_today,
                   text: date,
                 ),
                 _InfoChip(
@@ -2590,43 +3114,54 @@ class _EventCard extends StatelessWidget {
                   text: time,
                 ),
                 _InfoChip(
-                  icon: Icons.timer_outlined,
+                  icon:
+                  Icons.timer_outlined,
                   text: duration,
                 ),
               ],
             ),
 
-            const SizedBox(height: 10),
+            const SizedBox(
+              height: 10,
+            ),
 
             Row(
               crossAxisAlignment:
               CrossAxisAlignment.start,
               children: [
                 const Icon(
-                  Icons.location_on_outlined,
+                  Icons
+                      .location_on_outlined,
                   size: 20,
                   color: primaryBlue,
                 ),
-                const SizedBox(width: 6),
+                const SizedBox(
+                  width: 6,
+                ),
                 Expanded(
                   child: Text(location),
                 ),
               ],
             ),
 
-            const SizedBox(height: 10),
+            const SizedBox(
+              height: 10,
+            ),
 
             Text(
               description,
               maxLines: 3,
               overflow:
               TextOverflow.ellipsis,
-              style: const TextStyle(
+              style:
+              const TextStyle(
                 color: Colors.black54,
               ),
             ),
 
-            const SizedBox(height: 10),
+            const SizedBox(
+              height: 10,
+            ),
 
             Text(
               active
@@ -2651,7 +3186,8 @@ class _EventCard extends StatelessWidget {
 // EVENT FORM
 // ============================================================
 
-class EventFormDialog extends StatefulWidget {
+class EventFormDialog
+    extends StatefulWidget {
   final Map<String, dynamic>? event;
 
   const EventFormDialog({
@@ -2666,17 +3202,22 @@ class EventFormDialog extends StatefulWidget {
 
 class _EventFormDialogState
     extends State<EventFormDialog> {
-  final SupabaseClient _supabase = DatabaseLink.client;
+  final SupabaseClient _supabase =
+      DatabaseLink.client;
 
-  final _formKey = GlobalKey<FormState>();
+  final _formKey =
+  GlobalKey<FormState>();
 
-  final TextEditingController _titleController =
+  final TextEditingController
+  _titleController =
   TextEditingController();
 
-  final TextEditingController _dateController =
+  final TextEditingController
+  _dateController =
   TextEditingController();
 
-  final TextEditingController _timeController =
+  final TextEditingController
+  _timeController =
   TextEditingController();
 
   final TextEditingController
@@ -2691,10 +3232,12 @@ class _EventFormDialogState
   _descriptionController =
   TextEditingController();
 
-  final TextEditingController _aboutController =
+  final TextEditingController
+  _aboutController =
   TextEditingController();
 
-  final TextEditingController _tipController =
+  final TextEditingController
+  _tipController =
   TextEditingController();
 
   String _selectedCategory =
@@ -2710,16 +3253,23 @@ class _EventFormDialogState
     super.initState();
 
     if (_isEditing) {
-      final event = widget.event!;
+      final event =
+      widget.event!;
 
       _titleController.text =
-          event['title']?.toString() ?? '';
+          event['title']
+              ?.toString() ??
+              '';
 
       _dateController.text =
-          event['date_text']?.toString() ?? '';
+          event['date_text']
+              ?.toString() ??
+              '';
 
       _timeController.text =
-          event['time_text']?.toString() ?? '';
+          event['time_text']
+              ?.toString() ??
+              '';
 
       _durationController.text =
           event['duration_text']
@@ -2727,7 +3277,9 @@ class _EventFormDialogState
               '';
 
       _locationController.text =
-          event['location']?.toString() ?? '';
+          event['location']
+              ?.toString() ??
+              '';
 
       _descriptionController.text =
           event['description']
@@ -2735,17 +3287,24 @@ class _EventFormDialogState
               '';
 
       _aboutController.text =
-          event['about']?.toString() ?? '';
+          event['about']
+              ?.toString() ??
+              '';
 
       _tipController.text =
-          event['tip']?.toString() ?? '';
+          event['tip']
+              ?.toString() ??
+              '';
 
       final category =
-      event['category']?.toString();
+      event['category']
+          ?.toString();
 
       if (category != null &&
-          eventCategories.contains(category)) {
-        _selectedCategory = category;
+          eventCategories
+              .contains(category)) {
+        _selectedCategory =
+            category;
       }
     }
   }
@@ -2764,8 +3323,10 @@ class _EventFormDialogState
     super.dispose();
   }
 
-  String? _validateTitle(String? value) {
-    final text = value?.trim() ?? '';
+  String? _validateTitle(
+      String? value) {
+    final text =
+        value?.trim() ?? '';
 
     if (text.isEmpty) {
       return 'Event title is required.';
@@ -2783,8 +3344,7 @@ class _EventFormDialogState
   }
 
   String? _validateCategory(
-      String? value,
-      ) {
+      String? value) {
     if (value == null ||
         value.trim().isEmpty) {
       return 'Category is required.';
@@ -2793,39 +3353,51 @@ class _EventFormDialogState
     return null;
   }
 
-  String? _validateDate(String? value) {
-    final text = value?.trim() ?? '';
+  String? _validateDate(
+      String? value) {
+    final text =
+        value?.trim() ?? '';
 
     if (text.isEmpty) {
       return 'Event date is required.';
     }
 
     try {
-      final parts = text.split('/');
+      final parts =
+      text.split('/');
 
       if (parts.length != 3) {
         return 'Invalid date.';
       }
 
-      final day = int.parse(parts[0]);
-      final month = int.parse(parts[1]);
-      final year = int.parse(parts[2]);
+      final day =
+      int.parse(parts[0]);
 
-      final selectedDate = DateTime(
+      final month =
+      int.parse(parts[1]);
+
+      final year =
+      int.parse(parts[2]);
+
+      final selectedDate =
+      DateTime(
         year,
         month,
         day,
       );
 
-      final now = DateTime.now();
+      final now =
+      DateTime.now();
 
-      final today = DateTime(
+      final today =
+      DateTime(
         now.year,
         now.month,
         now.day,
       );
 
-      if (selectedDate.isBefore(today)) {
+      if (selectedDate
+          .isBefore(today)) {
         return 'Event date cannot be in the past.';
       }
 
@@ -2835,7 +3407,8 @@ class _EventFormDialogState
     }
   }
 
-  String? _validateTime(String? value) {
+  String? _validateTime(
+      String? value) {
     if (value == null ||
         value.trim().isEmpty) {
       return 'Event time is required.';
@@ -2845,9 +3418,9 @@ class _EventFormDialogState
   }
 
   String? _validateDuration(
-      String? value,
-      ) {
-    final text = value?.trim() ?? '';
+      String? value) {
+    final text =
+        value?.trim() ?? '';
 
     if (text.isEmpty) {
       return 'Duration is required.';
@@ -2861,9 +3434,9 @@ class _EventFormDialogState
   }
 
   String? _validateLocation(
-      String? value,
-      ) {
-    final text = value?.trim() ?? '';
+      String? value) {
+    final text =
+        value?.trim() ?? '';
 
     if (text.isEmpty) {
       return 'Location is required.';
@@ -2877,9 +3450,9 @@ class _EventFormDialogState
   }
 
   String? _validateDescription(
-      String? value,
-      ) {
-    final text = value?.trim() ?? '';
+      String? value) {
+    final text =
+        value?.trim() ?? '';
 
     if (text.isEmpty) {
       return 'Description is required.';
@@ -2892,8 +3465,10 @@ class _EventFormDialogState
     return null;
   }
 
-  String? _validateAbout(String? value) {
-    final text = value?.trim() ?? '';
+  String? _validateAbout(
+      String? value) {
+    final text =
+        value?.trim() ?? '';
 
     if (text.isEmpty) {
       return 'About information is required.';
@@ -2906,8 +3481,10 @@ class _EventFormDialogState
     return null;
   }
 
-  String? _validateTip(String? value) {
-    final text = value?.trim() ?? '';
+  String? _validateTip(
+      String? value) {
+    final text =
+        value?.trim() ?? '';
 
     if (text.isEmpty) {
       return 'Tip is required.';
@@ -2921,19 +3498,23 @@ class _EventFormDialogState
   }
 
   Future<void> _pickDate() async {
-    final now = DateTime.now();
+    final now =
+    DateTime.now();
 
-    final today = DateTime(
+    final today =
+    DateTime(
       now.year,
       now.month,
       now.day,
     );
 
-    final picked = await showDatePicker(
+    final picked =
+    await showDatePicker(
       context: context,
       initialDate: today,
       firstDate: today,
-      lastDate: DateTime(
+      lastDate:
+      DateTime(
         now.year + 10,
         12,
         31,
@@ -2958,7 +3539,8 @@ class _EventFormDialogState
     final picked =
     await showTimePicker(
       context: context,
-      initialTime: TimeOfDay.now(),
+      initialTime:
+      TimeOfDay.now(),
     );
 
     if (picked == null) {
@@ -2980,7 +3562,8 @@ class _EventFormDialogState
   }
 
   Future<void> _saveEvent() async {
-    if (!_formKey.currentState!.validate()) {
+    if (!_formKey.currentState!
+        .validate()) {
       return;
     }
 
@@ -2989,33 +3572,42 @@ class _EventFormDialogState
     });
 
     try {
-      final data = <String, dynamic>{
+      final data =
+      <String, dynamic>{
         'title':
-        _titleController.text.trim(),
+        _titleController.text
+            .trim(),
 
         'category':
         _selectedCategory,
 
         'date_text':
-        _dateController.text.trim(),
+        _dateController.text
+            .trim(),
 
         'time_text':
-        _timeController.text.trim(),
+        _timeController.text
+            .trim(),
 
         'duration_text':
-        _durationController.text.trim(),
+        _durationController.text
+            .trim(),
 
         'location':
-        _locationController.text.trim(),
+        _locationController.text
+            .trim(),
 
         'description':
-        _descriptionController.text.trim(),
+        _descriptionController.text
+            .trim(),
 
         'about':
-        _aboutController.text.trim(),
+        _aboutController.text
+            .trim(),
 
         'tip':
-        _tipController.text.trim(),
+        _tipController.text
+            .trim(),
       };
 
       if (_isEditing) {
@@ -3039,7 +3631,8 @@ class _EventFormDialogState
 
       if (!mounted) return;
 
-      Navigator.of(context).pop(true);
+      Navigator.of(context)
+          .pop(true);
     } catch (e) {
       if (!mounted) return;
 
@@ -3063,20 +3656,24 @@ class _EventFormDialogState
           : 'Add Event',
       onClose: _isSaving
           ? null
-          : () => Navigator.pop(context),
+          : () =>
+          Navigator.pop(context),
       child: Form(
         key: _formKey,
         child: Column(
           children: [
             Expanded(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.all(20),
+              child:
+              SingleChildScrollView(
+                padding:
+                const EdgeInsets.all(20),
                 child: Column(
                   children: [
                     TextFormField(
                       controller:
                       _titleController,
-                      enabled: !_isSaving,
+                      enabled:
+                      !_isSaving,
                       validator:
                       _validateTitle,
                       decoration:
@@ -3086,37 +3683,47 @@ class _EventFormDialogState
                       ),
                     ),
 
-                    const SizedBox(height: 16),
+                    const SizedBox(
+                      height: 16,
+                    ),
 
-                    DropdownButtonFormField<String>(
+                    DropdownButtonFormField<
+                        String>(
                       initialValue:
                       _selectedCategory,
                       isExpanded: true,
-                      onChanged: _isSaving
+                      onChanged:
+                      _isSaving
                           ? null
                           : (value) {
-                        if (value == null) {
+                        if (value ==
+                            null) {
                           return;
                         }
 
-                        setState(() {
-                          _selectedCategory =
-                              value;
-                        });
+                        setState(
+                              () {
+                            _selectedCategory =
+                                value;
+                          },
+                        );
                       },
                       validator:
                       _validateCategory,
                       decoration:
                       _inputDecoration(
                         'Category *',
-                        Icons.category_outlined,
+                        Icons
+                            .category_outlined,
                       ),
                       items:
-                      eventCategories.map(
+                      eventCategories
+                          .map(
                             (category) {
                           return DropdownMenuItem<
                               String>(
-                            value: category,
+                            value:
+                            category,
                             child: Text(
                               category,
                               overflow:
@@ -3128,41 +3735,52 @@ class _EventFormDialogState
                       ).toList(),
                     ),
 
-                    const SizedBox(height: 16),
+                    const SizedBox(
+                      height: 16,
+                    ),
 
                     TextFormField(
                       controller:
                       _dateController,
                       readOnly: true,
-                      enabled: !_isSaving,
+                      enabled:
+                      !_isSaving,
                       validator:
                       _validateDate,
-                      onTap: _pickDate,
+                      onTap:
+                      _pickDate,
                       decoration:
                       _inputDecoration(
                         'Date *',
-                        Icons.calendar_today,
+                        Icons
+                            .calendar_today,
                         suffixIcon:
                         const Icon(
-                          Icons.calendar_month,
+                          Icons
+                              .calendar_month,
                         ),
                       ),
                     ),
 
-                    const SizedBox(height: 16),
+                    const SizedBox(
+                      height: 16,
+                    ),
 
                     TextFormField(
                       controller:
                       _timeController,
                       readOnly: true,
-                      enabled: !_isSaving,
+                      enabled:
+                      !_isSaving,
                       validator:
                       _validateTime,
-                      onTap: _pickTime,
+                      onTap:
+                      _pickTime,
                       decoration:
                       _inputDecoration(
                         'Time *',
-                        Icons.access_time,
+                        Icons
+                            .access_time,
                         suffixIcon:
                         const Icon(
                           Icons.schedule,
@@ -3170,42 +3788,53 @@ class _EventFormDialogState
                       ),
                     ),
 
-                    const SizedBox(height: 16),
+                    const SizedBox(
+                      height: 16,
+                    ),
 
                     TextFormField(
                       controller:
                       _durationController,
-                      enabled: !_isSaving,
+                      enabled:
+                      !_isSaving,
                       validator:
                       _validateDuration,
                       decoration:
                       _inputDecoration(
                         'Duration *',
-                        Icons.timer_outlined,
+                        Icons
+                            .timer_outlined,
                       ),
                     ),
 
-                    const SizedBox(height: 16),
+                    const SizedBox(
+                      height: 16,
+                    ),
 
                     TextFormField(
                       controller:
                       _locationController,
-                      enabled: !_isSaving,
+                      enabled:
+                      !_isSaving,
                       validator:
                       _validateLocation,
                       decoration:
                       _inputDecoration(
                         'Location *',
-                        Icons.location_on_outlined,
+                        Icons
+                            .location_on_outlined,
                       ),
                     ),
 
-                    const SizedBox(height: 16),
+                    const SizedBox(
+                      height: 16,
+                    ),
 
                     TextFormField(
                       controller:
                       _descriptionController,
-                      enabled: !_isSaving,
+                      enabled:
+                      !_isSaving,
                       validator:
                       _validateDescription,
                       maxLines: 5,
@@ -3213,16 +3842,20 @@ class _EventFormDialogState
                       decoration:
                       _inputDecoration(
                         'Description *',
-                        Icons.description_outlined,
+                        Icons
+                            .description_outlined,
                       ),
                     ),
 
-                    const SizedBox(height: 16),
+                    const SizedBox(
+                      height: 16,
+                    ),
 
                     TextFormField(
                       controller:
                       _aboutController,
-                      enabled: !_isSaving,
+                      enabled:
+                      !_isSaving,
                       validator:
                       _validateAbout,
                       maxLines: 5,
@@ -3234,12 +3867,15 @@ class _EventFormDialogState
                       ),
                     ),
 
-                    const SizedBox(height: 16),
+                    const SizedBox(
+                      height: 16,
+                    ),
 
                     TextFormField(
                       controller:
                       _tipController,
-                      enabled: !_isSaving,
+                      enabled:
+                      !_isSaving,
                       validator:
                       _validateTip,
                       maxLines: 4,
@@ -3247,7 +3883,8 @@ class _EventFormDialogState
                       decoration:
                       _inputDecoration(
                         'Tip *',
-                        Icons.lightbulb_outline,
+                        Icons
+                            .lightbulb_outline,
                       ),
                     ),
                   ],
@@ -3258,8 +3895,11 @@ class _EventFormDialogState
             _DialogActions(
               isSaving: _isSaving,
               onCancel: () =>
-                  Navigator.pop(context),
-              onSave: _saveEvent,
+                  Navigator.pop(
+                    context,
+                  ),
+              onSave:
+              _saveEvent,
             ),
           ],
         ),
@@ -3272,7 +3912,8 @@ class _EventFormDialogState
 // RESPONSIVE DIALOG
 // ============================================================
 
-class _ResponsiveDialog extends StatelessWidget {
+class _ResponsiveDialog
+    extends StatelessWidget {
   final String title;
   final Widget child;
   final VoidCallback? onClose;
@@ -3302,19 +3943,22 @@ class _ResponsiveDialog extends StatelessWidget {
         horizontal: 12,
         vertical: 20,
       ),
-      shape: RoundedRectangleBorder(
+      shape:
+      RoundedRectangleBorder(
         borderRadius:
         BorderRadius.circular(18),
       ),
       child: ConstrainedBox(
-        constraints: BoxConstraints(
+        constraints:
+        BoxConstraints(
           maxWidth: width,
           maxHeight: maxHeight,
         ),
         child: Column(
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(
+              padding:
+              const EdgeInsets.fromLTRB(
                 20,
                 16,
                 12,
@@ -3328,7 +3972,8 @@ class _ResponsiveDialog extends StatelessWidget {
                       maxLines: 2,
                       overflow:
                       TextOverflow.ellipsis,
-                      style: const TextStyle(
+                      style:
+                      const TextStyle(
                         fontSize: 20,
                         fontWeight:
                         FontWeight.bold,
@@ -3336,13 +3981,17 @@ class _ResponsiveDialog extends StatelessWidget {
                       ),
                     ),
                   ),
-                  const SizedBox(width: 8),
+                  const SizedBox(
+                    width: 8,
+                  ),
                   SizedBox(
                     width: 40,
                     height: 40,
                     child: IconButton(
-                      onPressed: onClose,
-                      icon: const Icon(
+                      onPressed:
+                      onClose,
+                      icon:
+                      const Icon(
                         Icons.close,
                       ),
                     ),
@@ -3350,8 +3999,12 @@ class _ResponsiveDialog extends StatelessWidget {
                 ],
               ),
             ),
-            const Divider(height: 1),
-            Expanded(child: child),
+            const Divider(
+              height: 1,
+            ),
+            Expanded(
+              child: child,
+            ),
           ],
         ),
       ),
@@ -3362,7 +4015,9 @@ class _ResponsiveDialog extends StatelessWidget {
 // ============================================================
 // DIALOG ACTIONS
 // ============================================================
-class _DialogActions extends StatelessWidget {
+
+class _DialogActions
+    extends StatelessWidget {
   final bool isSaving;
   final VoidCallback onCancel;
   final VoidCallback onSave;
@@ -3376,38 +4031,54 @@ class _DialogActions extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(
+      padding:
+      const EdgeInsets.fromLTRB(
         20,
         12,
         20,
         20,
       ),
       child: Wrap(
-        alignment: WrapAlignment.end,
+        alignment:
+        WrapAlignment.end,
         spacing: 10,
         runSpacing: 8,
         children: [
           OutlinedButton(
-            onPressed: isSaving ? null : onCancel,
-            child: const Text('Cancel'),
+            onPressed: isSaving
+                ? null
+                : onCancel,
+            child:
+            const Text('Cancel'),
           ),
           ElevatedButton.icon(
-            onPressed: isSaving ? null : onSave,
+            onPressed:
+            isSaving
+                ? null
+                : onSave,
             icon: isSaving
                 ? const SizedBox(
               width: 16,
               height: 16,
-              child: CircularProgressIndicator(
+              child:
+              CircularProgressIndicator(
                 strokeWidth: 2,
               ),
             )
-                : const Icon(Icons.save),
-            label: Text(
-              isSaving ? 'Saving...' : 'Save',
+                : const Icon(
+              Icons.save,
             ),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: primaryBlue,
-              foregroundColor: Colors.white,
+            label: Text(
+              isSaving
+                  ? 'Saving...'
+                  : 'Save',
+            ),
+            style:
+            ElevatedButton.styleFrom(
+              backgroundColor:
+              primaryBlue,
+              foregroundColor:
+              Colors.white,
             ),
           ),
         ],
@@ -3420,7 +4091,8 @@ class _DialogActions extends StatelessWidget {
 // COMMON UI
 // ============================================================
 
-class _InfoChip extends StatelessWidget {
+class _InfoChip
+    extends StatelessWidget {
   final IconData icon;
   final String text;
 
@@ -3432,30 +4104,39 @@ class _InfoChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(
+      padding:
+      const EdgeInsets.symmetric(
         horizontal: 9,
         vertical: 6,
       ),
-      decoration: BoxDecoration(
-        color: primaryBlue.withOpacity(0.08),
+      decoration:
+      BoxDecoration(
+        color:
+        primaryBlue.withOpacity(
+          0.08,
+        ),
         borderRadius:
         BorderRadius.circular(20),
       ),
       child: Row(
-        mainAxisSize: MainAxisSize.min,
+        mainAxisSize:
+        MainAxisSize.min,
         children: [
           Icon(
             icon,
             size: 15,
             color: primaryBlue,
           ),
-          const SizedBox(width: 5),
+          const SizedBox(
+            width: 5,
+          ),
           Flexible(
             child: Text(
               text,
               overflow:
               TextOverflow.ellipsis,
-              style: const TextStyle(
+              style:
+              const TextStyle(
                 fontSize: 12,
                 color: navy,
               ),
@@ -3467,6 +4148,10 @@ class _InfoChip extends StatelessWidget {
   }
 }
 
+// ============================================================
+// INPUT DECORATION
+// ============================================================
+
 InputDecoration _inputDecoration(
     String label,
     IconData icon, {
@@ -3475,35 +4160,54 @@ InputDecoration _inputDecoration(
     }) {
   return InputDecoration(
     labelText: label,
-    prefixIcon: Icon(icon),
-    suffixIcon: suffixIcon,
-    helperText: helperText,
-    alignLabelWithHint: true,
+    prefixIcon:
+    Icon(icon),
+    suffixIcon:
+    suffixIcon,
+    helperText:
+    helperText,
+    alignLabelWithHint:
+    true,
     filled: true,
-    fillColor: Colors.grey.shade50,
-    border: OutlineInputBorder(
+    fillColor:
+    Colors.grey.shade50,
+    border:
+    OutlineInputBorder(
       borderRadius:
-      BorderRadius.circular(12),
+      BorderRadius.circular(
+        12,
+      ),
     ),
     enabledBorder:
     OutlineInputBorder(
       borderRadius:
-      BorderRadius.circular(12),
-      borderSide: BorderSide(
-        color: Colors.grey.shade300,
+      BorderRadius.circular(
+        12,
+      ),
+      borderSide:
+      BorderSide(
+        color:
+        Colors.grey.shade300,
       ),
     ),
     focusedBorder:
     OutlineInputBorder(
       borderRadius:
-      BorderRadius.circular(12),
-      borderSide: const BorderSide(
+      BorderRadius.circular(
+        12,
+      ),
+      borderSide:
+      const BorderSide(
         color: primaryBlue,
         width: 2,
       ),
     ),
   );
 }
+
+// ============================================================
+// NUMBER HELPERS
+// ============================================================
 
 double? _toDouble(dynamic value) {
   if (value == null) {
@@ -3520,14 +4224,21 @@ double? _toDouble(dynamic value) {
 }
 
 String _formatNumber(dynamic value) {
-  final number = _toDouble(value);
+  final number =
+  _toDouble(value);
 
   if (number == null) {
     return '0.00';
   }
 
-  return number.toStringAsFixed(2);
+  return number.toStringAsFixed(
+    2,
+  );
 }
+
+// ============================================================
+// MESSAGE
+// ============================================================
 
 void _showMessage(
     BuildContext context,
@@ -3538,9 +4249,12 @@ void _showMessage(
     ..hideCurrentSnackBar()
     ..showSnackBar(
       SnackBar(
-        content: Text(message),
+        content:
+        Text(message),
         backgroundColor:
-        isError ? Colors.red : Colors.green,
+        isError
+            ? Colors.red
+            : Colors.green,
       ),
     );
 }

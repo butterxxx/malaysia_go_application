@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:malaysia_go_application/redemption_reward.dart';
 
 import '../utils/app_navigation.dart';
-
+import 'redemption_reward.dart';
 class MalaysiaGoBottomNavBar extends StatelessWidget {
   final int currentIndex;
 
@@ -159,9 +160,11 @@ class MalaysiaGoBottomNavBar extends StatelessWidget {
                             selectedIcon: Icons.emoji_events_rounded,
                             selected: currentIndex == 4,
                             onTap: () {
-                              _navigate(
+                              Navigator.push(
                                 context,
-                                4,
+                                MaterialPageRoute(
+                                  builder: (context) => const RewardRedemptionPage(),
+                                ),
                               );
                             },
                           ),

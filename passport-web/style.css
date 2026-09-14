@@ -1,7 +1,43 @@
 /* =========================================================
    PASSPORT BOOK — RESPONSIVE BASE
 ========================================================= */
+/* =========================================================
+   UI VISIBILITY
+========================================================= */
 
+/* =========================================================
+   UI VISIBILITY
+========================================================= */
+
+.hidden,
+.loading-screen.hidden,
+.error-screen.hidden,
+#loadingScreen.hidden,
+#errorScreen.hidden,
+#passportApp.hidden {
+    display: none !important;
+    visibility: hidden !important;
+    opacity: 0 !important;
+    pointer-events: none !important;
+}
+
+/* =========================================================
+   LOADING / ERROR SCREENS
+========================================================= */
+
+.loading-screen,
+.error-screen {
+    width: 100%;
+    min-height: calc(100vh - 68px);
+    box-sizing: border-box;
+
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    padding: 40px 20px;
+    text-align: center;
+}
 .passport-container {
     width: 100%;
     min-height: calc(100vh - 68px);

@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:audioplayers/audioplayers.dart';
+import 'package:confetti/confetti.dart';
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 
@@ -34,30 +37,27 @@ class _XpProgressionPageState extends State<XpProgressionPage> {
   final AppState state = AppState.instance;
   final AudioPlayer _successPlayer = AudioPlayer();
 
+  late final ConfettiController _confettiController;
+
   Position? _currentPosition;
+  StreamSubscription<Position>? _positionSubscription;
 
   bool _isLoading = true;
-  bool _isLoadingLocation = false;
+  bool _isAutoDetecting = false;
 
   String? _collectingPlaceId;
   String? _detectedPlaceId;
 
-  String _userName = 'Explorer';
-
   int _userXp = 0;
   int _userPoints = 0;
 
+  int _animationXp = 0;
+  int _animationPoints = 0;
+
+  bool _showCollectionAnimation = false;
+
   List<Map<String, dynamic>> _attractions = [];
 
-  // ------------------------------------------------------------
-  // IMPORTANT:
-  //
-  // This set contains place IDs that already have an xp_checkins
-  // record for the current user.
-  //
-  // Therefore the Collect button can permanently change to
-  // "Collected", even after leaving and reopening the page.
-  // ------------------------------------------------------------
   final Set<String> _collectedPlaceIds = <String>{};
 
   static const double _defaultCheckInRadiusMeters = 300.0;
@@ -65,11 +65,22 @@ class _XpProgressionPageState extends State<XpProgressionPage> {
   @override
   void initState() {
     super.initState();
+
+    _confettiController = ConfettiController(
+      duration: const Duration(milliseconds: 1800),
+    );
+
     _loadPageData();
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _startAutomaticLocationDetection();
+    });
   }
 
   @override
   void dispose() {
+    _positionSubscription?.cancel();
+    _confettiController.dispose();
     _successPlayer.dispose();
     super.dispose();
   }
@@ -114,19 +125,15 @@ class _XpProgressionPageState extends State<XpProgressionPage> {
   Future<void> _loadUserProfile() async {
     final user = DatabaseLink.client.auth.currentUser;
 
-    if (user == null) {
-      return;
-    }
+    if (user == null) return;
 
     final profile = await DatabaseLink.client
         .from('profiles')
-        .select('full_name, xp, points')
+        .select('xp, points')
         .eq('id', user.id)
         .maybeSingle();
 
-    if (profile == null) {
-      return;
-    }
+    if (profile == null) return;
 
     final int xp = profile['xp'] is num
         ? (profile['xp'] as num).toInt()
@@ -139,35 +146,22 @@ class _XpProgressionPageState extends State<XpProgressionPage> {
     if (!mounted) return;
 
     setState(() {
-      _userName =
-      profile['full_name']?.toString().trim().isNotEmpty == true
-          ? profile['full_name'].toString()
-          : 'Explorer';
-
       _userXp = xp;
       _userPoints = points;
     });
 
-    // Keep AppState synchronized with the database.
     state.userXp = xp;
     state.setUserPoints(points);
   }
 
   // ============================================================
-  // LOAD COLLECTED REWARDS
-  //
-  // xp_checkins is the permanent record of XP check-ins.
-  //
-  // If a place already exists in this table for this user,
-  // the attraction is considered collected.
+  // LOAD COLLECTED PLACES
   // ============================================================
 
   Future<void> _loadCollectedRewards() async {
     final user = DatabaseLink.client.auth.currentUser;
 
-    if (user == null) {
-      return;
-    }
+    if (user == null) return;
 
     try {
       final response = await DatabaseLink.client
@@ -194,11 +188,11 @@ class _XpProgressionPageState extends State<XpProgressionPage> {
       });
 
       debugPrint(
-        'Loaded ${_collectedPlaceIds.length} collected attractions.',
+        'Loaded ${_collectedPlaceIds.length} completed check-ins.',
       );
     } catch (e) {
       debugPrint(
-        'Failed to load collected XP rewards: $e',
+        'Failed to load collected rewards: $e',
       );
     }
   }
@@ -220,7 +214,14 @@ class _XpProgressionPageState extends State<XpProgressionPage> {
     final List<Map<String, dynamic>> places =
     List<Map<String, dynamic>>.from(response);
 
-    // Alphabetical order initially.
+    // Remove places already collected.
+    places.removeWhere((place) {
+      final String placeId =
+          place['id']?.toString() ?? '';
+
+      return _collectedPlaceIds.contains(placeId);
+    });
+
     places.sort((a, b) {
       final String nameA =
           a['name']?.toString().toLowerCase() ?? '';
@@ -237,35 +238,33 @@ class _XpProgressionPageState extends State<XpProgressionPage> {
       _attractions = places;
     });
 
-    // If location is already available, immediately put the
-    // nearest location at the top.
     if (_currentPosition != null) {
       _sortDetectedPlaceToTop();
     }
   }
 
   // ============================================================
-  // LOCATION
+  // AUTOMATIC LOCATION DETECTION
   // ============================================================
 
-  Future<void> _detectLocation() async {
-    if (_isLoadingLocation) return;
+  Future<void> _startAutomaticLocationDetection() async {
+    if (_isAutoDetecting) return;
 
-    if (mounted) {
-      setState(() {
-        _isLoadingLocation = true;
-      });
-    }
+    _isAutoDetecting = true;
 
     try {
       final bool serviceEnabled =
       await Geolocator.isLocationServiceEnabled();
 
       if (!serviceEnabled) {
-        _showMessage(
-          'Please turn on your location service.',
-          isError: true,
-        );
+        if (mounted) {
+          _showMessage(
+            'Please turn on your location service.',
+            isError: true,
+          );
+        }
+
+        _isAutoDetecting = false;
         return;
       }
 
@@ -278,19 +277,27 @@ class _XpProgressionPageState extends State<XpProgressionPage> {
       }
 
       if (permission == LocationPermission.denied) {
-        _showMessage(
-          'Location permission was denied.',
-          isError: true,
-        );
+        if (mounted) {
+          _showMessage(
+            'Location permission was denied.',
+            isError: true,
+          );
+        }
+
+        _isAutoDetecting = false;
         return;
       }
 
       if (permission == LocationPermission.deniedForever) {
-        _showMessage(
-          'Location permission is permanently denied. '
-              'Please enable it in Settings.',
-          isError: true,
-        );
+        if (mounted) {
+          _showMessage(
+            'Location permission is permanently denied. '
+                'Please enable it in Settings.',
+            isError: true,
+          );
+        }
+
+        _isAutoDetecting = false;
         return;
       }
 
@@ -301,31 +308,29 @@ class _XpProgressionPageState extends State<XpProgressionPage> {
         ),
       );
 
-      if (!mounted) return;
+      await _handleAutomaticLocation(position);
 
-      setState(() {
-        _currentPosition = position;
-      });
+      await _positionSubscription?.cancel();
 
-      _sortDetectedPlaceToTop();
-
-      if (_detectedPlaceId != null) {
-        final place =
-        _findPlaceById(_detectedPlaceId!);
-
-        if (place != null) {
-          final double distance =
-          _distanceToPlace(place);
-
-          _showMessage(
-            'Detected: ${place['name']} '
-                '(${distance.round()} m away)',
+      _positionSubscription =
+          Geolocator.getPositionStream(
+            locationSettings: const LocationSettings(
+              accuracy: LocationAccuracy.high,
+              distanceFilter: 10,
+            ),
+          ).listen(
+                (Position position) {
+              _handleAutomaticLocation(position);
+            },
+            onError: (error) {
+              debugPrint(
+                'Location stream error: $error',
+              );
+            },
           );
-        }
-      }
     } catch (e) {
       debugPrint(
-        'Location detection failed: $e',
+        'Automatic location detection failed: $e',
       );
 
       if (mounted) {
@@ -334,12 +339,93 @@ class _XpProgressionPageState extends State<XpProgressionPage> {
           isError: true,
         );
       }
-    } finally {
-      if (mounted) {
-        setState(() {
-          _isLoadingLocation = false;
-        });
+
+      _isAutoDetecting = false;
+    }
+  }
+
+  // ============================================================
+  // RETRY LOCATION
+  // ============================================================
+
+  Future<void> _retryLocation() async {
+    await _positionSubscription?.cancel();
+    _positionSubscription = null;
+
+    _isAutoDetecting = false;
+
+    if (mounted) {
+      setState(() {
+        _currentPosition = null;
+        _detectedPlaceId = null;
+      });
+    }
+
+    await _startAutomaticLocationDetection();
+  }
+
+  // ============================================================
+  // HANDLE LOCATION
+  // ============================================================
+
+  Future<void> _handleAutomaticLocation(
+      Position position,
+      ) async {
+    if (!mounted) return;
+
+    setState(() {
+      _currentPosition = position;
+    });
+
+    if (_attractions.isEmpty) return;
+
+    _sortDetectedPlaceToTop();
+
+    Map<String, dynamic>? nearestPlace;
+    double nearestDistance = double.infinity;
+
+    for (final place in _attractions) {
+      final String placeId =
+          place['id']?.toString() ?? '';
+
+      if (placeId.isEmpty) continue;
+
+      if (_hasCollected(placeId)) {
+        continue;
       }
+
+      final double distance =
+      _distanceToPlace(place);
+
+      if (distance < nearestDistance) {
+        nearestDistance = distance;
+        nearestPlace = place;
+      }
+    }
+
+    if (nearestPlace == null) {
+      return;
+    }
+
+    final String? placeId =
+    nearestPlace['id']?.toString();
+
+    if (placeId == null || placeId.isEmpty) {
+      return;
+    }
+
+    _detectedPlaceId = placeId;
+
+    if (nearestDistance <=
+        _defaultCheckInRadiusMeters) {
+      await _collectRewardAutomatically(
+        nearestPlace,
+        nearestDistance,
+      );
+    }
+
+    if (mounted) {
+      setState(() {});
     }
   }
 
@@ -357,13 +443,22 @@ class _XpProgressionPageState extends State<XpProgressionPage> {
     double nearestDistance = double.infinity;
 
     for (final place in _attractions) {
+      final String placeId =
+          place['id']?.toString() ?? '';
+
+      if (placeId.isEmpty ||
+          _hasCollected(placeId)) {
+        continue;
+      }
+
       final double? latitude =
       _toDouble(place['latitude']);
 
       final double? longitude =
       _toDouble(place['longitude']);
 
-      if (latitude == null || longitude == null) {
+      if (latitude == null ||
+          longitude == null) {
         continue;
       }
 
@@ -381,14 +476,13 @@ class _XpProgressionPageState extends State<XpProgressionPage> {
       }
     }
 
-    if (nearestPlace == null) {
-      return;
-    }
+    if (nearestPlace == null) return;
 
     final String? nearestId =
     nearestPlace['id']?.toString();
 
-    if (nearestId == null) {
+    if (nearestId == null ||
+        nearestId.isEmpty) {
       return;
     }
 
@@ -430,7 +524,8 @@ class _XpProgressionPageState extends State<XpProgressionPage> {
     final double? longitude =
     _toDouble(place['longitude']);
 
-    if (latitude == null || longitude == null) {
+    if (latitude == null ||
+        longitude == null) {
       return double.infinity;
     }
 
@@ -452,20 +547,8 @@ class _XpProgressionPageState extends State<XpProgressionPage> {
     );
   }
 
-  Map<String, dynamic>? _findPlaceById(
-      String id,
-      ) {
-    for (final place in _attractions) {
-      if (place['id']?.toString() == id) {
-        return place;
-      }
-    }
-
-    return null;
-  }
-
   // ============================================================
-  // CHECK WHETHER ALREADY COLLECTED
+  // CHECK COLLECTED
   // ============================================================
 
   bool _hasCollected(String placeId) {
@@ -473,87 +556,27 @@ class _XpProgressionPageState extends State<XpProgressionPage> {
   }
 
   // ============================================================
-  // COLLECT XP + POINTS
-  //
-  // IMPORTANT:
-  //
-  // 1. xp_checkins = permanent earning/check-in history
-  // 2. profiles.xp = current XP balance
-  // 3. profiles.points = current points balance
-  //
-  // XP and Points intentionally receive the same amount.
+  // AUTOMATIC CHECK-IN
   // ============================================================
 
-  Future<void> _collectReward(
+  Future<void> _collectRewardAutomatically(
       Map<String, dynamic> place,
+      double distance,
       ) async {
     final user =
         DatabaseLink.client.auth.currentUser;
 
-    if (user == null) {
-      _showMessage(
-        'Please log in first.',
-        isError: true,
-      );
-      return;
-    }
+    if (user == null) return;
 
     final String? placeId =
     place['id']?.toString();
 
     if (placeId == null ||
-        placeId.trim().isEmpty) {
-      _showMessage(
-        'Invalid attraction.',
-        isError: true,
-      );
+        placeId.isEmpty) {
       return;
     }
-
-    // ----------------------------------------------------------
-    // ALREADY COLLECTED
-    // ----------------------------------------------------------
 
     if (_hasCollected(placeId)) {
-      _showMessage(
-        'You have already collected this attraction.',
-        isError: true,
-      );
-      return;
-    }
-
-    // ----------------------------------------------------------
-    // LOCATION
-    // ----------------------------------------------------------
-
-    if (_currentPosition == null) {
-      await _detectLocation();
-
-      if (_currentPosition == null) {
-        return;
-      }
-    }
-
-    final double distance =
-    _distanceToPlace(place);
-
-    if (!distance.isFinite) {
-      _showMessage(
-        'This attraction does not have a valid location.',
-        isError: true,
-      );
-      return;
-    }
-
-    if (distance >
-        _defaultCheckInRadiusMeters) {
-      _showMessage(
-        'You are ${distance.round()} m away. '
-            'Please move within '
-            '${_defaultCheckInRadiusMeters.round()} m '
-            'of the attraction.',
-        isError: true,
-      );
       return;
     }
 
@@ -561,16 +584,24 @@ class _XpProgressionPageState extends State<XpProgressionPage> {
       return;
     }
 
-    setState(() {
-      _collectingPlaceId = placeId;
-    });
+    if (distance >
+        _defaultCheckInRadiusMeters) {
+      return;
+    }
+
+    if (_currentPosition == null) {
+      return;
+    }
+
+    if (mounted) {
+      setState(() {
+        _collectingPlaceId = placeId;
+      });
+    }
 
     try {
       // --------------------------------------------------------
-      // CHECK DUPLICATE AGAIN
-      //
-      // We check the database again because another device/session
-      // could have already collected the reward.
+      // CHECK DUPLICATE
       // --------------------------------------------------------
 
       final existing =
@@ -585,24 +616,33 @@ class _XpProgressionPageState extends State<XpProgressionPage> {
         if (mounted) {
           setState(() {
             _collectedPlaceIds.add(placeId);
+
+            _attractions.removeWhere(
+                  (item) =>
+              item['id']?.toString() == placeId,
+            );
+
+            if (_detectedPlaceId == placeId) {
+              _detectedPlaceId = null;
+            }
+
+            _collectingPlaceId = null;
           });
         }
 
-        _showMessage(
-          'You have already collected this attraction.',
-          isError: true,
-        );
         return;
       }
 
       // --------------------------------------------------------
-      // GET XP RULE
+      // GET CHECK-IN RULE
       // --------------------------------------------------------
 
       final rule =
       await DatabaseLink.client
           .from('xp_rules')
-          .select('xp_value')
+          .select(
+        'xp_value, points_value',
+      )
           .eq(
         'activity_name',
         'Attraction Check-in',
@@ -615,43 +655,17 @@ class _XpProgressionPageState extends State<XpProgressionPage> {
           ? (rule['xp_value'] as num).toInt()
           : 50;
 
-      // XP and points intentionally match.
-      final int pointsAwarded = xpAwarded;
-
-      // --------------------------------------------------------
-      // READ CURRENT PROFILE
-      // --------------------------------------------------------
-
-      final profile =
-      await DatabaseLink.client
-          .from('profiles')
-          .select('xp, points')
-          .eq('id', user.id)
-          .single();
-
-      final int currentXp =
-      profile['xp'] is num
-          ? (profile['xp'] as num).toInt()
+      final int pointsAwarded =
+      rule != null &&
+          rule['points_value'] is num
+          ? (rule['points_value'] as num).toInt()
           : 0;
 
-      final int currentPoints =
-      profile['points'] is num
-          ? (profile['points'] as num).toInt()
-          : 0;
-
-      final int newXp =
-          currentXp + xpAwarded;
-
-      final int newPoints =
-          currentPoints + pointsAwarded;
-
       // --------------------------------------------------------
-      // INSERT XP CHECK-IN HISTORY
-      //
-      // This record stays in the database permanently.
-      // It is NOT deleted after collection.
+      // INSERT CHECK-IN
       // --------------------------------------------------------
 
+      final checkIn =
       await DatabaseLink.client
           .from('xp_checkins')
           .insert({
@@ -666,82 +680,111 @@ class _XpProgressionPageState extends State<XpProgressionPage> {
         distance,
         'verification_method':
         'location',
-      });
+      })
+          .select('id')
+          .single();
+
+      final String checkInId =
+      checkIn['id'].toString();
 
       // --------------------------------------------------------
-      // UPDATE PROFILE BALANCES
-      //
-      // profiles contains CURRENT totals.
-      //
-      // xp_checkins contains HISTORY.
+      // UPDATE XP
       // --------------------------------------------------------
 
-      final updateResult =
+      final profile =
+      await DatabaseLink.client
+          .from('profiles')
+          .select('xp')
+          .eq('id', user.id)
+          .single();
+
+      final int currentXp =
+      profile['xp'] is num
+          ? (profile['xp'] as num).toInt()
+          : 0;
+
+      final int newXp =
+          currentXp + xpAwarded;
+
       await DatabaseLink.client
           .from('profiles')
           .update({
         'xp': newXp,
-        'points': newPoints,
-        'updated_at':
-        DateTime.now()
-            .toUtc()
-            .toIso8601String(),
       })
-          .eq('id', user.id)
-          .select('xp, points');
+          .eq('id', user.id);
 
-      if (updateResult.isEmpty) {
-        throw Exception(
-          'Profile update failed. '
-              'No profile row was updated.',
+      // --------------------------------------------------------
+      // UPDATE POINTS
+      // --------------------------------------------------------
+
+      if (pointsAwarded > 0) {
+        await DatabaseLink.client.rpc(
+          'award_points',
+          params: {
+            'p_user_id': user.id,
+            'p_source_type': 'check_in',
+            'p_source_id': checkInId,
+            'p_points': pointsAwarded,
+            'p_description':
+            'Tourism attraction check-in',
+          },
         );
       }
 
       // --------------------------------------------------------
-      // VERIFY PROFILE
+      // GET FINAL BALANCE
       // --------------------------------------------------------
 
-      final verify =
+      final updatedProfile =
       await DatabaseLink.client
           .from('profiles')
           .select('xp, points')
           .eq('id', user.id)
           .single();
 
-      final int verifiedXp =
-      verify['xp'] is num
-          ? (verify['xp'] as num).toInt()
+      final int updatedXp =
+      updatedProfile['xp'] is num
+          ? (updatedProfile['xp'] as num).toInt()
           : newXp;
 
-      final int verifiedPoints =
-      verify['points'] is num
-          ? (verify['points'] as num).toInt()
-          : newPoints;
-
-      // --------------------------------------------------------
-      // MARK PLACE AS COLLECTED
-      //
-      // This makes the UI change immediately.
-      // --------------------------------------------------------
+      final int updatedPoints =
+      updatedProfile['points'] is num
+          ? (updatedProfile['points'] as num).toInt()
+          : _userPoints;
 
       if (!mounted) return;
+
+      // --------------------------------------------------------
+      // UPDATE UI
+      // --------------------------------------------------------
 
       setState(() {
         _collectedPlaceIds.add(placeId);
 
-        _userXp = verifiedXp;
-        _userPoints = verifiedPoints;
+        _userXp = updatedXp;
+        _userPoints = updatedPoints;
+
+        _attractions.removeWhere(
+              (item) =>
+          item['id']?.toString() == placeId,
+        );
+
+        if (_detectedPlaceId == placeId) {
+          _detectedPlaceId = null;
+        }
+
+        _collectingPlaceId = null;
       });
 
       // --------------------------------------------------------
-      // SYNC APP STATE
+      // APP STATE
       // --------------------------------------------------------
 
-      state.userXp = verifiedXp;
-      state.setUserPoints(verifiedPoints);
+      state.userXp = updatedXp;
+      state.setUserPoints(updatedPoints);
 
       // --------------------------------------------------------
-      // SUCCESS SOUND
+      // SOUND
       // --------------------------------------------------------
 
       try {
@@ -754,29 +797,33 @@ class _XpProgressionPageState extends State<XpProgressionPage> {
         );
       } catch (e) {
         debugPrint(
-          'XP success sound failed: $e',
+          'Reward sound failed: $e',
         );
       }
 
       // --------------------------------------------------------
-      // SUCCESS DIALOG
+      // SHOW ONE REWARD ANIMATION ONLY
+      //
+      // IMPORTANT:
+      // There is NO _showRewardDialog() anymore.
       // --------------------------------------------------------
 
-      _showRewardDialog(
-        placeName:
-        place['name']?.toString() ??
-            'Attraction',
-        xpAwarded: xpAwarded,
-        pointsAwarded: pointsAwarded,
+      await _showCollectionAnimationEffect(
+        xp: xpAwarded,
+        points: pointsAwarded,
       );
     } catch (e) {
       debugPrint(
-        'Failed to collect attraction reward: $e',
+        'Automatic check-in failed: $e',
       );
 
       if (mounted) {
+        setState(() {
+          _collectingPlaceId = null;
+        });
+
         _showMessage(
-          'Unable to collect reward. Please try again.',
+          'Unable to complete automatic check-in.',
           isError: true,
         );
       }
@@ -790,145 +837,978 @@ class _XpProgressionPageState extends State<XpProgressionPage> {
   }
 
   // ============================================================
-  // SUCCESS DIALOG
+  // HISTORY
   // ============================================================
 
-  void _showRewardDialog({
-    required String placeName,
-    required int xpAwarded,
-    required int pointsAwarded,
-  }) {
-    if (!mounted) return;
+  Future<void> _showCheckInHistory() async {
+    final user =
+        DatabaseLink.client.auth.currentUser;
 
-    showDialog(
-      context: context,
-      barrierDismissible: false,
-      builder: (context) {
-        return AlertDialog(
-          shape: RoundedRectangleBorder(
-            borderRadius:
-            BorderRadius.circular(24),
-          ),
-          contentPadding:
-          const EdgeInsets.fromLTRB(
-            24,
-            24,
-            24,
-            18,
-          ),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 72,
-                height: 72,
-                decoration: BoxDecoration(
-                  color:
-                  MalaysiaGoColors.greenSoft,
-                  shape: BoxShape.circle,
-                ),
-                child: const Icon(
-                  Icons.check_rounded,
-                  color:
-                  MalaysiaGoColors.green,
-                  size: 42,
-                ),
+    if (user == null) return;
+
+    try {
+      final response =
+      await DatabaseLink.client
+          .from('xp_checkins')
+          .select(
+        'id, place_id, xp_awarded, '
+            'distance_from_place_m, '
+            'created_at, '
+            'places(name, city, state, image_url)',
+      )
+          .eq('user_id', user.id)
+          .order(
+        'created_at',
+        ascending: false,
+      );
+
+      final List<Map<String, dynamic>> history =
+      List<Map<String, dynamic>>.from(
+        response,
+      );
+
+      if (!mounted) return;
+
+      showModalBottomSheet(
+        context: context,
+        isScrollControlled: true,
+        backgroundColor: Colors.transparent,
+        builder: (context) {
+          return _buildHistorySheet(history);
+        },
+      );
+    } catch (e) {
+      debugPrint(
+        'Failed to load check-in history: $e',
+      );
+
+      if (mounted) {
+        _showMessage(
+          'Unable to load check-in history.',
+          isError: true,
+        );
+      }
+    }
+  }
+
+  // ============================================================
+  // HISTORY SHEET
+  // ============================================================
+
+  Widget _buildHistorySheet(
+      List<Map<String, dynamic>> history,
+      ) {
+    return Container(
+      height:
+      MediaQuery.of(context).size.height *
+          0.82,
+      decoration: const BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.vertical(
+          top: Radius.circular(28),
+        ),
+      ),
+      child: SafeArea(
+        child: Column(
+          children: [
+            const SizedBox(height: 10),
+
+            Container(
+              width: 42,
+              height: 5,
+              decoration: BoxDecoration(
+                color: Colors.grey.shade300,
+                borderRadius:
+                BorderRadius.circular(20),
               ),
-              const SizedBox(height: 18),
-              const Text(
-                'Reward Collected!',
-                style: TextStyle(
-                  fontSize: 21,
-                  fontWeight:
-                  FontWeight.w800,
-                  color:
-                  MalaysiaGoColors.navy,
-                ),
+            ),
+
+            Padding(
+              padding:
+              const EdgeInsets.fromLTRB(
+                20,
+                18,
+                16,
+                12,
               ),
-              const SizedBox(height: 8),
-              Text(
-                placeName,
-                textAlign:
-                TextAlign.center,
-                style: const TextStyle(
-                  fontSize: 15,
-                  color:
-                  MalaysiaGoColors.greyText,
-                ),
-              ),
-              const SizedBox(height: 20),
-              Row(
+              child: Row(
                 children: [
-                  Expanded(
-                    child: _RewardAmount(
-                      icon:
-                      Icons.star_rounded,
-                      value:
-                      '+$xpAwarded',
-                      label: 'XP',
+                  Container(
+                    width: 44,
+                    height: 44,
+                    decoration: BoxDecoration(
                       color:
                       MalaysiaGoColors
-                          .yellow,
+                          .softBlue,
+                      shape: BoxShape.circle,
                     ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: _RewardAmount(
-                      icon: Icons
-                          .confirmation_number_rounded,
-                      value:
-                      '+$pointsAwarded',
-                      label: 'Points',
+                    child: const Icon(
+                      Icons.history_rounded,
                       color:
                       MalaysiaGoColors
                           .primaryBlue,
+                      size: 25,
+                    ),
+                  ),
+
+                  const SizedBox(width: 12),
+
+                  const Expanded(
+                    child: Column(
+                      crossAxisAlignment:
+                      CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Check-in History',
+                          style: TextStyle(
+                            fontSize: 20,
+                            fontWeight:
+                            FontWeight.w900,
+                            color:
+                            MalaysiaGoColors
+                                .navy,
+                          ),
+                        ),
+                        SizedBox(height: 2),
+                        Text(
+                          'Places you have already discovered',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color:
+                            MalaysiaGoColors
+                                .greyText,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+
+                  Container(
+                    padding:
+                    const EdgeInsets.symmetric(
+                      horizontal: 11,
+                      vertical: 7,
+                    ),
+                    decoration: BoxDecoration(
+                      color:
+                      MalaysiaGoColors
+                          .greenSoft,
+                      borderRadius:
+                      BorderRadius.circular(
+                        20,
+                      ),
+                    ),
+                    child: Text(
+                      '${history.length}',
+                      style: const TextStyle(
+                        fontWeight:
+                        FontWeight.w900,
+                        color:
+                        MalaysiaGoColors
+                            .green,
+                      ),
                     ),
                   ),
                 ],
               ),
-              const SizedBox(height: 20),
-              SizedBox(
-                width: double.infinity,
-                child: ElevatedButton(
-                  onPressed: () {
-                    Navigator.of(
-                      context,
-                    ).pop();
-                  },
-                  style:
-                  ElevatedButton.styleFrom(
-                    backgroundColor:
+            ),
+
+            const Divider(height: 1),
+
+            Expanded(
+              child: history.isEmpty
+                  ? _buildEmptyHistory()
+                  : ListView.builder(
+                padding:
+                const EdgeInsets.fromLTRB(
+                  16,
+                  14,
+                  16,
+                  30,
+                ),
+                itemCount: history.length,
+                itemBuilder:
+                    (context, index) {
+                  return _buildHistoryItem(
+                    history[index],
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // ============================================================
+  // HISTORY ITEM
+  // ============================================================
+
+  Widget _buildHistoryItem(
+      Map<String, dynamic> item,
+      ) {
+    final dynamic placeData =
+    item['places'];
+
+    Map<String, dynamic>? place;
+
+    if (placeData is Map) {
+      place =
+      Map<String, dynamic>.from(placeData);
+    }
+
+    final String placeName =
+        place?['name']?.toString() ??
+            'Unknown attraction';
+
+    final String city =
+        place?['city']?.toString() ?? '';
+
+    final String stateName =
+        place?['state']?.toString() ?? '';
+
+    final String location = [
+      city,
+      stateName,
+    ]
+        .where(
+          (value) =>
+      value.trim().isNotEmpty,
+    )
+        .join(', ');
+
+    final String imageUrl =
+        place?['image_url']?.toString() ?? '';
+
+    final int xp =
+    item['xp_awarded'] is num
+        ? (item['xp_awarded'] as num)
+        .toInt()
+        : 0;
+
+    final double distance =
+    item['distance_from_place_m'] is num
+        ? (item['distance_from_place_m']
+    as num)
+        .toDouble()
+        : 0;
+
+    final DateTime? date =
+    DateTime.tryParse(
+      item['created_at']?.toString() ?? '',
+    );
+
+    return Container(
+      margin:
+      const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius:
+        BorderRadius.circular(18),
+        border: Border.all(
+          color:
+          MalaysiaGoColors.cardBorder,
+        ),
+        boxShadow: [
+          BoxShadow(
+            color:
+            Colors.black.withOpacity(
+              0.035,
+            ),
+            blurRadius: 8,
+            offset:
+            const Offset(0, 3),
+          ),
+        ],
+      ),
+      child: Row(
+        children: [
+          ClipRRect(
+            borderRadius:
+            BorderRadius.circular(14),
+            child: Container(
+              width: 68,
+              height: 68,
+              color:
+              MalaysiaGoColors.softBlue,
+              child: imageUrl.isNotEmpty
+                  ? Image.network(
+                imageUrl,
+                fit: BoxFit.cover,
+                errorBuilder:
+                    (
+                    context,
+                    error,
+                    stackTrace,
+                    ) {
+                  return const Icon(
+                    Icons
+                        .landscape_rounded,
+                    color:
                     MalaysiaGoColors
-                        .primaryBlue,
-                    foregroundColor:
-                    Colors.white,
-                    elevation: 0,
-                    padding:
-                    const EdgeInsets
-                        .symmetric(
-                      vertical: 13,
-                    ),
-                    shape:
-                    RoundedRectangleBorder(
-                      borderRadius:
-                      BorderRadius.circular(
-                        14,
-                      ),
+                        .greyText,
+                  );
+                },
+              )
+                  : const Icon(
+                Icons
+                    .landscape_rounded,
+                color:
+                MalaysiaGoColors
+                    .greyText,
+              ),
+            ),
+          ),
+
+          const SizedBox(width: 12),
+
+          Expanded(
+            child: Column(
+              crossAxisAlignment:
+              CrossAxisAlignment.start,
+              children: [
+                Text(
+                  placeName,
+                  maxLines: 2,
+                  overflow:
+                  TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 15,
+                    fontWeight:
+                    FontWeight.w800,
+                    color:
+                    MalaysiaGoColors.navy,
+                  ),
+                ),
+
+                if (location.isNotEmpty) ...[
+                  const SizedBox(height: 3),
+                  Text(
+                    location,
+                    maxLines: 1,
+                    overflow:
+                    TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 11,
+                      color:
+                      MalaysiaGoColors
+                          .greyText,
                     ),
                   ),
-                  child: const Text(
-                    'Done',
-                    style: TextStyle(
-                      fontWeight:
-                      FontWeight.w700,
+                ],
+
+                const SizedBox(height: 7),
+
+                Row(
+                  children: [
+                    Container(
+                      padding:
+                      const EdgeInsets
+                          .symmetric(
+                        horizontal: 7,
+                        vertical: 4,
+                      ),
+                      decoration:
+                      BoxDecoration(
+                        color:
+                        MalaysiaGoColors
+                            .greenSoft,
+                        borderRadius:
+                        BorderRadius
+                            .circular(
+                          8,
+                        ),
+                      ),
+                      child: const Row(
+                        mainAxisSize:
+                        MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons
+                                .check_circle_rounded,
+                            size: 12,
+                            color:
+                            MalaysiaGoColors
+                                .green,
+                          ),
+                          SizedBox(width: 3),
+                          Text(
+                            'CHECKED IN',
+                            style: TextStyle(
+                              fontSize: 8,
+                              fontWeight:
+                              FontWeight
+                                  .w800,
+                              color:
+                              MalaysiaGoColors
+                                  .green,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
+
+                    const SizedBox(width: 7),
+
+                    if (date != null)
+                      Text(
+                        _formatHistoryDate(
+                          date,
+                        ),
+                        style:
+                        const TextStyle(
+                          fontSize: 10,
+                          color:
+                          MalaysiaGoColors
+                              .greyText,
+                        ),
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+
+          const SizedBox(width: 8),
+
+          Column(
+            crossAxisAlignment:
+            CrossAxisAlignment.end,
+            children: [
+              Row(
+                mainAxisSize:
+                MainAxisSize.min,
+                children: [
+                  const Icon(
+                    Icons.star_rounded,
+                    size: 17,
+                    color:
+                    MalaysiaGoColors
+                        .goldDark,
+                  ),
+                  const SizedBox(width: 2),
+                  Text(
+                    '+$xp XP',
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight:
+                      FontWeight.w800,
+                      color:
+                      MalaysiaGoColors
+                          .goldDark,
+                    ),
+                  ),
+                ],
+              ),
+
+              if (distance > 0) ...[
+                const SizedBox(height: 5),
+                Text(
+                  '${distance.round()} m',
+                  style: const TextStyle(
+                    fontSize: 9,
+                    color:
+                    MalaysiaGoColors
+                        .greyText,
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ============================================================
+  // EMPTY HISTORY
+  // ============================================================
+
+  Widget _buildEmptyHistory() {
+    return Center(
+      child: Padding(
+        padding:
+        const EdgeInsets.all(30),
+        child: Column(
+          mainAxisAlignment:
+          MainAxisAlignment.center,
+          children: [
+            Container(
+              width: 78,
+              height: 78,
+              decoration:
+              const BoxDecoration(
+                color:
+                MalaysiaGoColors
+                    .softBlue,
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(
+                Icons.history_rounded,
+                size: 40,
+                color:
+                MalaysiaGoColors
+                    .primaryBlue,
+              ),
+            ),
+
+            const SizedBox(height: 18),
+
+            const Text(
+              'No check-in history yet',
+              style: TextStyle(
+                fontSize: 18,
+                fontWeight:
+                FontWeight.w800,
+                color:
+                MalaysiaGoColors.navy,
+              ),
+            ),
+
+            const SizedBox(height: 7),
+
+            const Text(
+              'Visit a tourism attraction to start collecting XP.',
+              textAlign:
+              TextAlign.center,
+              style: TextStyle(
+                fontSize: 13,
+                color:
+                MalaysiaGoColors
+                    .greyText,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // ============================================================
+  // FORMAT HISTORY DATE
+  // ============================================================
+
+  String _formatHistoryDate(
+      DateTime date,
+      ) {
+    final local = date.toLocal();
+
+    const months = [
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
+    ];
+
+    return '${local.day} '
+        '${months[local.month - 1]} '
+        '${local.year}';
+  }
+
+  // ============================================================
+  // COLLECTION ANIMATION
+  // ============================================================
+
+  Future<void> _showCollectionAnimationEffect({
+    required int xp,
+    required int points,
+  }) async {
+    if (!mounted) return;
+
+    setState(() {
+      _animationXp = xp;
+      _animationPoints = points;
+      _showCollectionAnimation = true;
+    });
+
+    // Start confetti immediately.
+    _confettiController.play();
+
+    await Future.delayed(
+      const Duration(milliseconds: 2800),
+    );
+
+    if (!mounted) return;
+
+    setState(() {
+      _showCollectionAnimation = false;
+    });
+  }
+
+  // ============================================================
+  // COLLECTION ANIMATION UI
+  // ============================================================
+
+  Widget _buildCollectionAnimation() {
+    return Positioned.fill(
+      child: Container(
+        color:
+        Colors.black.withOpacity(0.38),
+        child: Stack(
+          children: [
+            // ----------------------------------------------------
+            // LEFT CONFETTI
+            // ----------------------------------------------------
+
+            Align(
+              alignment: Alignment.topLeft,
+              child: ConfettiWidget(
+                confettiController:
+                _confettiController,
+                blastDirection: 0.45,
+                blastDirectionality:
+                BlastDirectionality
+                    .directional,
+                emissionFrequency: 0.08,
+                numberOfParticles: 18,
+                maxBlastForce: 35,
+                minBlastForce: 15,
+                gravity: 0.25,
+                shouldLoop: false,
+                particleDrag: 0.05,
+                minimumSize:
+                const Size(6, 6),
+                maximumSize:
+                const Size(12, 12),
+                colors: const [
+                  MalaysiaGoColors
+                      .yellow,
+                  MalaysiaGoColors
+                      .primaryBlue,
+                  MalaysiaGoColors
+                      .green,
+                  Colors.orange,
+                  Colors.pink,
+                  Colors.purple,
+                ],
+              ),
+            ),
+
+            // ----------------------------------------------------
+            // RIGHT CONFETTI
+            // ----------------------------------------------------
+
+            Align(
+              alignment: Alignment.topRight,
+              child: ConfettiWidget(
+                confettiController:
+                _confettiController,
+                blastDirection: 2.7,
+                blastDirectionality:
+                BlastDirectionality
+                    .directional,
+                emissionFrequency: 0.08,
+                numberOfParticles: 18,
+                maxBlastForce: 35,
+                minBlastForce: 15,
+                gravity: 0.25,
+                shouldLoop: false,
+                particleDrag: 0.05,
+                minimumSize:
+                const Size(6, 6),
+                maximumSize:
+                const Size(12, 12),
+                colors: const [
+                  MalaysiaGoColors
+                      .yellow,
+                  MalaysiaGoColors
+                      .primaryBlue,
+                  MalaysiaGoColors
+                      .green,
+                  Colors.orange,
+                  Colors.pink,
+                  Colors.purple,
+                ],
+              ),
+            ),
+
+            // ----------------------------------------------------
+            // REWARD CARD
+            // ----------------------------------------------------
+
+            Center(
+              child:
+              TweenAnimationBuilder<double>(
+                tween: Tween(
+                  begin: 0.65,
+                  end: 1.0,
+                ),
+                duration:
+                const Duration(
+                  milliseconds: 650,
+                ),
+                curve:
+                Curves.easeOutBack,
+                builder: (
+                    context,
+                    scale,
+                    child,
+                    ) {
+                  return Transform.scale(
+                    scale: scale,
+                    child: child,
+                  );
+                },
+                child: Container(
+                  margin:
+                  const EdgeInsets
+                      .symmetric(
+                    horizontal: 35,
+                  ),
+                  padding:
+                  const EdgeInsets.all(
+                    28,
+                  ),
+                  decoration:
+                  BoxDecoration(
+                    color: Colors.white,
+                    borderRadius:
+                    BorderRadius.circular(
+                      28,
+                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color:
+                        Colors.black
+                            .withOpacity(
+                          0.18,
+                        ),
+                        blurRadius: 30,
+                        offset:
+                        const Offset(
+                          0,
+                          12,
+                        ),
+                      ),
+                    ],
+                  ),
+                  child: Column(
+                    mainAxisSize:
+                    MainAxisSize.min,
+                    children: [
+                      // CHECK ICON
+                      TweenAnimationBuilder<
+                          double>(
+                        tween: Tween(
+                          begin: 0.0,
+                          end: 1.0,
+                        ),
+                        duration:
+                        const Duration(
+                          milliseconds: 750,
+                        ),
+                        curve:
+                        Curves.elasticOut,
+                        builder: (
+                            context,
+                            value,
+                            child,
+                            ) {
+                          return Transform.scale(
+                            scale: value,
+                            child: child,
+                          );
+                        },
+                        child: Container(
+                          width: 82,
+                          height: 82,
+                          decoration:
+                          const BoxDecoration(
+                            color:
+                            MalaysiaGoColors
+                                .greenSoft,
+                            shape:
+                            BoxShape.circle,
+                          ),
+                          child:
+                          const Icon(
+                            Icons
+                                .check_rounded,
+                            color:
+                            MalaysiaGoColors
+                                .green,
+                            size: 50,
+                          ),
+                        ),
+                      ),
+
+                      const SizedBox(
+                        height: 18,
+                      ),
+
+                      const Text(
+                        'Reward Collected!',
+                        style: TextStyle(
+                          fontSize: 23,
+                          fontWeight:
+                          FontWeight
+                              .w900,
+                          color:
+                          MalaysiaGoColors
+                              .navy,
+                        ),
+                      ),
+
+                      const SizedBox(
+                        height: 6,
+                      ),
+
+                      const Text(
+                        'Great job! You discovered a new place.',
+                        textAlign:
+                        TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 13,
+                          color:
+                          MalaysiaGoColors
+                              .greyText,
+                        ),
+                      ),
+
+                      const SizedBox(
+                        height: 22,
+                      ),
+
+                      Row(
+                        children: [
+                          Expanded(
+                            child:
+                            _buildAnimatedReward(
+                              icon: Icons
+                                  .star_rounded,
+                              value:
+                              '+$_animationXp',
+                              label: 'XP',
+                              color:
+                              MalaysiaGoColors
+                                  .goldDark,
+                            ),
+                          ),
+
+                          const SizedBox(
+                            width: 12,
+                          ),
+
+                          Expanded(
+                            child:
+                            _buildAnimatedReward(
+                              icon: Icons
+                                  .confirmation_number_rounded,
+                              value:
+                              '+$_animationPoints',
+                              label: 'POINTS',
+                              color:
+                              MalaysiaGoColors
+                                  .primaryBlue,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
                   ),
                 ),
               ),
-            ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // ============================================================
+  // ANIMATED REWARD
+  // ============================================================
+
+  Widget _buildAnimatedReward({
+    required IconData icon,
+    required String value,
+    required String label,
+    required Color color,
+  }) {
+    return TweenAnimationBuilder<double>(
+      tween: Tween<double>(
+        begin: 0.0,
+        end: 1.0,
+      ),
+      duration:
+      const Duration(milliseconds: 700),
+      curve: Curves.easeOutCubic,
+      builder: (
+          context,
+          animationValue,
+          child,
+          ) {
+        final double safeOpacity =
+        animationValue.clamp(0.0, 1.0);
+
+        return Transform.translate(
+          offset: Offset(
+            0,
+            20 * (1 - safeOpacity),
+          ),
+          child: Opacity(
+            opacity: safeOpacity,
+            child: child,
           ),
         );
       },
+      child: Container(
+        padding:
+        const EdgeInsets.symmetric(
+          vertical: 13,
+        ),
+        decoration: BoxDecoration(
+          color:
+          color.withOpacity(0.08),
+          borderRadius:
+          BorderRadius.circular(16),
+        ),
+        child: Column(
+          mainAxisSize:
+          MainAxisSize.min,
+          children: [
+            Icon(
+              icon,
+              color: color,
+              size: 27,
+            ),
+
+            const SizedBox(height: 5),
+
+            Text(
+              value,
+              style: TextStyle(
+                fontSize: 22,
+                fontWeight:
+                FontWeight.w900,
+                color: color,
+              ),
+            ),
+
+            Text(
+              label,
+              style: const TextStyle(
+                fontSize: 10,
+                fontWeight:
+                FontWeight.w800,
+                color:
+                MalaysiaGoColors
+                    .greyText,
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -972,6 +1852,7 @@ class _XpProgressionPageState extends State<XpProgressionPage> {
     return Scaffold(
       backgroundColor:
       MalaysiaGoColors.softBlue,
+
       appBar: AppBar(
         backgroundColor: Colors.white,
         foregroundColor:
@@ -981,6 +1862,7 @@ class _XpProgressionPageState extends State<XpProgressionPage> {
         Colors.transparent,
         shadowColor:
         Colors.transparent,
+
         title: const Text(
           'XP & Rewards',
           style: TextStyle(
@@ -990,73 +1872,185 @@ class _XpProgressionPageState extends State<XpProgressionPage> {
             MalaysiaGoColors.navy,
           ),
         ),
+
         actions: [
           IconButton(
-            tooltip:
-            'Detect my location',
+            tooltip: 'Check-in History',
             onPressed:
-            _isLoadingLocation
-                ? null
-                : _detectLocation,
-            icon:
-            _isLoadingLocation
-                ? const SizedBox(
-              width: 20,
-              height: 20,
-              child:
-              CircularProgressIndicator(
-                strokeWidth: 2,
+            _showCheckInHistory,
+            icon: const Icon(
+              Icons.history_rounded,
+              color:
+              MalaysiaGoColors.navy,
+            ),
+          ),
+
+          IconButton(
+            tooltip: 'Retry location',
+            onPressed: _retryLocation,
+            icon: const Icon(
+              Icons.refresh_rounded,
+              color:
+              MalaysiaGoColors.navy,
+            ),
+          ),
+
+          const SizedBox(width: 4),
+        ],
+      ),
+
+      body: Stack(
+        children: [
+          _isLoading
+              ? const Center(
+            child:
+            CircularProgressIndicator(),
+          )
+              : RefreshIndicator(
+            onRefresh: () async {
+              await _loadPageData();
+
+              if (_currentPosition !=
+                  null) {
+                _sortDetectedPlaceToTop();
+              }
+            },
+            child: ListView(
+              physics:
+              const AlwaysScrollableScrollPhysics(),
+              padding:
+              const EdgeInsets.fromLTRB(
+                16,
+                16,
+                16,
+                30,
+              ),
+              children: [
+                _buildHeader(),
+
+                const SizedBox(
+                  height: 18,
+                ),
+
+                _buildAttractionsHeader(),
+
+                const SizedBox(
+                  height: 10,
+                ),
+
+                if (_attractions.isEmpty)
+                  _buildNoNearbyAttractions()
+                else
+                  ..._attractions.map(
+                    _buildAttractionCard,
+                  ),
+              ],
+            ),
+          ),
+
+          if (_showCollectionAnimation)
+            _buildCollectionAnimation(),
+        ],
+      ),
+    );
+  }
+
+  // ============================================================
+  // NO NEARBY ATTRACTIONS
+  // ============================================================
+
+  Widget _buildNoNearbyAttractions() {
+    return Container(
+      padding:
+      const EdgeInsets.all(28),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius:
+        BorderRadius.circular(20),
+        border: Border.all(
+          color:
+          MalaysiaGoColors.cardBorder,
+        ),
+      ),
+      child: Column(
+        children: [
+          Container(
+            width: 70,
+            height: 70,
+            decoration:
+            const BoxDecoration(
+              color:
+              MalaysiaGoColors
+                  .greenSoft,
+              shape: BoxShape.circle,
+            ),
+            child: const Icon(
+              Icons.check_circle_rounded,
+              color:
+              MalaysiaGoColors.green,
+              size: 38,
+            ),
+          ),
+
+          const SizedBox(height: 14),
+
+          const Text(
+            'All nearby places collected!',
+            textAlign:
+            TextAlign.center,
+            style: TextStyle(
+              fontSize: 17,
+              fontWeight:
+              FontWeight.w800,
+              color:
+              MalaysiaGoColors.navy,
+            ),
+          ),
+
+          const SizedBox(height: 6),
+
+          const Text(
+            'Your completed check-ins are available in History.',
+            textAlign:
+            TextAlign.center,
+            style: TextStyle(
+              fontSize: 12,
+              color:
+              MalaysiaGoColors.greyText,
+            ),
+          ),
+
+          const SizedBox(height: 16),
+
+          OutlinedButton.icon(
+            onPressed:
+            _showCheckInHistory,
+            icon: const Icon(
+              Icons.history_rounded,
+            ),
+            label: const Text(
+              'View History',
+            ),
+            style:
+            OutlinedButton.styleFrom(
+              foregroundColor:
+              MalaysiaGoColors
+                  .primaryBlue,
+              side: const BorderSide(
                 color:
                 MalaysiaGoColors
                     .primaryBlue,
               ),
-            )
-                : const Icon(
-              Icons
-                  .my_location_rounded,
-              color:
-              MalaysiaGoColors
-                  .navy,
+              shape:
+              RoundedRectangleBorder(
+                borderRadius:
+                BorderRadius.circular(
+                  12,
+                ),
+              ),
             ),
           ),
         ],
-      ),
-      body: _isLoading
-          ? const Center(
-        child:
-        CircularProgressIndicator(),
-      )
-          : RefreshIndicator(
-        onRefresh: () async {
-          await _loadPageData();
-
-          if (_currentPosition !=
-              null) {
-            _sortDetectedPlaceToTop();
-          }
-        },
-        child: ListView(
-          physics:
-          const AlwaysScrollableScrollPhysics(),
-          padding:
-          const EdgeInsets.fromLTRB(
-            16,
-            16,
-            16,
-            30,
-          ),
-          children: [
-            _buildHeader(),
-            const SizedBox(height: 18),
-            _buildLocationStatus(),
-            const SizedBox(height: 18),
-            _buildAttractionsHeader(),
-            const SizedBox(height: 10),
-            ..._attractions.map(
-              _buildAttractionCard,
-            ),
-          ],
-        ),
       ),
     );
   }
@@ -1070,22 +2064,26 @@ class _XpProgressionPageState extends State<XpProgressionPage> {
       padding:
       const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius:
-        BorderRadius.circular(22),
-        border: Border.all(
-          color:
-          MalaysiaGoColors.cardBorder,
+        gradient:
+        const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            MalaysiaGoColors.deepBlue,
+            MalaysiaGoColors.primaryBlue,
+          ],
         ),
+        borderRadius:
+        BorderRadius.circular(24),
         boxShadow: [
           BoxShadow(
             color:
             Colors.black.withOpacity(
-              0.04,
+              0.08,
             ),
-            blurRadius: 14,
+            blurRadius: 16,
             offset:
-            const Offset(0, 5),
+            const Offset(0, 6),
           ),
         ],
       ),
@@ -1093,58 +2091,72 @@ class _XpProgressionPageState extends State<XpProgressionPage> {
         crossAxisAlignment:
         CrossAxisAlignment.start,
         children: [
+          const Row(
+            children: [
+              Icon(
+                Icons.explore_rounded,
+                color: Colors.white,
+                size: 28,
+              ),
+              SizedBox(width: 10),
+              Text(
+                'Your Rewards',
+                style: TextStyle(
+                  fontSize: 22,
+                  fontWeight:
+                  FontWeight.w900,
+                  color: Colors.white,
+                ),
+              ),
+            ],
+          ),
+
+          const SizedBox(height: 6),
+
           Text(
-            'Hello, $_userName!',
-            style: const TextStyle(
-              fontSize: 22,
-              fontWeight:
-              FontWeight.w800,
-              color:
-              MalaysiaGoColors.navy,
-            ),
-          ),
-          const SizedBox(height: 5),
-          const Text(
-            'Explore Malaysia and collect rewards.',
+            'Explore Malaysia and earn rewards from your check-ins.',
             style: TextStyle(
+              fontSize: 13,
               color:
-              MalaysiaGoColors.greyText,
-              fontSize: 14,
+              Colors.white.withOpacity(
+                0.85,
+              ),
             ),
           ),
+
           const SizedBox(height: 20),
+
           Row(
             children: [
               Expanded(
-                child: _BalanceCard(
+                child:
+                _buildModernBalanceCard(
                   icon:
                   Icons.star_rounded,
                   label: 'XP',
                   value:
                   _userXp.toString(),
-                  background:
-                  MalaysiaGoColors
-                      .goldSoft,
                   iconColor:
-                  MalaysiaGoColors
-                      .goldDark,
+                  const Color(
+                    0xFFFFC107,
+                  ),
                 ),
               ),
+
               const SizedBox(width: 12),
+
               Expanded(
-                child: _BalanceCard(
+                child:
+                _buildModernBalanceCard(
                   icon: Icons
                       .confirmation_number_rounded,
                   label: 'POINTS',
                   value:
-                  _userPoints
-                      .toString(),
-                  background:
-                  MalaysiaGoColors
-                      .softBlue,
+                  _userPoints.toString(),
                   iconColor:
-                  MalaysiaGoColors
-                      .primaryBlue,
+                  const Color(
+                    0xFF7DD3FC,
+                  ),
                 ),
               ),
             ],
@@ -1155,109 +2167,92 @@ class _XpProgressionPageState extends State<XpProgressionPage> {
   }
 
   // ============================================================
-  // LOCATION STATUS
+  // BALANCE CARD
   // ============================================================
 
-  Widget _buildLocationStatus() {
-    final bool hasLocation =
-        _currentPosition != null;
-
-    final Map<String, dynamic>?
-    detectedPlace =
-    _detectedPlaceId == null
-        ? null
-        : _findPlaceById(
-      _detectedPlaceId!,
-    );
-
+  Widget _buildModernBalanceCard({
+    required IconData icon,
+    required String label,
+    required String value,
+    required Color iconColor,
+  }) {
     return Container(
       padding:
-      const EdgeInsets.all(16),
+      const EdgeInsets.symmetric(
+        horizontal: 14,
+        vertical: 13,
+      ),
       decoration: BoxDecoration(
-        color: hasLocation
-            ? MalaysiaGoColors.greenSoft
-            : Colors.white,
+        color:
+        Colors.white.withOpacity(
+          0.14,
+        ),
         borderRadius:
-        BorderRadius.circular(18),
+        BorderRadius.circular(16),
         border: Border.all(
-          color: hasLocation
-              ? MalaysiaGoColors.green
-              .withOpacity(0.25)
-              : MalaysiaGoColors
-              .cardBorder,
+          color:
+          Colors.white.withOpacity(
+            0.18,
+          ),
         ),
       ),
       child: Row(
         children: [
           Container(
-            width: 44,
-            height: 44,
-            decoration: BoxDecoration(
-              color: hasLocation
-                  ? MalaysiaGoColors
-                  .green
-                  .withOpacity(0.12)
-                  : MalaysiaGoColors
-                  .softBlue,
+            width: 40,
+            height: 40,
+            decoration:
+            BoxDecoration(
+              color:
+              Colors.white.withOpacity(
+                0.14,
+              ),
               shape: BoxShape.circle,
             ),
             child: Icon(
-              hasLocation
-                  ? Icons.location_on_rounded
-                  : Icons
-                  .location_searching_rounded,
-              color: hasLocation
-                  ? MalaysiaGoColors.green
-                  : MalaysiaGoColors
-                  .primaryBlue,
+              icon,
+              color: iconColor,
+              size: 23,
             ),
           ),
-          const SizedBox(width: 12),
+
+          const SizedBox(width: 10),
+
           Expanded(
             child: Column(
               crossAxisAlignment:
               CrossAxisAlignment.start,
               children: [
                 Text(
-                  hasLocation
-                      ? 'Location detected'
-                      : 'Location not detected',
-                  style:
-                  const TextStyle(
+                  label,
+                  style: TextStyle(
+                    fontSize: 10,
                     fontWeight:
                     FontWeight.w800,
                     color:
-                    MalaysiaGoColors
-                        .navy,
+                    Colors.white
+                        .withOpacity(
+                      0.75,
+                    ),
+                    letterSpacing: 0.5,
                   ),
                 ),
-                const SizedBox(height: 3),
+
+                const SizedBox(height: 2),
+
                 Text(
-                  detectedPlace != null
-                      ? 'Nearest: ${detectedPlace['name']}'
-                      : hasLocation
-                      ? 'Finding your nearest attraction...'
-                      : 'Tap the location button to detect nearby attractions.',
+                  value,
                   style:
                   const TextStyle(
-                    fontSize: 12,
-                    color:
-                    MalaysiaGoColors
-                        .greyText,
+                    fontSize: 21,
+                    fontWeight:
+                    FontWeight.w900,
+                    color: Colors.white,
                   ),
                 ),
               ],
             ),
           ),
-          if (!hasLocation)
-            TextButton(
-              onPressed:
-              _isLoadingLocation
-                  ? null
-                  : _detectLocation,
-              child:
-              const Text('Detect'),
-            ),
         ],
       ),
     );
@@ -1268,64 +2263,15 @@ class _XpProgressionPageState extends State<XpProgressionPage> {
   // ============================================================
 
   Widget _buildAttractionsHeader() {
-    return Row(
-      children: [
-        const Expanded(
-          child: Text(
-            'Nearby Attractions',
-            style: TextStyle(
-              fontSize: 19,
-              fontWeight:
-              FontWeight.w800,
-              color:
-              MalaysiaGoColors.navy,
-            ),
-          ),
-        ),
-        if (_detectedPlaceId != null)
-          Container(
-            padding:
-            const EdgeInsets.symmetric(
-              horizontal: 10,
-              vertical: 6,
-            ),
-            decoration: BoxDecoration(
-              color:
-              MalaysiaGoColors
-                  .greenSoft,
-              borderRadius:
-              BorderRadius.circular(
-                20,
-              ),
-            ),
-            child: const Row(
-              mainAxisSize:
-              MainAxisSize.min,
-              children: [
-                Icon(
-                  Icons
-                      .my_location_rounded,
-                  size: 14,
-                  color:
-                  MalaysiaGoColors
-                      .green,
-                ),
-                SizedBox(width: 5),
-                Text(
-                  'Nearest first',
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight:
-                    FontWeight.w700,
-                    color:
-                    MalaysiaGoColors
-                        .green,
-                  ),
-                ),
-              ],
-            ),
-          ),
-      ],
+    return const Text(
+      'Nearby Attractions',
+      style: TextStyle(
+        fontSize: 19,
+        fontWeight:
+        FontWeight.w800,
+        color:
+        MalaysiaGoColors.navy,
+      ),
     );
   }
 
@@ -1345,9 +2291,6 @@ class _XpProgressionPageState extends State<XpProgressionPage> {
     final bool isCollecting =
         placeId == _collectingPlaceId;
 
-    final bool isCollected =
-    _hasCollected(placeId);
-
     final double distance =
     _distanceToPlace(place);
 
@@ -1365,18 +2308,13 @@ class _XpProgressionPageState extends State<XpProgressionPage> {
         borderRadius:
         BorderRadius.circular(20),
         border: Border.all(
-          color: isCollected
-              ? MalaysiaGoColors.green
-              .withOpacity(0.35)
-              : isDetected
+          color: isDetected
               ? MalaysiaGoColors.green
               .withOpacity(0.45)
               : MalaysiaGoColors
               .cardBorder,
           width:
-          isCollected || isDetected
-              ? 1.5
-              : 1,
+          isDetected ? 1.5 : 1,
         ),
         boxShadow: [
           BoxShadow(
@@ -1398,137 +2336,40 @@ class _XpProgressionPageState extends State<XpProgressionPage> {
           CrossAxisAlignment.start,
           children: [
             _buildPlaceImage(place),
+
             const SizedBox(width: 12),
+
             Expanded(
               child: Column(
                 crossAxisAlignment:
                 CrossAxisAlignment.start,
                 children: [
-                  Row(
-                    crossAxisAlignment:
-                    CrossAxisAlignment
-                        .start,
-                    children: [
-                      Expanded(
-                        child: Text(
-                          place['name']
-                              ?.toString() ??
-                              'Unknown attraction',
-                          maxLines: 2,
-                          overflow:
-                          TextOverflow
-                              .ellipsis,
-                          style:
-                          const TextStyle(
-                            fontSize: 16,
-                            fontWeight:
-                            FontWeight
-                                .w800,
-                            color:
-                            MalaysiaGoColors
-                                .navy,
-                          ),
-                        ),
-                      ),
-                      if (isCollected)
-                        Container(
-                          margin:
-                          const EdgeInsets
-                              .only(
-                            left: 6,
-                          ),
-                          padding:
-                          const EdgeInsets
-                              .symmetric(
-                            horizontal: 7,
-                            vertical: 4,
-                          ),
-                          decoration:
-                          BoxDecoration(
-                            color:
-                            MalaysiaGoColors
-                                .greenSoft,
-                            borderRadius:
-                            BorderRadius
-                                .circular(
-                              10,
-                            ),
-                          ),
-                          child:
-                          const Row(
-                            mainAxisSize:
-                            MainAxisSize
-                                .min,
-                            children: [
-                              Icon(
-                                Icons
-                                    .check_circle_rounded,
-                                size: 12,
-                                color:
-                                MalaysiaGoColors
-                                    .green,
-                              ),
-                              SizedBox(
-                                  width: 3),
-                              Text(
-                                'COLLECTED',
-                                style:
-                                TextStyle(
-                                  fontSize:
-                                  8,
-                                  fontWeight:
-                                  FontWeight
-                                      .w800,
-                                  color:
-                                  MalaysiaGoColors
-                                      .green,
-                                ),
-                              ),
-                            ],
-                          ),
-                        )
-                      else if (isDetected)
-                        Container(
-                          margin:
-                          const EdgeInsets
-                              .only(
-                            left: 6,
-                          ),
-                          padding:
-                          const EdgeInsets
-                              .symmetric(
-                            horizontal: 7,
-                            vertical: 4,
-                          ),
-                          decoration:
-                          BoxDecoration(
-                            color:
-                            MalaysiaGoColors
-                                .greenSoft,
-                            borderRadius:
-                            BorderRadius
-                                .circular(
-                              10,
-                            ),
-                          ),
-                          child:
-                          const Text(
-                            'DETECTED',
-                            style:
-                            TextStyle(
-                              fontSize: 9,
-                              fontWeight:
-                              FontWeight
-                                  .w800,
-                              color:
-                              MalaysiaGoColors
-                                  .green,
-                            ),
-                          ),
-                        ),
-                    ],
+                  // ------------------------------------------------
+                  // PLACE NAME
+                  //
+                  // NEAREST BADGE REMOVED.
+                  // ------------------------------------------------
+
+                  Text(
+                    place['name']
+                        ?.toString() ??
+                        'Unknown attraction',
+                    maxLines: 2,
+                    overflow:
+                    TextOverflow.ellipsis,
+                    style:
+                    const TextStyle(
+                      fontSize: 16,
+                      fontWeight:
+                      FontWeight.w800,
+                      color:
+                      MalaysiaGoColors
+                          .navy,
+                    ),
                   ),
+
                   const SizedBox(height: 5),
+
                   Text(
                     [
                       place['city'],
@@ -1554,39 +2395,39 @@ class _XpProgressionPageState extends State<XpProgressionPage> {
                           .greyText,
                     ),
                   ),
+
                   const SizedBox(height: 8),
-                  if (_currentPosition != null)
+
+                  if (_currentPosition !=
+                      null)
                     Row(
                       children: [
                         Icon(
                           Icons
                               .location_on_outlined,
                           size: 15,
-                          color:
-                          isCollected
-                              ? MalaysiaGoColors
-                              .green
-                              : withinRange
+                          color: withinRange
                               ? MalaysiaGoColors
                               .green
                               : MalaysiaGoColors
                               .greyText,
                         ),
-                        const SizedBox(width: 4),
+
+                        const SizedBox(
+                          width: 4,
+                        ),
+
                         Text(
                           _formatDistance(
                             distance,
                           ),
-                          style: TextStyle(
+                          style:
+                          TextStyle(
                             fontSize: 12,
                             fontWeight:
                             FontWeight
                                 .w600,
-                            color:
-                            isCollected
-                                ? MalaysiaGoColors
-                                .green
-                                : withinRange
+                            color: withinRange
                                 ? MalaysiaGoColors
                                 .green
                                 : MalaysiaGoColors
@@ -1595,7 +2436,9 @@ class _XpProgressionPageState extends State<XpProgressionPage> {
                         ),
                       ],
                     ),
+
                   const SizedBox(height: 10),
+
                   Row(
                     children: [
                       Container(
@@ -1608,10 +2451,7 @@ class _XpProgressionPageState extends State<XpProgressionPage> {
                         decoration:
                         BoxDecoration(
                           color:
-                          isCollected
-                              ? MalaysiaGoColors
-                              .greenSoft
-                              : MalaysiaGoColors
+                          MalaysiaGoColors
                               .goldSoft,
                           borderRadius:
                           BorderRadius
@@ -1623,128 +2463,100 @@ class _XpProgressionPageState extends State<XpProgressionPage> {
                           mainAxisSize:
                           MainAxisSize.min,
                           children: [
-                            Icon(
-                              isCollected
-                                  ? Icons
-                                  .check_circle_rounded
-                                  : Icons
-                                  .star_rounded,
+                            const Icon(
+                              Icons
+                                  .auto_awesome_rounded,
                               size: 15,
-                              color: isCollected
-                                  ? MalaysiaGoColors
-                                  .green
-                                  : MalaysiaGoColors
+                              color:
+                              MalaysiaGoColors
                                   .goldDark,
                             ),
+
                             const SizedBox(
-                                width: 4),
+                              width: 4,
+                            ),
+
                             Text(
-                              isCollected
-                                  ? 'Reward collected'
-                                  : '+XP & Points',
+                              withinRange
+                                  ? 'Auto check-in ready'
+                                  : 'Auto check-in',
                               style:
-                              TextStyle(
-                                fontSize:
-                                11,
+                              const TextStyle(
+                                fontSize: 11,
                                 fontWeight:
                                 FontWeight
                                     .w700,
-                                color: isCollected
-                                    ? MalaysiaGoColors
-                                    .green
-                                    : MalaysiaGoColors
+                                color:
+                                MalaysiaGoColors
                                     .goldDark,
                               ),
                             ),
                           ],
                         ),
                       ),
+
                       const Spacer(),
-                      SizedBox(
-                        height: 38,
-                        child:
-                        ElevatedButton(
-                          onPressed:
-                          isCollected ||
-                              isCollecting ||
-                              !withinRange
-                              ? null
-                              : () =>
-                              _collectReward(
-                                place,
-                              ),
-                          style:
-                          ElevatedButton
-                              .styleFrom(
-                            backgroundColor:
-                            isCollected
-                                ? MalaysiaGoColors
-                                .green
-                                : MalaysiaGoColors
+
+                      if (isCollecting)
+                        const SizedBox(
+                          width: 24,
+                          height: 24,
+                          child:
+                          CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color:
+                            MalaysiaGoColors
                                 .primaryBlue,
-                            disabledBackgroundColor:
-                            isCollected
-                                ? MalaysiaGoColors
-                                .green
-                                .withOpacity(
-                              0.15,
-                            )
-                                : Colors
-                                .grey
-                                .shade300,
-                            disabledForegroundColor:
-                            isCollected
-                                ? MalaysiaGoColors
-                                .green
-                                : Colors
-                                .grey
-                                .shade600,
-                            foregroundColor:
-                            Colors.white,
-                            elevation: 0,
-                            padding:
-                            const EdgeInsets
-                                .symmetric(
-                              horizontal: 14,
-                            ),
-                            shape:
-                            RoundedRectangleBorder(
-                              borderRadius:
-                              BorderRadius
-                                  .circular(
-                                11,
-                              ),
+                          ),
+                        )
+                      else if (withinRange)
+                        Container(
+                          padding:
+                          const EdgeInsets
+                              .symmetric(
+                            horizontal: 10,
+                            vertical: 7,
+                          ),
+                          decoration:
+                          BoxDecoration(
+                            color:
+                            MalaysiaGoColors
+                                .greenSoft,
+                            borderRadius:
+                            BorderRadius
+                                .circular(
+                              10,
                             ),
                           ),
-                          child: isCollecting
-                              ? const SizedBox(
-                            width: 17,
-                            height: 17,
-                            child:
-                            CircularProgressIndicator(
-                              strokeWidth:
-                              2,
-                              color:
-                              Colors.white,
-                            ),
-                          )
-                              : Text(
-                            isCollected
-                                ? 'Collected'
-                                : withinRange
-                                ? 'Collect'
-                                : 'Too Far',
+                          child:
+                          const Text(
+                            'CHECKING IN...',
                             style:
-                            const TextStyle(
-                              fontSize:
-                              12,
+                            TextStyle(
+                              fontSize: 10,
                               fontWeight:
                               FontWeight
-                                  .w700,
+                                  .w800,
+                              color:
+                              MalaysiaGoColors
+                                  .green,
                             ),
                           ),
+                        )
+                      else
+                        Text(
+                          'Too Far',
+                          style:
+                          TextStyle(
+                            fontSize: 11,
+                            fontWeight:
+                            FontWeight
+                                .w700,
+                            color: Colors
+                                .grey
+                                .shade600,
+                          ),
                         ),
-                      ),
                     ],
                   ),
                 ],
@@ -1823,143 +2635,5 @@ class _XpProgressionPageState extends State<XpProgressionPage> {
     }
 
     return '${(distance / 1000).toStringAsFixed(1)} km away';
-  }
-}
-
-// ================================================================
-// BALANCE CARD
-// ================================================================
-
-class _BalanceCard extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final String value;
-  final Color background;
-  final Color iconColor;
-
-  const _BalanceCard({
-    required this.icon,
-    required this.label,
-    required this.value,
-    required this.background,
-    required this.iconColor,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding:
-      const EdgeInsets.all(13),
-      decoration: BoxDecoration(
-        color: background,
-        borderRadius:
-        BorderRadius.circular(16),
-      ),
-      child: Row(
-        children: [
-          Icon(
-            icon,
-            color: iconColor,
-            size: 25,
-          ),
-          const SizedBox(width: 9),
-          Expanded(
-            child: Column(
-              crossAxisAlignment:
-              CrossAxisAlignment.start,
-              children: [
-                Text(
-                  label,
-                  style: TextStyle(
-                    fontSize: 10,
-                    fontWeight:
-                    FontWeight.w700,
-                    color: iconColor,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  value,
-                  style:
-                  const TextStyle(
-                    fontSize: 20,
-                    fontWeight:
-                    FontWeight.w900,
-                    color:
-                    MalaysiaGoColors
-                        .navy,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-// ================================================================
-// REWARD AMOUNT
-// ================================================================
-
-class _RewardAmount extends StatelessWidget {
-  final IconData icon;
-  final String value;
-  final String label;
-  final Color color;
-
-  const _RewardAmount({
-    required this.icon,
-    required this.value,
-    required this.label,
-    required this.color,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding:
-      const EdgeInsets.symmetric(
-        vertical: 12,
-      ),
-      decoration: BoxDecoration(
-        color:
-        color.withOpacity(0.08),
-        borderRadius:
-        BorderRadius.circular(14),
-      ),
-      child: Column(
-        children: [
-          Icon(
-            icon,
-            color: color,
-            size: 25,
-          ),
-          const SizedBox(height: 4),
-          Text(
-            value,
-            style: TextStyle(
-              fontSize: 20,
-              fontWeight:
-              FontWeight.w900,
-              color: color,
-            ),
-          ),
-          Text(
-            label,
-            style:
-            const TextStyle(
-              fontSize: 11,
-              fontWeight:
-              FontWeight.w700,
-              color:
-              MalaysiaGoColors
-                  .greyText,
-            ),
-          ),
-        ],
-      ),
-    );
   }
 }

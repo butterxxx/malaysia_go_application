@@ -17,87 +17,22 @@ const SUPABASE_DATA_URL =
 ========================================================= */
 
 const MALAYSIA_STATES = [
-
-    {
-        name: "Johor",
-        code: "JHR"
-    },
-
-    {
-        name: "Kedah",
-        code: "KDH"
-    },
-
-    {
-        name: "Kelantan",
-        code: "KTN"
-    },
-
-    {
-        name: "Melaka",
-        code: "MLK"
-    },
-
-    {
-        name: "Negeri Sembilan",
-        code: "NSN"
-    },
-
-    {
-        name: "Pahang",
-        code: "PHG"
-    },
-
-    {
-        name: "Penang",
-        code: "PNG"
-    },
-
-    {
-        name: "Perak",
-        code: "PRK"
-    },
-
-    {
-        name: "Perlis",
-        code: "PLS"
-    },
-
-    {
-        name: "Sabah",
-        code: "SBH"
-    },
-
-    {
-        name: "Sarawak",
-        code: "SWK"
-    },
-
-    {
-        name: "Selangor",
-        code: "SGR"
-    },
-
-    {
-        name: "Terengganu",
-        code: "TRG"
-    },
-
-    {
-        name: "Kuala Lumpur",
-        code: "KUL"
-    },
-
-    {
-        name: "Putrajaya",
-        code: "PJY"
-    },
-
-    {
-        name: "Labuan",
-        code: "LBN"
-    }
-
+    { name: "Johor", code: "JHR" },
+    { name: "Kedah", code: "KDH" },
+    { name: "Kelantan", code: "KTN" },
+    { name: "Melaka", code: "MLK" },
+    { name: "Negeri Sembilan", code: "NSN" },
+    { name: "Pahang", code: "PHG" },
+    { name: "Penang", code: "PNG" },
+    { name: "Perak", code: "PRK" },
+    { name: "Perlis", code: "PLS" },
+    { name: "Sabah", code: "SBH" },
+    { name: "Sarawak", code: "SWK" },
+    { name: "Selangor", code: "SGR" },
+    { name: "Terengganu", code: "TRG" },
+    { name: "Kuala Lumpur", code: "KUL" },
+    { name: "Putrajaya", code: "PJY" },
+    { name: "Labuan", code: "LBN" }
 ];
 
 
@@ -115,11 +50,8 @@ const PAGE_NAMES = [
 
 
 let currentPage = 0;
-
 let passportData = null;
-
 let touchStartX = 0;
-
 let touchEndX = 0;
 
 
@@ -213,39 +145,31 @@ function initializeDom() {
 
 
     if (!loadingScreen) {
-
         console.error(
             "Missing HTML element: #loadingScreen"
         );
-
     }
 
 
     if (!errorScreen) {
-
         console.error(
             "Missing HTML element: #errorScreen"
         );
-
     }
 
 
     if (!passportApp) {
-
         console.error(
             "Missing HTML element: #passportApp"
         );
-
     }
 
 
     if (passportPages.length !== 5) {
-
         console.warn(
             "Expected 5 passport pages but found:",
             passportPages.length
         );
-
     }
 
 }
@@ -268,9 +192,7 @@ function getShareToken() {
 
 
     if (queryToken) {
-
         return queryToken.trim();
-
     }
 
 
@@ -301,6 +223,204 @@ function getShareToken() {
 
 
     return null;
+
+}
+
+
+/* =========================================================
+   UI STATE HELPERS
+========================================================= */
+
+/*
+ * These functions intentionally control BOTH:
+ *
+ * 1. The "hidden" CSS class
+ * 2. The inline display property
+ *
+ * This prevents the loading/error screens from remaining
+ * visible if another CSS rule overrides .hidden.
+ */
+
+
+/* =========================================================
+   SHOW LOADING
+========================================================= */
+
+function showLoading() {
+
+    console.log(
+        "UI state: LOADING"
+    );
+
+
+    if (loadingScreen) {
+
+        loadingScreen.classList.remove(
+            "hidden"
+        );
+
+        loadingScreen.style.display =
+            "";
+
+    }
+
+
+    if (errorScreen) {
+
+        errorScreen.classList.add(
+            "hidden"
+        );
+
+        errorScreen.style.display =
+            "none";
+
+    }
+
+
+    if (passportApp) {
+
+        passportApp.classList.add(
+            "hidden"
+        );
+
+        passportApp.style.display =
+            "none";
+
+    }
+
+}
+
+
+/* =========================================================
+   SHOW PASSPORT
+========================================================= */
+
+function showPassport() {
+
+    console.log(
+        "UI state: PASSPORT"
+    );
+
+
+    /*
+     * Hide loading screen completely.
+     */
+
+    if (loadingScreen) {
+
+        loadingScreen.classList.add(
+            "hidden"
+        );
+
+        loadingScreen.style.display =
+            "none";
+
+    }
+
+
+    /*
+     * Hide error screen completely.
+     */
+
+    if (errorScreen) {
+
+        errorScreen.classList.add(
+            "hidden"
+        );
+
+        errorScreen.style.display =
+            "none";
+
+    }
+
+
+    /*
+     * Show passport.
+     */
+
+    if (passportApp) {
+
+        passportApp.classList.remove(
+            "hidden"
+        );
+
+        passportApp.style.display =
+            "";
+
+    }
+
+}
+
+
+/* =========================================================
+   SHOW ERROR
+========================================================= */
+
+function showError(
+    message
+) {
+
+    console.log(
+        "UI state: ERROR",
+        message
+    );
+
+
+    /*
+     * Hide loading screen.
+     */
+
+    if (loadingScreen) {
+
+        loadingScreen.classList.add(
+            "hidden"
+        );
+
+        loadingScreen.style.display =
+            "none";
+
+    }
+
+
+    /*
+     * Hide passport.
+     */
+
+    if (passportApp) {
+
+        passportApp.classList.add(
+            "hidden"
+        );
+
+        passportApp.style.display =
+            "none";
+
+    }
+
+
+    /*
+     * Show error screen.
+     */
+
+    if (errorScreen) {
+
+        errorScreen.classList.remove(
+            "hidden"
+        );
+
+        errorScreen.style.display =
+            "";
+
+    }
+
+
+    if (errorMessage) {
+
+        errorMessage.textContent =
+            message ||
+            "Something went wrong while loading your passport.";
+
+    }
 
 }
 
@@ -341,12 +461,6 @@ async function loadPassport() {
 
 
     try {
-
-        /*
-         * IMPORTANT:
-         * Use normal string concatenation instead
-         * of template literals.
-         */
 
         const apiUrl =
             SUPABASE_DATA_URL +
@@ -464,29 +578,21 @@ async function loadPassport() {
         );
 
 
-        try {
-
-            renderPassport(
-                data
-            );
+        renderPassport(
+            data
+        );
 
 
-            console.log(
-                "Passport rendering completed successfully."
-            );
-
-        } catch (renderError) {
-
-            console.error(
-                "PASSPORT RENDER ERROR:",
-                renderError
-            );
+        console.log(
+            "Passport rendering completed successfully."
+        );
 
 
-            throw renderError;
-
-        }
-
+        /*
+         * IMPORTANT:
+         * Only show the passport AFTER all rendering
+         * has completed successfully.
+         */
 
         showPassport();
 
@@ -509,122 +615,6 @@ async function loadPassport() {
                 ? error.message
                 : "Unable to load the digital passport."
         );
-
-    }
-
-}
-
-
-/* =========================================================
-   UI STATES
-========================================================= */
-
-function showLoading() {
-
-    if (loadingScreen) {
-
-        loadingScreen.classList.remove(
-            "hidden"
-        );
-
-    }
-
-
-    if (errorScreen) {
-
-        errorScreen.classList.add(
-            "hidden"
-        );
-
-    }
-
-
-    if (passportApp) {
-
-        passportApp.classList.add(
-            "hidden"
-        );
-
-    }
-
-}
-
-
-/* =========================================================
-   SHOW PASSPORT
-========================================================= */
-
-function showPassport() {
-
-    if (loadingScreen) {
-
-        loadingScreen.classList.add(
-            "hidden"
-        );
-
-    }
-
-
-    if (errorScreen) {
-
-        errorScreen.classList.add(
-            "hidden"
-        );
-
-    }
-
-
-    if (passportApp) {
-
-        passportApp.classList.remove(
-            "hidden"
-        );
-
-    }
-
-}
-
-
-/* =========================================================
-   SHOW ERROR
-========================================================= */
-
-function showError(
-    message
-) {
-
-    if (loadingScreen) {
-
-        loadingScreen.classList.add(
-            "hidden"
-        );
-
-    }
-
-
-    if (passportApp) {
-
-        passportApp.classList.add(
-            "hidden"
-        );
-
-    }
-
-
-    if (errorScreen) {
-
-        errorScreen.classList.remove(
-            "hidden"
-        );
-
-    }
-
-
-    if (errorMessage) {
-
-        errorMessage.textContent =
-            message ||
-            "Something went wrong while loading your passport.";
 
     }
 
@@ -967,14 +957,11 @@ function renderProfileImage(
             "src"
         );
 
-
         image.style.display =
             "none";
 
-
         defaultIcon.style.display =
             "flex";
-
 
         return;
 
@@ -1319,7 +1306,6 @@ function renderPostcards(
 
             '</div>';
 
-
         return;
 
     }
@@ -1399,7 +1385,6 @@ function renderPostcards(
 
                     this.onerror =
                         null;
-
 
                     this.src =
                         createPlaceholderImage();
@@ -1672,11 +1657,9 @@ function goToPage(
                 "active"
             );
 
-
             page.classList.remove(
                 "previous"
             );
-
 
             page.classList.remove(
                 "next"
@@ -2146,12 +2129,6 @@ function createMrzName(
 
 function createPlaceholderImage() {
 
-    /*
-     * IMPORTANT:
-     * No JavaScript template literal here.
-     * Build the SVG using normal strings.
-     */
-
     const svg =
         '<svg ' +
         'xmlns="http://www.w3.org/2000/svg" ' +
@@ -2363,7 +2340,19 @@ document.addEventListener(
         initializeEventListeners();
 
 
+        /*
+         * Explicitly start in loading state.
+         */
+
+        showLoading();
+
+
+        /*
+         * Load the shared passport.
+         */
+
         loadPassport();
 
     }
 );
+
