@@ -1,3 +1,4 @@
+
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -59,6 +60,7 @@ class _UpcomingTripsPageState
           .from('trips')
           .select()
           .eq('user_id', user.id)
+          .eq('is_deleted', false)
           .inFilter(
         'trip_status',
         ['preparing', 'ready'],
@@ -100,6 +102,7 @@ class _UpcomingTripsPageState
             .from('trips')
             .select()
             .inFilter('id', joinedIds)
+            .eq('is_deleted', false)
             .inFilter(
           'trip_status',
           ['preparing', 'ready'],
@@ -199,11 +202,89 @@ class _UpcomingTripsPageState
 
         child: loading
             ? ListView(
+          physics:
+          const AlwaysScrollableScrollPhysics(),
+          padding:
+          const EdgeInsets.fromLTRB(
+            24,
+            120,
+            24,
+            24,
+          ),
           children: [
-            SizedBox(height: 160),
             Center(
-              child:
-              CircularProgressIndicator(),
+              child: Container(
+                width: 90,
+                height: 90,
+                padding:
+                const EdgeInsets.all(
+                  12,
+                ),
+                decoration:
+                BoxDecoration(
+                  color:
+                  const Color(
+                    0xFFF2F7FF,
+                  ),
+                  borderRadius:
+                  BorderRadius.circular(
+                    26,
+                  ),
+                ),
+                child: Image.asset(
+                  'assets/images/upcoming_trips.png',
+                  fit: BoxFit.contain,
+                  errorBuilder:
+                      (_, __, ___) {
+                    return const Icon(
+                      Icons
+                          .event_available_rounded,
+                      color: blue,
+                      size: 46,
+                    );
+                  },
+                ),
+              ),
+            ),
+            const SizedBox(
+              height: 20,
+            ),
+            const Text(
+              'Loading upcoming trips...',
+              textAlign:
+              TextAlign.center,
+              style: TextStyle(
+                color: navy,
+                fontSize: 20,
+                fontWeight:
+                FontWeight.w900,
+              ),
+            ),
+            const SizedBox(
+              height: 7,
+            ),
+            const Text(
+              'Checking your saved trips and shared adventures',
+              textAlign:
+              TextAlign.center,
+              style: TextStyle(
+                color: textGrey,
+                fontSize: 12,
+                height: 1.4,
+              ),
+            ),
+            const SizedBox(
+              height: 22,
+            ),
+            const Center(
+              child: SizedBox(
+                width: 30,
+                height: 30,
+                child:
+                CircularProgressIndicator(
+                  strokeWidth: 3,
+                ),
+              ),
             ),
           ],
         )
@@ -333,7 +414,8 @@ class _UpcomingTripsPageState
     return InkWell(
       borderRadius: BorderRadius.circular(24),
       onTap: () async {
-        await Navigator.of(context).push(
+        final bool? changed =
+        await Navigator.of(context).push<bool>(
           MaterialPageRoute(
             builder: (_) => UpcomingTripDetailPage(
               trip: trip,
@@ -350,7 +432,26 @@ class _UpcomingTripsPageState
           ),
         );
 
-        _loadTrips();
+        if (!mounted) {
+          return;
+        }
+
+        // Delete/update flows return true.
+        // Remove it immediately for a smooth UI, then refresh from Supabase.
+        if (changed == true) {
+          final String changedTripId =
+              trip['id']?.toString() ?? '';
+
+          setState(() {
+            trips.removeWhere(
+                  (row) =>
+              row['id']?.toString() ==
+                  changedTripId,
+            );
+          });
+        }
+
+        await _loadTrips();
       },
       child: Container(
         decoration: BoxDecoration(
@@ -625,3 +726,4 @@ class _UpcomingTripsPageState
   }
 
 }
+

@@ -22,14 +22,22 @@ class TripInviteFriend {
   bool get isJoined => status == 'joined';
   bool get isPending => status == 'pending';
 
-  factory TripInviteFriend.fromMap(Map<String, dynamic> map) {
+  factory TripInviteFriend.fromMap(
+      Map<String, dynamic> map,
+      ) {
     return TripInviteFriend(
-      userId: map['friend_user_id']?.toString() ?? '',
-      displayName: map['display_name']?.toString() ?? 'Friend',
-      username: map['username']?.toString() ?? '',
-      avatarUrl: map['avatar_url']?.toString() ?? '',
-      status: map['relation_status']?.toString() ?? 'none',
-      role: map['invite_role']?.toString() ?? 'editor',
+      userId:
+      map['friend_user_id']?.toString() ?? '',
+      displayName:
+      map['display_name']?.toString() ?? 'Friend',
+      username:
+      map['username']?.toString() ?? '',
+      avatarUrl:
+      map['avatar_url']?.toString() ?? '',
+      status:
+      map['relation_status']?.toString() ?? 'none',
+      role:
+      map['invite_role']?.toString() ?? 'editor',
     );
   }
 }
@@ -51,113 +59,165 @@ class PendingTripFriendInvite {
     required this.role,
   });
 
-  factory PendingTripFriendInvite.fromMap(Map<String, dynamic> map) {
+  factory PendingTripFriendInvite.fromMap(
+      Map<String, dynamic> map,
+      ) {
     return PendingTripFriendInvite(
-      inviteId: map['invite_id']?.toString() ?? '',
-      tripId: map['trip_id']?.toString() ?? '',
-      tripName: map['trip_name']?.toString() ?? 'Trip',
-      destinationCity: map['destination_city']?.toString() ?? '',
-      inviterName: map['inviter_name']?.toString() ?? 'Friend',
-      role: map['role']?.toString() ?? 'editor',
+      inviteId:
+      map['invite_id']?.toString() ?? '',
+      tripId:
+      map['trip_id']?.toString() ?? '',
+      tripName:
+      map['trip_name']?.toString() ?? 'Trip',
+      destinationCity:
+      map['destination_city']?.toString() ?? '',
+      inviterName:
+      map['inviter_name']?.toString() ?? 'Friend',
+      role:
+      map['role']?.toString() ?? 'editor',
     );
   }
 }
 
 class TripCollaborationService {
-  TripCollaborationService({SupabaseClient? client})
-      : supabase = client ?? Supabase.instance.client;
+  TripCollaborationService({
+    SupabaseClient? client,
+  }) : supabase =
+      client ?? Supabase.instance.client;
 
   final SupabaseClient supabase;
 
   User get _user {
     final user = supabase.auth.currentUser;
+
     if (user == null) {
       throw StateError('Please login first.');
     }
+
     return user;
   }
 
-  Future<void> ensureOwnerMembership(String tripId) async {
+  // IMPORTANT:
+  // The trip owner is stored in trips.user_id.
+  // Do NOT insert the owner into trip_members.
+  Future<Map<String, dynamic>>
+  getOrCreateInviteCode(
+      String tripId,
+      ) async {
     final user = _user;
-
-    await supabase.from('trip_members').upsert(
-      {
-        'trip_id': tripId,
-        'user_id': user.id,
-        'role': 'owner',
-      },
-      onConflict: 'trip_id,user_id',
-    );
-  }
-
-  Future<Map<String, dynamic>> getOrCreateInviteCode(String tripId) async {
-    await ensureOwnerMembership(tripId);
 
     final existing = await supabase
         .from('trip_invites')
         .select()
         .eq('trip_id', tripId)
         .eq('status', 'active')
-        .gt('expires_at', DateTime.now().toUtc().toIso8601String())
-        .order('created_at', ascending: false)
+        .gt(
+      'expires_at',
+      DateTime.now()
+          .toUtc()
+          .toIso8601String(),
+    )
+        .order(
+      'created_at',
+      ascending: false,
+    )
         .limit(1);
 
     if (existing.isNotEmpty) {
-      return Map<String, dynamic>.from(existing.first);
+      return Map<String, dynamic>.from(
+        existing.first,
+      );
     }
 
-    for (int attempt = 0; attempt < 5; attempt++) {
+    for (int attempt = 0;
+    attempt < 5;
+    attempt++) {
       try {
         final inserted = await supabase
             .from('trip_invites')
             .insert({
           'trip_id': tripId,
-          'inviter_user_id': _user.id,
+          'inviter_user_id': user.id,
           'invite_code': _generateCode(),
           'status': 'active',
           'expires_at': DateTime.now()
               .toUtc()
-              .add(const Duration(days: 14))
+              .add(
+            const Duration(
+              days: 14,
+            ),
+          )
               .toIso8601String(),
         })
             .select()
             .single();
 
-        return Map<String, dynamic>.from(inserted);
+        return Map<String, dynamic>.from(
+          inserted,
+        );
       } on PostgrestException catch (e) {
-        if (e.code != '23505' || attempt == 4) rethrow;
+        if (e.code != '23505' ||
+            attempt == 4) {
+          rethrow;
+        }
       }
     }
 
-    throw StateError('Unable to create invite code.');
+    throw StateError(
+      'Unable to create invite code.',
+    );
   }
 
-  Future<String> joinByInviteCode(String rawCode) async {
+  Future<String> joinByInviteCode(
+      String rawCode,
+      ) async {
     _user;
+
+    final String code =
+    rawCode.trim().toUpperCase();
+
+    if (code.isEmpty) {
+      throw StateError(
+        'Please enter an invite code.',
+      );
+    }
 
     final result = await supabase.rpc(
       'accept_trip_invite',
-      params: {'p_code': rawCode.trim().toUpperCase()},
+      params: {
+        'p_code': code,
+      },
     );
 
     return result?.toString() ?? '';
   }
 
-  Future<List<TripInviteFriend>> loadFriendsForTrip(String tripId) async {
+  Future<List<TripInviteFriend>>
+  loadFriendsForTrip(
+      String tripId,
+      ) async {
     _user;
 
     final rows = await supabase.rpc(
       'get_trip_friend_invites',
-      params: {'p_trip_id': tripId},
+      params: {
+        'p_trip_id': tripId,
+      },
     );
 
-    final raw = rows is List ? rows : const [];
+    final raw =
+    rows is List ? rows : const [];
 
     return raw
         .whereType<Map>()
-        .map((row) => TripInviteFriend.fromMap(
-      Map<String, dynamic>.from(row),
-    ))
+        .map(
+          (row) =>
+          TripInviteFriend.fromMap(
+            Map<String, dynamic>.from(
+              row,
+            ),
+          ),
+    )
         .toList();
   }
 
@@ -180,7 +240,8 @@ class TripCollaborationService {
 
   Future<void> inviteFriends({
     required String tripId,
-    required Iterable<String> friendUserIds,
+    required Iterable<String>
+    friendUserIds,
     String role = 'editor',
   }) async {
     for (final userId in friendUserIds) {
@@ -192,17 +253,29 @@ class TripCollaborationService {
     }
   }
 
-  Future<List<PendingTripFriendInvite>> loadMyPendingInvites() async {
+  Future<List<PendingTripFriendInvite>>
+  loadMyPendingInvites() async {
     _user;
 
-    final rows = await supabase.rpc('get_my_trip_invites');
-    final raw = rows is List ? rows : const [];
+    final rows =
+    await supabase.rpc(
+      'get_my_trip_invites',
+    );
+
+    final raw =
+    rows is List ? rows : const [];
 
     return raw
         .whereType<Map>()
-        .map((row) => PendingTripFriendInvite.fromMap(
-      Map<String, dynamic>.from(row),
-    ))
+        .map(
+          (row) =>
+          PendingTripFriendInvite
+              .fromMap(
+            Map<String, dynamic>.from(
+              row,
+            ),
+          ),
+    )
         .toList();
   }
 
@@ -224,12 +297,17 @@ class TripCollaborationService {
   }
 
   String _generateCode() {
-    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    const chars =
+        'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
     final random = Random.secure();
 
     return List.generate(
       6,
-          (_) => chars[random.nextInt(chars.length)],
+          (_) => chars[
+      random.nextInt(
+        chars.length,
+      )],
     ).join();
   }
 }

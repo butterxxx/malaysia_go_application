@@ -62,6 +62,16 @@ class HomeTripCardData {
         : value;
   }
 
+  String get destinationCity =>
+      (raw['destination_city'] ?? '')
+          .toString()
+          .trim();
+
+  String get destinationState =>
+      (raw['destination_state'] ?? '')
+          .toString()
+          .trim();
+
   String get status =>
       (raw['trip_status'] ?? raw['status'] ?? '')
           .toString()
@@ -72,6 +82,26 @@ class HomeTripCardData {
       (raw['travel_style'] ?? '')
           .toString()
           .trim();
+
+  /// Dynamically populated by MainHomeController from the first
+  /// saved itinerary place. No Penang/Melaka/KL image is hardcoded.
+  String get coverImage {
+    final candidates = <dynamic>[
+      raw['trip_cover_image'],
+      raw['cover_image'],
+      raw['image_url'],
+      raw['image_path'],
+    ];
+
+    for (final value in candidates) {
+      final text = value?.toString().trim() ?? '';
+      if (text.isNotEmpty) {
+        return text;
+      }
+    }
+
+    return '';
+  }
 
   int get durationDays {
     final value = raw['duration_days'];
@@ -112,51 +142,84 @@ class HomeTripCardData {
   }
 
   String get subtitleText {
-    if (isOngoing) {
-      final int day =
-          _currentTripDay;
+    final destination =
+    destinationCity.isNotEmpty
+        ? destinationCity
+        : 'Malaysia';
 
-      return 'Day $day of $durationDays'
+    if (isOngoing) {
+      final int day = _currentTripDay;
+
+      return '$destination  ·  Day $day of $durationDays'
           '${travelStyle.isNotEmpty ? '  ·  ${_capitalise(travelStyle)} trip' : ''}';
     }
 
     final start = startDate;
 
     if (start != null) {
-      return '$durationDays days trip  ·  Starts ${_formatDate(start)}'
+      return '$destination  ·  $durationDays days  ·  Starts ${_formatDate(start)}'
           '${travelStyle.isNotEmpty ? '\n${_capitalise(travelStyle)} travel' : ''}';
     }
 
-    return '$durationDays days trip'
+    return '$destination  ·  $durationDays days'
         '${travelStyle.isNotEmpty ? '  ·  ${_capitalise(travelStyle)} travel' : ''}';
   }
 
+  int get visitedPlaces {
+    final value = raw['_visited_count'];
+
+    if (value is num) {
+      return value.toInt();
+    }
+
+    return int.tryParse(
+      value?.toString() ?? '',
+    ) ??
+        0;
+  }
+
+  int get totalPlaces {
+    final value = raw['_total_places'];
+
+    if (value is num) {
+      return value.toInt();
+    }
+
+    return int.tryParse(
+      value?.toString() ?? '',
+    ) ??
+        0;
+  }
+
+  int get progressPercent =>
+      (progressValue * 100)
+          .round();
+
   double get progressValue {
-    if (!isOngoing) {
-      return status == 'ready' ? 1.0 : 0.45;
+    if (isOngoing) {
+      final injected =
+      raw['_progress_value'];
+
+      if (injected is num) {
+        return injected
+            .toDouble()
+            .clamp(0.0, 1.0);
+      }
+
+      final total = totalPlaces;
+
+      if (total <= 0) {
+        return 0.0;
+      }
+
+      return (visitedPlaces / total)
+          .clamp(0.0, 1.0)
+          .toDouble();
     }
 
-    final start = startDate;
-    final end = endDate;
-
-    if (start == null || end == null) {
-      return 0.0;
-    }
-
-    final now = DateTime.now();
-    final totalDays =
-        end.difference(start).inDays + 1;
-
-    if (totalDays <= 0) {
-      return 0.0;
-    }
-
-    final elapsedDays =
-        now.difference(start).inDays + 1;
-
-    return (elapsedDays / totalDays)
-        .clamp(0.0, 1.0)
-        .toDouble();
+    return status == 'ready'
+        ? 1.0
+        : 0.45;
   }
 
   int get _currentTripDay {

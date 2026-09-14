@@ -1,4 +1,8 @@
+
+
+
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../widgets/bottom_navbar.dart';
 import 'create_new_trip_page.dart';
@@ -17,6 +21,224 @@ class AITravelPlanHomePage extends StatefulWidget {
 
 class _AITravelPlanHomePageState
     extends State<AITravelPlanHomePage> {
+
+  final SupabaseClient supabase =
+      Supabase.instance.client;
+
+  int upcomingCount = 0;
+  int ongoingCount = 0;
+  int completedCount = 0;
+
+  bool countsLoading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadTripCounts();
+  }
+
+  Future<void> _loadTripCounts() async {
+    final user = supabase.auth.currentUser;
+
+    if (user == null) {
+      if (!mounted) return;
+
+      setState(() {
+        upcomingCount = 0;
+        ongoingCount = 0;
+        completedCount = 0;
+        countsLoading = false;
+      });
+
+      return;
+    }
+
+    if (mounted) {
+      setState(() {
+        countsLoading = true;
+      });
+    }
+
+    try {
+      // --------------------------------------------------------
+      // 1. Trips owned by the current user.
+      // --------------------------------------------------------
+      final List<dynamic> ownedRaw =
+      await supabase
+          .from('trips')
+          .select('id, trip_status, is_deleted')
+          .eq('user_id', user.id)
+          .eq('is_deleted', false);
+
+      final List<Map<String, dynamic>> ownedTrips =
+      ownedRaw
+          .whereType<Map>()
+          .map(
+            (raw) =>
+        Map<String, dynamic>.from(raw),
+      )
+          .toList();
+
+      final Set<String> ownedTripIds =
+      ownedTrips
+          .map(
+            (trip) =>
+            (trip['id'] ?? '')
+                .toString()
+                .trim(),
+      )
+          .where(
+            (id) => id.isNotEmpty,
+      )
+          .toSet();
+
+      // --------------------------------------------------------
+      // 2. Trips the user joined through accepted membership.
+      //    trip_members is the source of truth for joined trips.
+      // --------------------------------------------------------
+      final List<dynamic> memberRows =
+      await supabase
+          .from('trip_members')
+          .select('trip_id')
+          .eq('user_id', user.id);
+
+      final List<String> joinedTripIds =
+      memberRows
+          .whereType<Map>()
+          .map(
+            (row) =>
+            (row['trip_id'] ?? '')
+                .toString()
+                .trim(),
+      )
+          .where(
+            (tripId) =>
+        tripId.isNotEmpty &&
+            !ownedTripIds.contains(tripId),
+      )
+          .toSet()
+          .toList();
+
+      final List<Map<String, dynamic>> allTrips = [
+        ...ownedTrips,
+      ];
+
+      if (joinedTripIds.isNotEmpty) {
+        final List<dynamic> joinedRaw =
+        await supabase
+            .from('trips')
+            .select('id, trip_status, is_deleted')
+            .inFilter(
+          'id',
+          joinedTripIds,
+        )
+            .eq('is_deleted', false);
+
+        allTrips.addAll(
+          joinedRaw
+              .whereType<Map>()
+              .map(
+                (raw) =>
+            Map<String, dynamic>.from(raw),
+          ),
+        );
+      }
+
+      // --------------------------------------------------------
+      // 3. Remove any duplicate trip IDs defensively.
+      // --------------------------------------------------------
+      final Map<String, Map<String, dynamic>> uniqueTrips =
+      <String, Map<String, dynamic>>{};
+
+      for (final trip in allTrips) {
+        final String id =
+        (trip['id'] ?? '')
+            .toString()
+            .trim();
+
+        if (id.isNotEmpty) {
+          uniqueTrips[id] = trip;
+        }
+      }
+
+      final trips =
+      uniqueTrips.values.where(
+            (trip) =>
+        trip['is_deleted'] != true,
+      ).toList();
+
+      // --------------------------------------------------------
+      // 4. Dynamic lifecycle counts.
+      // --------------------------------------------------------
+      final int upcoming =
+          trips.where(
+                (trip) {
+              final status =
+              (trip['trip_status'] ?? '')
+                  .toString()
+                  .trim()
+                  .toLowerCase();
+
+              return status == 'preparing' ||
+                  status == 'ready';
+            },
+          ).length;
+
+      final int ongoing =
+          trips.where(
+                (trip) =>
+            (trip['trip_status'] ?? '')
+                .toString()
+                .trim()
+                .toLowerCase() ==
+                'ongoing',
+          ).length;
+
+      final int completed =
+          trips.where(
+                (trip) =>
+            (trip['trip_status'] ?? '')
+                .toString()
+                .trim()
+                .toLowerCase() ==
+                'completed',
+          ).length;
+
+      if (!mounted) return;
+
+      setState(() {
+        upcomingCount = upcoming;
+        ongoingCount = ongoing;
+        completedCount = completed;
+        countsLoading = false;
+      });
+    } catch (e, st) {
+      debugPrint(
+        '[AITravelPlanHome] '
+            'load trip counts error: $e\n$st',
+      );
+
+      if (!mounted) return;
+
+      setState(() {
+        countsLoading = false;
+      });
+    }
+  }
+
+  String _tripCountText(
+      int count, {
+        required String singular,
+        required String plural,
+      }) {
+    if (countsLoading) {
+      return 'Loading...';
+    }
+
+    return count == 1
+        ? '1 $singular'
+        : '$count $plural';
+  }
 
   // ============================================================
   // COLORS
@@ -306,9 +528,8 @@ class _AITravelPlanHomePageState
             ),
           );
 
-          if (mounted) {
-            setState(() {});
-          }
+          if (!mounted) return;
+          await _loadTripCounts();
         },
         child:
         const SizedBox(
@@ -527,13 +748,17 @@ class _AITravelPlanHomePageState
         20,
       ),
 
-      onTap: () {
-        Navigator.push(
+      onTap: () async {
+        await Navigator.push(
           context,
           MaterialPageRoute(
-            builder: (context) => const CreateNewTripPage(),
+            builder: (context) =>
+            const CreateNewTripPage(),
           ),
         );
+
+        if (!mounted) return;
+        await _loadTripCounts();
       },
 
       child:
@@ -702,14 +927,17 @@ class _AITravelPlanHomePageState
   Widget _buildUpcomingTripsCard() {
     return InkWell(
       borderRadius: BorderRadius.circular(20),
-      onTap: () {
-        // Replace this empty list with your Supabase query result later.
-        Navigator.push(
+      onTap: () async {
+        await Navigator.push(
           context,
           MaterialPageRoute(
-            builder: (_) => const UpcomingTripsPage(),
+            builder: (_) =>
+            const UpcomingTripsPage(),
           ),
         );
+
+        if (!mounted) return;
+        await _loadTripCounts();
       },
       child: Container(
         width: double.infinity,
@@ -731,12 +959,33 @@ class _AITravelPlanHomePageState
         ),
         child: Row(
           children: [
-            const SizedBox(
+            SizedBox(
               width: 112,
-              child: Center(
-                child: Text(
-                  '🧳✨',
-                  style: TextStyle(fontSize: 42),
+              height: double.infinity,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  6,
+                  7,
+                  2,
+                  5,
+                ),
+                child: Image.asset(
+                  'assets/images/upcoming_trips.png',
+                  fit: BoxFit.contain,
+                  alignment: Alignment.center,
+                  errorBuilder: (
+                      context,
+                      error,
+                      stackTrace,
+                      ) {
+                    return const Center(
+                      child: Icon(
+                        Icons.event_available_rounded,
+                        color: Color(0xFFFFB13B),
+                        size: 48,
+                      ),
+                    );
+                  },
                 ),
               ),
             ),
@@ -795,9 +1044,13 @@ class _AITravelPlanHomePageState
                       color: const Color(0xFFFFF1D2),
                       borderRadius: BorderRadius.circular(20),
                     ),
-                    child: const Text(
-                      'Preparing & Ready',
-                      style: TextStyle(
+                    child: Text(
+                      _tripCountText(
+                        upcomingCount,
+                        singular: 'Upcoming Trip',
+                        plural: 'Upcoming Trips',
+                      ),
+                      style: const TextStyle(
                         color: Color(0xFFB97700),
                         fontSize: 10,
                         fontWeight: FontWeight.w700,
@@ -827,13 +1080,17 @@ class _AITravelPlanHomePageState
         20,
       ),
 
-      onTap: () {
-        Navigator.push(
+      onTap: () async {
+        await Navigator.push(
           context,
           MaterialPageRoute(
-            builder: (_) => const OngoingTripsPage(),
+            builder: (_) =>
+            const OngoingTripsPage(),
           ),
         );
+
+        if (!mounted) return;
+        await _loadTripCounts();
       },
 
       child:
@@ -997,10 +1254,14 @@ class _AITravelPlanHomePageState
                       ),
                     ),
                     child:
-                    const Text(
-                      '2 Active Trips',
+                    Text(
+                      _tripCountText(
+                        ongoingCount,
+                        singular: 'Active Trip',
+                        plural: 'Active Trips',
+                      ),
                       style:
-                      TextStyle(
+                      const TextStyle(
                         color:
                         Color(
                           0xFF3C9B48,
@@ -1034,13 +1295,17 @@ class _AITravelPlanHomePageState
         20,
       ),
 
-      onTap: () {
-        Navigator.push(
+      onTap: () async {
+        await Navigator.push(
           context,
           MaterialPageRoute(
-            builder: (_) => const CompletedTripsPage(),
+            builder: (_) =>
+            const CompletedTripsPage(),
           ),
         );
+
+        if (!mounted) return;
+        await _loadTripCounts();
       },
 
       child:
@@ -1205,10 +1470,14 @@ class _AITravelPlanHomePageState
                       ),
                     ),
                     child:
-                    const Text(
-                      '12 Trips',
+                    Text(
+                      _tripCountText(
+                        completedCount,
+                        singular: 'Trip',
+                        plural: 'Trips',
+                      ),
                       style:
-                      TextStyle(
+                      const TextStyle(
                         color:
                         purple,
                         fontSize: 10,
@@ -1268,4 +1537,7 @@ class _AITravelPlanHomePageState
     );
   }
 }
+
+
+
 

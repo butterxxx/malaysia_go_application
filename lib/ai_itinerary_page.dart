@@ -19,14 +19,28 @@ import 'services/place_repository.dart';
 import 'services/route_optimizer_service.dart';
 import 'services/trip_service.dart';
 
+enum AIItineraryPageMode {
+  create,
+  editExisting,
+}
+
 class AIItineraryPage extends StatefulWidget {
   final Map<String, dynamic> preferences;
   final List<Map<String, dynamic>> itinerary;
+
+  /// create = brand-new trip, bottom action is Confirm Trip.
+  /// editExisting = saved Supabase trip, bottom action is Save Changes.
+  final AIItineraryPageMode mode;
+
+  /// Required when [mode] is [AIItineraryPageMode.editExisting].
+  final String? tripId;
 
   const AIItineraryPage({
     super.key,
     required this.preferences,
     required this.itinerary,
+    this.mode = AIItineraryPageMode.create,
+    this.tripId,
   });
 
   @override
@@ -84,6 +98,10 @@ class _AIItineraryPageState
   bool isOptimizing = false;
   bool isRecalculating = false;
 
+  /// True only while an already-confirmed itinerary is rebuilding
+  /// its route-leg data after loading from Supabase.
+  bool isHydratingSavedTrip = false;
+
   final List<List<Map<String, dynamic>>> _history = [];
   static const int _historyLimit = 20;
 
@@ -131,8 +149,18 @@ class _AIItineraryPageState
     // UI jank and floods the debug terminal.
     //
     // The itinerary renders immediately from planner leg data.
-    // Full transport recommendations are fetched only when the user
-    // explicitly opens View / Change Transportation.
+    // Full public-transport recommendations are still fetched only when
+    // the user explicitly opens View / Change Transportation.
+    //
+    // Saved Supabase itinerary_items do not currently store the route-leg
+    // fields used by this page (distance_km, travel_minutes, route_geometry).
+    // When editing an existing trip, rebuild those ordered road legs once so
+    // every stop after the first one is not shown as "Start here".
+    if (isEditingExisting) {
+      WidgetsBinding.instance.addPostFrameCallback(
+            (_) => _hydrateExistingRouteData(),
+      );
+    }
   }
 
   // ============================================================
@@ -246,6 +274,12 @@ class _AIItineraryPageState
     return dayIndex >= 0 &&
         dayIndex < days.length;
   }
+
+  bool get isEditingExisting =>
+      widget.mode == AIItineraryPageMode.editExisting;
+
+  String get existingTripId =>
+      widget.tripId?.trim() ?? '';
 
   // ============================================================
   // TOTALS
@@ -369,54 +403,131 @@ class _AIItineraryPageState
     return Scaffold(
       backgroundColor: Colors.white,
 
-      body: SafeArea(
-        bottom: false,
-        child: Column(
-          children: [
-            Expanded(
-              child: SingleChildScrollView(
-                physics:
-                const BouncingScrollPhysics(),
+      body: Stack(
+        children: [
+          SafeArea(
+            bottom: false,
+            child: Column(
+              children: [
+                Expanded(
+                  child: SingleChildScrollView(
+                    physics:
+                    const BouncingScrollPhysics(),
 
-                padding:
-                const EdgeInsets.fromLTRB(
-                  15,
-                  10,
-                  15,
-                  22,
+                    padding:
+                    const EdgeInsets.fromLTRB(
+                      15,
+                      10,
+                      15,
+                      22,
+                    ),
+
+                    child: Column(
+                      children: [
+                        _buildHeader(),
+
+                        const SizedBox(
+                          height: 16,
+                        ),
+
+                        _buildDayTabs(),
+
+                        const SizedBox(
+                          height: 14,
+                        ),
+
+                        if (days.isNotEmpty)
+                          _buildDayCard(),
+
+                        if (days.isNotEmpty) ...[
+                          const SizedBox(
+                            height: 13,
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
                 ),
 
-                child: Column(
-                  children: [
-                    _buildHeader(),
+                _buildBottomBar(),
+              ],
+            ),
+          ),
 
-                    const SizedBox(
-                      height: 16,
+          if (isHydratingSavedTrip)
+            Positioned.fill(
+              child: Container(
+                color: Colors.white.withOpacity(.88),
+                alignment: Alignment.center,
+                child: Container(
+                  margin: const EdgeInsets.symmetric(
+                    horizontal: 34,
+                  ),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 22,
+                    vertical: 20,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(
+                      20,
                     ),
-
-                    _buildDayTabs(),
-
-                    const SizedBox(
-                      height: 14,
+                    border: Border.all(
+                      color: lightBorder,
                     ),
-
-                    if (days.isNotEmpty)
-                      _buildDayCard(),
-
-                    if (days.isNotEmpty) ...[
-                      const SizedBox(
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withOpacity(
+                          .08,
+                        ),
+                        blurRadius: 18,
+                        offset: const Offset(
+                          0,
+                          7,
+                        ),
+                      ),
+                    ],
+                  ),
+                  child: const Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      SizedBox(
+                        width: 30,
+                        height: 30,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 3,
+                          color: primaryBlue,
+                        ),
+                      ),
+                      SizedBox(
                         height: 13,
                       ),
-
+                      Text(
+                        'Loading saved itinerary...',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: darkBlue,
+                          fontSize: 14,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      SizedBox(
+                        height: 5,
+                      ),
+                      Text(
+                        'Restoring routes and trip details',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: textGrey,
+                          fontSize: 10.5,
+                        ),
+                      ),
                     ],
-                  ],
+                  ),
                 ),
               ),
             ),
-
-            _buildBottomBar(),
-          ],
-        ),
+        ],
       ),
     );
   }
@@ -442,8 +553,10 @@ class _AIItineraryPageState
             top: 6,
             child: Column(
               children: [
-                const Text(
-                  'Your AI Itinerary',
+                Text(
+                  isEditingExisting
+                      ? 'Edit Itinerary'
+                      : 'Your AI Itinerary',
                   textAlign:
                   TextAlign.center,
                   style: TextStyle(
@@ -512,18 +625,20 @@ class _AIItineraryPageState
                       lightBorder,
                     ),
                   ),
-                  child: const Row(
+                  child: Row(
                     mainAxisSize:
                     MainAxisSize.min,
                     children: [
-                      Text('✨'),
-                      SizedBox(
+                      const Text('✨'),
+                      const SizedBox(
                         width: 5,
                       ),
                       Text(
-                        'Step 2 of 2',
+                        isEditingExisting
+                            ? 'Saved Trip'
+                            : 'Step 2 of 2',
                         style:
-                        TextStyle(
+                        const TextStyle(
                           color:
                           primaryBlue,
                           fontSize:
@@ -2213,9 +2328,8 @@ class _AIItineraryPageState
                       width: 8,
                     ),
 
-                    _buildStorageImage(
-                      stop[
-                      'image_path'],
+                    _buildPickerPlaceImage(
+                      stop,
                     ),
 
                     const SizedBox(
@@ -3435,16 +3549,16 @@ class _AIItineraryPageState
         return;
       }
 
-      setState(() {
-        isAdding = false;
-      });
-
       if (candidates.isEmpty) {
         _message(
-          'No available places were found.',
+          'No available places were found for this destination.',
         );
         return;
       }
+
+      setState(() {
+        isAdding = false;
+      });
 
       final chosen = await _showPlacePicker(
         title: 'Add Place',
@@ -3641,22 +3755,40 @@ class _AIItineraryPageState
       }
     }
 
-    return places.where(
+    final List<Map<String, dynamic>> validCoordinatePlaces =
+    places.where(
           (place) {
-        if (!_sameDestination(place)) {
-          return false;
-        }
-
-        if (excludeUsed &&
-            place['id'] != null &&
-            usedIds.contains(place['id'].toString())) {
-          return false;
-        }
-
         return _validCoordinate(
           _toDouble(place['latitude']),
           _toDouble(place['longitude']),
         );
+      },
+    ).toList();
+
+    final List<Map<String, dynamic>> destinationMatches =
+    validCoordinatePlaces.where(
+      _sameDestination,
+    ).toList();
+
+    debugPrint(
+      '[AddPlace] DB active=${places.length} '
+          'validCoords=${validCoordinatePlaces.length} '
+          'destinationMatches=${destinationMatches.length} '
+          'destination="$destination" city="$city" state="$state" '
+          'inferred=${_inferredDestinationScopes().join("|")}',
+    );
+
+    return destinationMatches.where(
+          (place) {
+        if (excludeUsed &&
+            place['id'] != null &&
+            usedIds.contains(
+              place['id'].toString(),
+            )) {
+          return false;
+        }
+
+        return true;
       },
     ).toList();
   }
@@ -6963,37 +7095,160 @@ class _AIItineraryPageState
       Map<String, dynamic> place,
       ) {
     final String placeCity =
-        place['city']
-            ?.toString()
-            .trim()
-            .toLowerCase() ??
-            '';
+    _normalizeLocationText(
+      place['city'],
+    );
 
     final String placeState =
-        place['state']
-            ?.toString()
-            .trim()
-            .toLowerCase() ??
-            '';
+    _normalizeLocationText(
+      place['state'],
+    );
 
-    final String selectedCity =
-    city.trim().toLowerCase();
+    final String placeCountry =
+    _normalizeLocationText(
+      place['country'],
+    );
 
-    final String selectedState =
-    state.trim().toLowerCase();
+    final Set<String> scopes =
+    _inferredDestinationScopes();
 
-    if (selectedState.isNotEmpty &&
-        placeState == selectedState) {
-      return true;
+    if (scopes.isEmpty) {
+      // Do not accidentally hide every place just because an old
+      // saved trip is missing a city/state preference.
+      return isEditingExisting;
     }
 
-    if (selectedCity.isNotEmpty &&
-        placeCity == selectedCity) {
+    for (final scope in scopes) {
+      if (scope.isEmpty) {
+        continue;
+      }
+
+      if (placeCity == scope ||
+          placeState == scope) {
+        return true;
+      }
+
+      // Support display destinations such as "Penang, Malaysia".
+      if (scope.contains(',') ||
+          scope.contains(' ')) {
+        final List<String> parts =
+        scope
+            .split(RegExp(r'[,/]'))
+            .map((e) => e.trim())
+            .where((e) => e.isNotEmpty)
+            .toList();
+
+        for (final part in parts) {
+          if (part == placeCity ||
+              part == placeState) {
+            return true;
+          }
+        }
+      }
+    }
+
+    // Never use country-only "Malaysia" as the primary match because
+    // that would expose every destination in the country.
+    final bool hasSpecificScope =
+    scopes.any(
+          (scope) =>
+      scope.isNotEmpty &&
+          scope != placeCountry &&
+          scope != 'malaysia',
+    );
+
+    if (!hasSpecificScope &&
+        isEditingExisting) {
       return true;
     }
 
     return false;
   }
+
+  Set<String> _inferredDestinationScopes() {
+    final Set<String> scopes =
+    <String>{};
+
+    void addValue(dynamic raw) {
+      final String value =
+      _normalizeLocationText(raw);
+
+      if (value.isEmpty) {
+        return;
+      }
+
+      scopes.add(value);
+
+      // Destination display strings often look like:
+      // "Penang, Malaysia" / "Kuala Lumpur, Malaysia".
+      final List<String> commaParts =
+      value
+          .split(',')
+          .map((e) => e.trim())
+          .where((e) => e.isNotEmpty)
+          .toList();
+
+      if (commaParts.isNotEmpty) {
+        // The first part is normally the useful destination scope.
+        scopes.add(commaParts.first);
+      }
+    }
+
+    addValue(
+      widget.preferences['destination_city'],
+    );
+    addValue(
+      widget.preferences['destination'],
+    );
+    addValue(
+      widget.preferences['city'],
+    );
+    addValue(
+      widget.preferences['destination_state'],
+    );
+    addValue(
+      widget.preferences['state'],
+    );
+
+    // When reopening an existing saved trip, infer scope from the
+    // actual places already in that trip. This makes Add Place work
+    // even when Upcoming only passed a minimal preferences map.
+    if (isEditingExisting) {
+      for (final day in days) {
+        final List<Map<String, dynamic>> stops =
+        List<Map<String, dynamic>>.from(
+          day['stops'] ?? const [],
+        );
+
+        for (final stop in stops) {
+          addValue(stop['state']);
+
+          // City can be useful for city-level destinations such as
+          // Kuala Lumpur, but we prefer state when both exist.
+          if (_normalizeLocationText(
+            stop['state'],
+          ).isEmpty) {
+            addValue(stop['city']);
+          }
+        }
+      }
+    }
+
+    scopes.remove('malaysia');
+
+    return scopes;
+  }
+
+  String _normalizeLocationText(
+      dynamic value,
+      ) {
+    return value
+        ?.toString()
+        .trim()
+        .toLowerCase() ??
+        '';
+  }
+
 
   double _replacementScore(
       Map<String, dynamic> place, {
@@ -7085,6 +7340,149 @@ class _AIItineraryPageState
       'predicted_crowd_score': null,
       'predicted_crowd_level': null,
     };
+  }
+
+  // ============================================================
+  // HYDRATE SAVED TRIP ROUTE DATA
+  //
+  // itinerary_items stores the stop/time/place relationship, but the
+  // current schema does not contain the route-leg fields used by this UI.
+  // Rebuild road legs without changing the saved stop order.
+  // ============================================================
+
+  Future<void> _hydrateExistingRouteData() async {
+    if (!isEditingExisting ||
+        days.isEmpty ||
+        isRecalculating) {
+      return;
+    }
+
+    if (mounted) {
+      setState(() {
+        isHydratingSavedTrip = true;
+      });
+    }
+
+    bool needsHydration = false;
+
+    for (final day in days) {
+      final List<Map<String, dynamic>> stops =
+      List<Map<String, dynamic>>.from(
+        day['stops'] ?? const [],
+      );
+
+      for (int i = 1; i < stops.length; i++) {
+        final stop = stops[i];
+
+        if (_toInt(stop['travel_minutes']) <= 0 &&
+            _toDouble(stop['distance_km']) <= 0 &&
+            _validCoordinate(
+              _toDouble(stop['latitude']),
+              _toDouble(stop['longitude']),
+            )) {
+          needsHydration = true;
+          break;
+        }
+      }
+
+      if (needsHydration) {
+        break;
+      }
+    }
+
+    if (!needsHydration) {
+      if (mounted) {
+        setState(() {
+          isHydratingSavedTrip = false;
+        });
+      }
+      return;
+    }
+
+    if (mounted) {
+      setState(() {
+        isRecalculating = true;
+      });
+    }
+
+    try {
+      final List<Map<String, dynamic>> rebuiltDays =
+      itineraryEditService.deepCopyDays(days);
+
+      for (int dayIndex = 0;
+      dayIndex < rebuiltDays.length;
+      dayIndex++) {
+        final List<Map<String, dynamic>> stops =
+        List<Map<String, dynamic>>.from(
+          rebuiltDays[dayIndex]['stops'] ?? const [],
+        );
+
+        if (stops.length < 2) {
+          continue;
+        }
+
+        final bool allCoordinatesValid =
+        stops.every(
+              (stop) => _validCoordinate(
+            _toDouble(stop['latitude']),
+            _toDouble(stop['longitude']),
+          ),
+        );
+
+        if (!allCoordinatesValid) {
+          continue;
+        }
+
+        final _ClusterCenter center =
+        _currentDayCenter(stops);
+
+        final List<Map<String, dynamic>> recalculated =
+        await routeOptimizerService.recalculateOrderedRoute(
+          stops: stops,
+          mode: 'drive',
+          originLatitude:
+          center.latitude == 0 ? null : center.latitude,
+          originLongitude:
+          center.longitude == 0 ? null : center.longitude,
+        );
+
+        if (recalculated.isNotEmpty) {
+          // First stop is the start point of the saved day.
+          recalculated.first['distance_km'] = 0.0;
+          recalculated.first['travel_minutes'] = 0;
+          recalculated.first['route_geometry'] = null;
+          recalculated.first['routing_source'] = null;
+          recalculated.first['transport_mode'] = 'start';
+
+          rebuiltDays[dayIndex]['stops'] =
+              recalculated;
+        }
+      }
+
+      if (!mounted) {
+        return;
+      }
+
+      setState(() {
+        days = rebuiltDays;
+      });
+
+      Future.delayed(
+        const Duration(milliseconds: 160),
+        _fitMap,
+      );
+    } catch (e) {
+      debugPrint(
+        '[AIItineraryPage] saved route hydration failed: $e',
+      );
+    } finally {
+      if (mounted) {
+        setState(() {
+          isRecalculating = false;
+          isHydratingSavedTrip = false;
+        });
+      }
+    }
   }
 
   // ============================================================
@@ -8123,11 +8521,14 @@ class _AIItineraryPageState
                   onPressed:
                   isConfirming
                       ? null
+                      : isEditingExisting
+                      ? _saveChanges
                       : _confirmTrip,
 
-                  icon: const Icon(
-                    Icons
-                        .auto_awesome_rounded,
+                  icon: Icon(
+                    isEditingExisting
+                        ? Icons.save_rounded
+                        : Icons.auto_awesome_rounded,
                   ),
 
                   label:
@@ -8145,8 +8546,10 @@ class _AIItineraryPageState
                       Colors.white,
                     ),
                   )
-                      : const Text(
-                    'Confirm Trip',
+                      : Text(
+                    isEditingExisting
+                        ? 'Save Changes'
+                        : 'Confirm Trip',
                   ),
 
                   style:
@@ -8289,10 +8692,88 @@ class _AIItineraryPageState
   }
 
   // ============================================================
+  // SAVE EXISTING TRIP
+  // ============================================================
+
+  Future<void> _saveChanges() async {
+    if (!isEditingExisting) {
+      return;
+    }
+
+    if (existingTripId.isEmpty) {
+      _message(
+        'Unable to save because this saved trip has no trip ID.',
+      );
+      return;
+    }
+
+    final int totalStops = days.fold<int>(
+      0,
+          (sum, day) {
+        final dynamic rawStops = day['stops'];
+        return sum +
+            (rawStops is List ? rawStops.length : 0);
+      },
+    );
+
+    if (totalStops == 0) {
+      _message(
+        'Your itinerary is empty.',
+      );
+      return;
+    }
+
+    if (supabase.auth.currentUser == null) {
+      _message(
+        'Please login first.',
+      );
+      return;
+    }
+
+    setState(() {
+      isConfirming = true;
+    });
+
+    try {
+      await tripService.updateExistingItinerary(
+        tripId: existingTripId,
+        itinerary: days,
+        preferences: widget.preferences,
+      );
+
+      if (!mounted) {
+        return;
+      }
+
+      _message(
+        'Itinerary changes saved.',
+      );
+
+      // Return to UpcomingTripDetailPage.
+      Navigator.of(context).pop(true);
+    } catch (e) {
+      _message(
+        'Unable to save itinerary changes: $e',
+      );
+    } finally {
+      if (mounted) {
+        setState(() {
+          isConfirming = false;
+        });
+      }
+    }
+  }
+
+  // ============================================================
   // CONFIRM TRIP
   // ============================================================
 
   Future<void> _confirmTrip() async {
+    if (isEditingExisting) {
+      await _saveChanges();
+      return;
+    }
+
     final int totalStops = days.fold<int>(
       0,
           (previous, day) {
