@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../controllers/related_heritage_controller.dart';
 
@@ -7,8 +8,11 @@ import '../models/historical_place.dart';
 import '../models/related_heritage_recommendation.dart';
 
 import '../services/heritage_place_service.dart';
+import '../services/place_explore_service.dart';
 
 import '../utils/ar_module_colors.dart';
+
+import '../../place_detail_page.dart';
 
 class RelatedHeritagePage extends StatefulWidget {
   final HeritagePlace place;
@@ -25,11 +29,35 @@ class RelatedHeritagePage extends StatefulWidget {
 }
 
 class _RelatedHeritagePageState extends State<RelatedHeritagePage> {
+  // =========================================================
+  // CONTROLLER
+  // =========================================================
+
   late final RelatedHeritageController _controller;
+
+  // =========================================================
+  // SERVICES
+  // =========================================================
 
   late final HeritagePlaceService _placeService;
 
+  final SupabaseClient _supabase = Supabase.instance.client;
+
+  // =========================================================
+  // CURRENT PLACE IMAGE
+  // =========================================================
+
   String? _currentPlaceImageUrl;
+
+  // =========================================================
+  // PLACE DETAIL NAVIGATION
+  // =========================================================
+
+  bool _isOpeningPlaceDetail = false;
+
+  // =========================================================
+  // INIT
+  // =========================================================
 
   @override
   void initState() {
@@ -46,12 +74,20 @@ class _RelatedHeritagePageState extends State<RelatedHeritagePage> {
     });
   }
 
+  // =========================================================
+  // DISPOSE
+  // =========================================================
+
   @override
   void dispose() {
     _controller.dispose();
 
     super.dispose();
   }
+
+  // =========================================================
+  // BUILD
+  // =========================================================
 
   @override
   Widget build(BuildContext context) {
@@ -302,6 +338,7 @@ class _RelatedHeritagePageState extends State<RelatedHeritagePage> {
                       size: 48,
                       color: const Color(0xFF9EDB62),
                     ),
+
                     Transform.translate(
                       offset: const Offset(-14, 6),
                       child: Icon(
@@ -310,6 +347,7 @@ class _RelatedHeritagePageState extends State<RelatedHeritagePage> {
                         color: const Color(0xFFB7E66F),
                       ),
                     ),
+
                     Transform.translate(
                       offset: const Offset(-28, 2),
                       child: Icon(
@@ -334,11 +372,7 @@ class _RelatedHeritagePageState extends State<RelatedHeritagePage> {
                     'assets/images/xt/tiger_holding_map.png',
                     fit: BoxFit.contain,
                     alignment: Alignment.bottomLeft,
-                    errorBuilder: (
-                        context,
-                        error,
-                        stackTrace,
-                        ) {
+                    errorBuilder: (context, error, stackTrace) {
                       return const SizedBox.shrink();
                     },
                   ),
@@ -355,7 +389,7 @@ class _RelatedHeritagePageState extends State<RelatedHeritagePage> {
                 children: [
                   Text(
                     'Explore more\n'
-                        'heritage nearby! ✨',
+                    'heritage nearby! ✨',
                     style: TextStyle(
                       fontSize: 14,
                       height: 1.15,
@@ -368,7 +402,7 @@ class _RelatedHeritagePageState extends State<RelatedHeritagePage> {
 
                   Text(
                     'Here are related attractions\n'
-                        'selected for you.',
+                    'selected for you.',
                     style: TextStyle(
                       fontSize: 10,
                       height: 1.35,
@@ -477,9 +511,16 @@ class _RelatedHeritagePageState extends State<RelatedHeritagePage> {
       borderRadius: BorderRadius.circular(16),
       child: InkWell(
         borderRadius: BorderRadius.circular(16),
-        onTap: () {
-          _showRecommendationInfo(recommendation);
-        },
+
+        // =====================================================
+        // OPEN REAL PLACE DETAIL PAGE
+        // =====================================================
+        onTap: _isOpeningPlaceDetail
+            ? null
+            : () {
+                _openPlaceDetail(recommendation);
+              },
+
         child: Container(
           width: double.infinity,
           padding: const EdgeInsets.all(9),
@@ -637,9 +678,16 @@ class _RelatedHeritagePageState extends State<RelatedHeritagePage> {
       borderRadius: BorderRadius.circular(15),
       child: InkWell(
         borderRadius: BorderRadius.circular(15),
-        onTap: () {
-          _showRecommendationInfo(recommendation);
-        },
+
+        // =====================================================
+        // OPEN REAL PLACE DETAIL PAGE
+        // =====================================================
+        onTap: _isOpeningPlaceDetail
+            ? null
+            : () {
+                _openPlaceDetail(recommendation);
+              },
+
         child: Container(
           padding: const EdgeInsets.all(8),
           decoration: BoxDecoration(
@@ -766,7 +814,8 @@ class _RelatedHeritagePageState extends State<RelatedHeritagePage> {
         borderRadius: BorderRadius.circular(10),
       ),
       child: Text(
-        '$count Shared ${count == 1 ? 'Theme' : 'Themes'}',
+        '$count Shared '
+        '${count == 1 ? 'Theme' : 'Themes'}',
         style: const TextStyle(
           fontSize: 7.8,
           fontWeight: FontWeight.w700,
@@ -819,11 +868,7 @@ class _RelatedHeritagePageState extends State<RelatedHeritagePage> {
                 'assets/images/xt/tiger_holding_location.png',
                 fit: BoxFit.contain,
                 alignment: Alignment.bottomCenter,
-                errorBuilder: (
-                    context,
-                    error,
-                    stackTrace,
-                    ) {
+                errorBuilder: (context, error, stackTrace) {
                   return const SizedBox.shrink();
                 },
               ),
@@ -859,84 +904,130 @@ class _RelatedHeritagePageState extends State<RelatedHeritagePage> {
   }
 
   // =========================================================
-  // TEMPORARY DETAIL ACTION
+  // OPEN PLACE DETAIL
   // =========================================================
 
-  void _showRecommendationInfo(RelatedHeritageRecommendation recommendation) {
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: Colors.transparent,
-      builder: (bottomSheetContext) {
-        return Container(
-          padding: const EdgeInsets.fromLTRB(20, 14, 20, 26),
-          decoration: const BoxDecoration(
-            color: ARModuleColors.white,
-            borderRadius: BorderRadius.vertical(top: Radius.circular(25)),
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Center(
-                child: Container(
-                  width: 42,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: ARModuleColors.sheetHandle,
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                ),
-              ),
+  Future<void> _openPlaceDetail(
+    RelatedHeritageRecommendation recommendation,
+  ) async {
+    if (_isOpeningPlaceDetail) {
+      return;
+    }
 
-              const SizedBox(height: 16),
+    setState(() {
+      _isOpeningPlaceDetail = true;
+    });
 
-              Text(
-                recommendation.name,
-                style: const TextStyle(
-                  fontSize: 17,
-                  fontWeight: FontWeight.w800,
-                  color: ARModuleColors.titleBlue,
-                ),
-              ),
+    try {
+      // -------------------------------------------------------
+      // LOAD THE COMPLETE PLACE FROM SUPABASE
+      // -------------------------------------------------------
 
-              const SizedBox(height: 7),
+      final Map<String, dynamic>? placeData = await _supabase
+          .from('places')
+          .select()
+          .eq('id', recommendation.placeId)
+          .maybeSingle();
 
-              Text(
-                _recommendationLocation(recommendation),
-                style: const TextStyle(
-                  fontSize: 11,
-                  color: ARModuleColors.descriptionGrey,
-                ),
-              ),
+      if (!mounted) {
+        return;
+      }
 
-              const SizedBox(height: 12),
+      // -------------------------------------------------------
+      // PLACE NOT FOUND
+      // -------------------------------------------------------
 
-              Text(
-                'Shared themes: '
-                '${recommendation.sharedThemes.join(', ')}',
-                style: const TextStyle(
-                  fontSize: 10.5,
-                  height: 1.4,
-                  color: ARModuleColors.descriptionGrey,
-                ),
-              ),
-
-              const SizedBox(height: 8),
-
-              Text(
-                '${recommendation.distanceKm.toStringAsFixed(1)} km from '
-                '${widget.historicalPlace.heritageTitle}',
-                style: const TextStyle(
-                  fontSize: 10.5,
-                  fontWeight: FontWeight.w600,
-                  color: ARModuleColors.indicatorBlue,
-                ),
-              ),
-            ],
-          ),
+      if (placeData == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Unable to load this place.')),
         );
-      },
-    );
+
+        return;
+      }
+
+      final Map<String, dynamic> raw = Map<String, dynamic>.from(placeData);
+
+      // -------------------------------------------------------
+      // PREPARE PLACE IMAGE
+      //
+      // PlaceDetailPage / ExplorePlace expects image_url
+      // or a complete HTTP image_path.
+      //
+      // Our places table may store:
+      //
+      // image_path = folder/image.jpg
+      //
+      // Therefore convert it to a public Supabase URL.
+      // -------------------------------------------------------
+
+      final String imageUrl = (raw['image_url'] ?? '').toString().trim();
+
+      final String imagePath = (raw['image_path'] ?? '').toString().trim();
+
+      if (imageUrl.isEmpty && imagePath.isNotEmpty) {
+        if (imagePath.startsWith('http://') ||
+            imagePath.startsWith('https://')) {
+          raw['image_url'] = imagePath;
+        } else {
+          raw['image_url'] = _supabase.storage
+              .from('place-images')
+              .getPublicUrl(imagePath);
+        }
+      }
+
+      // -------------------------------------------------------
+      // CONVERT TO TEAMMATE'S EXPLORE PLACE MODEL
+      //
+      // We are USING their ExplorePlace class,
+      // but NOT modifying their service.
+      // -------------------------------------------------------
+
+      final ExplorePlace explorePlace = ExplorePlace(
+        raw: raw,
+        distanceKm: recommendation.distanceKm,
+        source: 'supabase',
+      );
+
+      if (!mounted) {
+        return;
+      }
+
+      // -------------------------------------------------------
+      // OPEN TEAMMATE'S PLACE DETAIL PAGE
+      // -------------------------------------------------------
+
+      await Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (context) {
+            return PlaceDetailPage(
+              place: explorePlace,
+
+              // Use the recognised heritage landmark
+              // as the reference position.
+              currentLatitude: widget.place.latitude,
+
+              currentLongitude: widget.place.longitude,
+            );
+          },
+        ),
+      );
+    } catch (e) {
+      debugPrint('Failed to open place detail: $e');
+
+      if (!mounted) {
+        return;
+      }
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Unable to open place details.')),
+      );
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isOpeningPlaceDetail = false;
+        });
+      }
+    }
   }
 
   // =========================================================

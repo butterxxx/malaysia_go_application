@@ -22,6 +22,8 @@ class PhotoCheckInResult {
   final int pointsAwarded;
   final bool alreadyCheckedIn;
   final String photoUrl;
+  final String rewardCategoryName;
+  final int? rewardCategoryId;
 
   const PhotoCheckInResult({
     required this.checkInId,
@@ -29,6 +31,8 @@ class PhotoCheckInResult {
     required this.pointsAwarded,
     required this.alreadyCheckedIn,
     required this.photoUrl,
+    required this.rewardCategoryName,
+    this.rewardCategoryId,
   });
 }
 
@@ -383,6 +387,25 @@ class OngoingTripService {
     }
   }
 
+  // IMPORTANT:
+  // Reward calculation belongs in the database RPC.
+  //
+  // create_photo_checkin_and_reward should resolve:
+  //   place_id
+  //   -> place_categories.category_id
+  //   -> interest_categories.id
+  //   -> xp_rules.interest_category_id
+  //
+  // and return:
+  //   checkin_id
+  //   already_checked_in
+  //   xp_awarded
+  //   points_awarded
+  //   reward_category_id
+  //   reward_category_name
+  //   photo_url
+  //
+  // Flutter only uploads the photo and displays the awarded values.
   Future<PhotoCheckInResult>
   checkInWithPhoto({
     required String tripId,
@@ -391,6 +414,8 @@ class OngoingTripService {
     required String fileExtension,
     String? itineraryItemId,
   }) async {
+    await _ensureFreshSession();
+
     final user =
         supabase.auth.currentUser;
 
@@ -434,17 +459,61 @@ class OngoingTripService {
       ext,
     );
 
-    await supabase.storage
-        .from('trip-checkins')
-        .uploadBinary(
-      storagePath,
-      photoBytes,
-      fileOptions: FileOptions(
-        upsert: false,
-        contentType:
-        contentType,
-      ),
-    );
+    try {
+      await supabase.storage
+          .from('trip-checkins')
+          .uploadBinary(
+        storagePath,
+        photoBytes,
+        fileOptions: FileOptions(
+          upsert: false,
+          contentType:
+          contentType,
+        ),
+      );
+    } on StorageException catch (e) {
+      final String message =
+      e.message.toLowerCase();
+
+      final bool looksLikeExpiredAuth =
+          e.statusCode == '403' ||
+              message.contains('unauthorized') ||
+              message.contains('exp') ||
+              message.contains('jwt');
+
+      if (!looksLikeExpiredAuth) {
+        rethrow;
+      }
+
+      // Force a real refresh before retrying once.
+      try {
+        final AuthResponse response =
+        await supabase.auth.refreshSession();
+
+        if (response.session == null) {
+          throw StateError(
+            'Your login session has expired. Please sign in again.',
+          );
+        }
+      } on AuthException catch (authError) {
+        throw StateError(
+          'Your login session has expired. Please sign in again. '
+              '(${authError.message})',
+        );
+      }
+
+      await supabase.storage
+          .from('trip-checkins')
+          .uploadBinary(
+        storagePath,
+        photoBytes,
+        fileOptions: FileOptions(
+          upsert: false,
+          contentType:
+          contentType,
+        ),
+      );
+    }
 
     final String photoUrl =
     supabase.storage
@@ -454,6 +523,11 @@ class OngoingTripService {
     );
 
     try {
+      // The upload can take time on mobile networks. Refresh again before
+      // the database RPC so a token that expired during the upload does not
+      // fail the reward/check-in transaction.
+      await _ensureFreshSession();
+
       final dynamic raw =
       await supabase.rpc(
         'create_photo_checkin_and_reward',
@@ -476,11 +550,17 @@ class OngoingTripService {
         },
       );
 
-      final map =
-      raw is Map
-          ? Map<String,
-          dynamic>.from(
-        raw,
+      dynamic rpcValue = raw;
+
+      if (rpcValue is List &&
+          rpcValue.isNotEmpty) {
+        rpcValue = rpcValue.first;
+      }
+
+      final Map<String, dynamic> map =
+      rpcValue is Map
+          ? Map<String, dynamic>.from(
+        rpcValue,
       )
           : <String, dynamic>{};
 
@@ -513,7 +593,18 @@ class OngoingTripService {
         ),
         alreadyCheckedIn:
         already,
-        photoUrl: photoUrl,
+        photoUrl:
+        (map['photo_url'] ?? photoUrl)
+            .toString(),
+        rewardCategoryName:
+        (map['reward_category_name'] ?? '')
+            .toString(),
+        rewardCategoryId:
+        map['reward_category_id'] == null
+            ? null
+            : _asInt(
+          map['reward_category_id'],
+        ),
       );
     } catch (e) {
       // Prevent orphaned storage objects if the DB transaction fails.
@@ -846,6 +937,8 @@ class OngoingTripService {
       String tripId, {
         String? reason,
       }) async {
+    await _ensureFreshSession();
+
     await supabase.rpc(
       'complete_ongoing_trip',
       params: {
@@ -862,6 +955,8 @@ class OngoingTripService {
     required String tripId,
     required String reason,
   }) async {
+    await _ensureFreshSession();
+
     final cleaned =
     reason.trim();
 
@@ -878,6 +973,75 @@ class OngoingTripService {
         'p_reason': cleaned,
       },
     );
+  }
+
+  // ============================================================
+  // AUTH SESSION
+  // ============================================================
+  //
+  // Supabase access tokens expire. Storage rejects an expired JWT with:
+  //   403 Unauthorized
+  //   "exp claim timestamp check failed"
+  //
+  // Refresh the session before protected operations. If the refresh token
+  // itself is no longer valid, return a clean login-required error instead
+  // of exposing a raw StorageException/PostgrestException to the UI.
+  // ============================================================
+
+  Future<void> _ensureFreshSession() async {
+    final Session? session =
+        supabase.auth.currentSession;
+
+    if (session == null) {
+      throw StateError(
+        'Your login session has expired. Please sign in again.',
+      );
+    }
+
+    try {
+      final int nowSeconds =
+          DateTime.now().millisecondsSinceEpoch ~/ 1000;
+
+      final int? expiresAt =
+          session.expiresAt;
+
+      // Force a refresh when:
+      // - expiresAt is unavailable, or
+      // - token is already expired, or
+      // - token will expire within the next 2 minutes.
+      //
+      // This avoids a token expiring during photo upload on a slower network.
+      final bool shouldRefresh =
+          expiresAt == null ||
+              expiresAt <= nowSeconds + 120;
+
+      if (!shouldRefresh) {
+        return;
+      }
+
+      final AuthResponse response =
+      await supabase.auth.refreshSession();
+
+      if (response.session == null) {
+        throw StateError(
+          'Your login session has expired. Please sign in again.',
+        );
+      }
+    } on AuthException catch (e) {
+      throw StateError(
+        'Your login session has expired. Please sign in again. '
+            '(${e.message})',
+      );
+    } catch (e) {
+      if (e is StateError) {
+        rethrow;
+      }
+
+      throw StateError(
+        'Unable to refresh your login session. '
+            'Please sign in again.',
+      );
+    }
   }
 
   // ============================================================

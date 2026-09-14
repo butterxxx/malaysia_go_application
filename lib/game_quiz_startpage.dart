@@ -230,7 +230,7 @@ class GameQuizStartPage extends StatelessWidget {
 
                       bottom:
                       screenHeight *
-                          0.018,
+                          0.013,
 
                       child:
                       GestureDetector(

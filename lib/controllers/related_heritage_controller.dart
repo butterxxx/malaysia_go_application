@@ -6,10 +6,8 @@ import '../services/recommendation_service.dart';
 class RelatedHeritageController extends ChangeNotifier {
   final RecommendationService _recommendationService;
 
-  RelatedHeritageController({
-    RecommendationService? recommendationService,
-  }) : _recommendationService =
-      recommendationService ?? RecommendationService();
+  RelatedHeritageController({RecommendationService? recommendationService})
+    : _recommendationService = recommendationService ?? RecommendationService();
 
   bool _isLoading = false;
 
@@ -37,9 +35,7 @@ class RelatedHeritageController extends ChangeNotifier {
       return List.unmodifiable(_recommendations);
     }
 
-    return List.unmodifiable(
-      _recommendations.take(3).toList(),
-    );
+    return List.unmodifiable(_recommendations.take(3).toList());
   }
 
   List<RelatedHeritageRecommendation> get moreHeritage {
@@ -47,14 +43,10 @@ class RelatedHeritageController extends ChangeNotifier {
       return [];
     }
 
-    return List.unmodifiable(
-      _recommendations.skip(3).take(2).toList(),
-    );
+    return List.unmodifiable(_recommendations.skip(3).take(2).toList());
   }
 
-  Future<void> loadRecommendations({
-    required String currentPlaceId,
-  }) async {
+  Future<void> loadRecommendations({required String currentPlaceId}) async {
     if (_isLoading) {
       return;
     }
@@ -67,18 +59,14 @@ class RelatedHeritageController extends ChangeNotifier {
     notifyListeners();
 
     try {
-      _recommendations =
-      await _recommendationService.getRecommendations(
+      _recommendations = await _recommendationService.getRecommendations(
         currentPlaceId: currentPlaceId,
         limit: 5,
       );
     } catch (e) {
-      debugPrint(
-        'Related heritage recommendation error: $e',
-      );
+      debugPrint('Related heritage recommendation error: $e');
 
-      _errorMessage =
-      'Unable to load related heritage recommendations.';
+      _errorMessage = 'Unable to load related heritage recommendations.';
     } finally {
       _isLoading = false;
 
@@ -93,9 +81,7 @@ class RelatedHeritageController extends ChangeNotifier {
       return;
     }
 
-    await loadRecommendations(
-      currentPlaceId: placeId,
-    );
+    await loadRecommendations(currentPlaceId: placeId);
   }
 
   void clear() {

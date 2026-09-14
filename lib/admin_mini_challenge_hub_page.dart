@@ -175,88 +175,58 @@ class AdminMiniChallengeHubPage extends StatelessWidget {
   Widget _buildIntroCard() {
     return Container(
       width: double.infinity,
-      padding:
-      const EdgeInsets.fromLTRB(
-        18,
-        18,
-        18,
-        18,
+      padding: const EdgeInsets.fromLTRB(
+        16,
+        14,
+        16,
+        14,
       ),
       decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius:
-        BorderRadius.circular(24),
+        color: const Color(0xFFF1F6FF),
+        borderRadius: BorderRadius.circular(18),
         border: Border.all(
-          color: _border,
+          color: const Color(0xFFD8E7FF),
         ),
-        boxShadow: const [
-          BoxShadow(
-            color: Color(
-              0x0D000000,
-            ),
-            blurRadius: 12,
-            offset: Offset(
-              0,
-              4,
-            ),
-          ),
-        ],
       ),
       child: Row(
-        crossAxisAlignment:
-        CrossAxisAlignment.center,
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
           Container(
-            width: 58,
-            height: 58,
-            decoration:
-            BoxDecoration(
-              color:
-              const Color(
-                0xFFEAF3FF,
-              ),
-              borderRadius:
-              BorderRadius.circular(
-                18,
-              ),
+            width: 46,
+            height: 46,
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(14),
             ),
             child: const Icon(
-              Icons
-                  .photo_camera_back_rounded,
+              Icons.admin_panel_settings_rounded,
               color: _blue,
-              size: 29,
+              size: 24,
             ),
           ),
-
-          const SizedBox(width: 14),
-
+          const SizedBox(width: 12),
           const Expanded(
             child: Column(
-              crossAxisAlignment:
-              CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Mini Challenge Control',
+                  'Mini Challenge Admin',
                   style: TextStyle(
-                    fontFamily:
-                    'Poppins',
+                    fontFamily: 'Poppins',
                     color: _navy,
-                    fontSize: 15,
-                    fontWeight:
-                    FontWeight.w800,
+                    fontSize: 14.5,
+                    fontWeight: FontWeight.w800,
                   ),
                 ),
-                SizedBox(height: 5),
+                SizedBox(height: 4),
                 Text(
-                  'Publish the active building-detail challenge and manage user attempts from one place.',
+                  'Choose an action below to manage challenges or review submissions.',
                   style: TextStyle(
-                    fontFamily:
-                    'Poppins',
+                    fontFamily: 'Poppins',
                     color: _grey,
-                    fontSize: 11.2,
-                    height: 1.45,
-                    fontWeight:
-                    FontWeight.w500,
+                    fontSize: 10.8,
+                    height: 1.4,
+                    fontWeight: FontWeight.w500,
                   ),
                 ),
               ],
@@ -363,187 +333,112 @@ class _AdminHubCard
       BuildContext context,
       ) {
     return Material(
-      color: Colors.white,
-      borderRadius:
-      BorderRadius.circular(24),
-      clipBehavior:
-      Clip.antiAlias,
+      color: Colors.transparent,
       child: InkWell(
         onTap: onTap,
-        child: Container(
+        borderRadius: BorderRadius.circular(22),
+        child: Ink(
           width: double.infinity,
-          padding:
-          const EdgeInsets.fromLTRB(
+          padding: const EdgeInsets.fromLTRB(
             16,
             16,
             14,
             16,
           ),
           decoration: BoxDecoration(
-            borderRadius:
-            BorderRadius.circular(
-              24,
-            ),
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(22),
             border: Border.all(
-              color:
-              const Color(
-                0xFFE5EAF2,
-              ),
+              color: iconColor.withValues(alpha: 0.22),
+              width: 1.4,
             ),
-            boxShadow: const [
+            boxShadow: [
               BoxShadow(
-                color:
-                Color(
-                  0x0D000000,
-                ),
-                blurRadius: 11,
-                offset:
-                Offset(
-                  0,
-                  4,
-                ),
+                color: iconColor.withValues(alpha: 0.08),
+                blurRadius: 14,
+                offset: const Offset(0, 6),
               ),
             ],
           ),
           child: Row(
-            crossAxisAlignment:
-            CrossAxisAlignment.center,
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               Container(
                 width: 54,
                 height: 54,
-                decoration:
-                BoxDecoration(
-                  color:
-                  iconBackground,
-                  borderRadius:
-                  BorderRadius
-                      .circular(
-                    17,
-                  ),
+                decoration: BoxDecoration(
+                  color: iconBackground,
+                  borderRadius: BorderRadius.circular(17),
                 ),
                 child: Icon(
                   icon,
-                  color:
-                  iconColor,
+                  color: iconColor,
                   size: 28,
                 ),
               ),
-
               const SizedBox(width: 13),
-
               Expanded(
                 child: Column(
-                  crossAxisAlignment:
-                  CrossAxisAlignment
-                      .start,
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
                       title,
-                      style:
-                      const TextStyle(
-                        fontFamily:
-                        'Poppins',
-                        color:
-                        _navy,
-                        fontSize:
-                        14.2,
-                        fontWeight:
-                        FontWeight
-                            .w800,
+                      style: const TextStyle(
+                        fontFamily: 'Poppins',
+                        color: _navy,
+                        fontSize: 14.2,
+                        fontWeight: FontWeight.w800,
                       ),
                     ),
-
-                    const SizedBox(
-                      height: 5,
-                    ),
-
+                    const SizedBox(height: 5),
                     Text(
                       subtitle,
-                      style:
-                      const TextStyle(
-                        fontFamily:
-                        'Poppins',
-                        color:
-                        _grey,
-                        fontSize:
-                        10.7,
-                        height:
-                        1.4,
-                        fontWeight:
-                        FontWeight
-                            .w500,
+                      style: const TextStyle(
+                        fontFamily: 'Poppins',
+                        color: _grey,
+                        fontSize: 10.7,
+                        height: 1.4,
+                        fontWeight: FontWeight.w500,
                       ),
                     ),
-
-                    const SizedBox(
-                      height: 10,
-                    ),
-
+                    const SizedBox(height: 10),
                     Container(
-                      padding:
-                      const EdgeInsets
-                          .symmetric(
-                        horizontal:
-                        9,
-                        vertical:
-                        5,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 9,
+                        vertical: 5,
                       ),
-                      decoration:
-                      BoxDecoration(
-                        color:
-                        badgeColor
-                            .withOpacity(
-                          0.10,
-                        ),
-                        borderRadius:
-                        BorderRadius
-                            .circular(
-                          999,
-                        ),
+                      decoration: BoxDecoration(
+                        color: badgeColor.withValues(alpha: 0.10),
+                        borderRadius: BorderRadius.circular(999),
                       ),
                       child: Text(
                         badgeText,
-                        style:
-                        TextStyle(
-                          fontFamily:
-                          'Poppins',
-                          color:
-                          badgeColor,
-                          fontSize:
-                          9.5,
-                          fontWeight:
-                          FontWeight
-                              .w700,
+                        style: TextStyle(
+                          fontFamily: 'Poppins',
+                          color: badgeColor,
+                          fontSize: 9.5,
+                          fontWeight: FontWeight.w700,
                         ),
                       ),
                     ),
                   ],
                 ),
               ),
-
               const SizedBox(width: 10),
-
               Container(
-                width: 34,
-                height: 34,
-                decoration:
-                const BoxDecoration(
-                  color:
-                  Color(
-                    0xFFF1F5FB,
+                width: 38,
+                height: 38,
+                decoration: BoxDecoration(
+                  color: iconColor.withValues(alpha: 0.10),
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                    color: iconColor.withValues(alpha: 0.18),
                   ),
-                  shape:
-                  BoxShape.circle,
                 ),
-                child: const Icon(
-                  Icons
-                      .chevron_right_rounded,
-                  color:
-                  Color(
-                    0xFF2E7CF6,
-                  ),
-                  size: 22,
+                child: Icon(
+                  Icons.chevron_right_rounded,
+                  color: iconColor,
+                  size: 23,
                 ),
               ),
             ],
@@ -552,4 +447,5 @@ class _AdminHubCard
       ),
     );
   }
+
 }

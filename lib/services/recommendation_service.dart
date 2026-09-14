@@ -7,7 +7,15 @@ import '../models/related_heritage_recommendation.dart';
 class RecommendationService {
   final SupabaseClient _supabase = Supabase.instance.client;
 
+  // Maximum distance allowed for recommendations.
   static const double maxRecommendationDistanceKm = 20.0;
+
+  // Minimum distance allowed for recommendations.
+  //
+  // Places closer than 0.05 km (50 metres)
+  // are treated as overlapping / duplicate locations
+  // and will not be recommended.
+  static const double minRecommendationDistanceKm = 0.05;
 
   // =========================================================
   // GET RELATED HERITAGE RECOMMENDATIONS
@@ -136,6 +144,8 @@ class RecommendationService {
     for (final place in candidatePlaces) {
       final String placeId = place['id'].toString();
 
+      // Extra protection:
+      // never recommend the current place itself.
       if (placeId == currentPlaceId) {
         continue;
       }
@@ -159,7 +169,33 @@ class RecommendationService {
         longitude,
       );
 
-      // Too far → do not recommend.
+      // -------------------------------------------------------
+      // FILTER OVERLAPPING / DUPLICATE LOCATIONS
+      //
+      // If another place has the same or almost the same
+      // latitude / longitude as the current landmark,
+      // the calculated distance will be extremely small.
+      //
+      // Example:
+      //
+      // Penang City Hall
+      // Penang Town Hall
+      //
+      // If both database records use the same coordinates,
+      // distance = 0.0 km.
+      //
+      // Anything below 0.05 km (50 metres) is treated
+      // as overlapping and excluded from recommendations.
+      // -------------------------------------------------------
+
+      if (distanceKm < minRecommendationDistanceKm) {
+        continue;
+      }
+
+      // -------------------------------------------------------
+      // FILTER PLACES THAT ARE TOO FAR
+      // -------------------------------------------------------
+
       if (distanceKm > maxRecommendationDistanceKm) {
         continue;
       }

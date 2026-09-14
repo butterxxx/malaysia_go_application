@@ -6,6 +6,7 @@ import 'community_management.dart';
 import 'views/travel_content_management.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'reports_menu_screen.dart';
+import 'admin_mini_challenge_hub_page.dart';
 
 class AdminHomePage extends StatefulWidget {
   const AdminHomePage({
@@ -422,6 +423,32 @@ class _AdminHomePageState extends State<AdminHomePage> {
 
               const SizedBox(
                 height: 14,
+              ),
+
+              // =================================================
+              // MINI CHALLENGE
+              // =================================================
+
+              _buildManagementTile(
+                icon: Icons.photo_camera_back_rounded,
+                title: 'Mini Challenge',
+                subtitle:
+                'Manage challenges and review user submissions',
+                iconBackground: const Color(0xFFFFF4E3),
+                iconColor: const Color(0xFFF09B24),
+                onTap: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (context) =>
+                      const AdminMiniChallengeHubPage(),
+                    ),
+                  );
+                },
+              ),
+
+              const SizedBox(
+                height: 12,
               ),
 
               // =================================================

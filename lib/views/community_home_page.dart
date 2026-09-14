@@ -6,6 +6,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:video_player/video_player.dart';
 
 import '../controllers/post_detail_controller.dart';
+import '../services/preference_service.dart';
 
 import '../widgets/bottom_navbar.dart';
 import 'create_post_page.dart';
@@ -1792,211 +1793,129 @@ class _CommunityHomePageState
   // =========================================================
 
   Widget _buildCreatePostBox() {
-    return Container(
-      width: double.infinity,
-
-      padding:
-      const EdgeInsets.fromLTRB(
-        12,
-        12,
-        12,
-        10,
-      ),
-
-      decoration:
-      _cardDecoration(),
-
-      child: Column(
-        children: [
-          Row(
-            children: [
-              const CircleAvatar(
-                radius: 20,
-
-                backgroundColor:
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: _openCreatePost,
+        borderRadius: BorderRadius.circular(
+          20,
+        ),
+        child: Ink(
+          width: double.infinity,
+          padding: const EdgeInsets.fromLTRB(
+            16,
+            15,
+            14,
+            15,
+          ),
+          decoration: BoxDecoration(
+            gradient: const LinearGradient(
+              begin: Alignment.centerLeft,
+              end: Alignment.centerRight,
+              colors: [
                 Color(
-                  0xFFEAF1FF,
+                  0xFFEAF3FF,
                 ),
-
-                backgroundImage:
-                AssetImage(
-                  'assets/images/glossy_tiger_explorer_mascot.png',
+                Color(
+                  0xFFF3F0FF,
                 ),
-              ),
-
-              const SizedBox(
-                width: 10,
-              ),
-
-              Expanded(
-                child: InkWell(
-                  onTap:
-                  _openCreatePost,
-
-                  child:
-                  const Padding(
-                    padding:
-                    EdgeInsets.symmetric(
-                      vertical:
-                      10,
-                    ),
-
-                    child: Text(
-                      "What's on your mind?",
-
-                      style:
-                      TextStyle(
-                        fontSize:
-                        12.5,
-
-                        color:
-                        Color(
-                          0xFF9AA2B8,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-
-          const Divider(
-            height: 18,
-            color:
-            Color(
-              0xFFE8ECF3,
+              ],
             ),
-          ),
-
-          Row(
-            children: [
-              _postOption(
-                Icons
-                    .image_outlined,
-                'Photo',
-                const Color(
-                  0xFF3AC569,
+            borderRadius: BorderRadius.circular(
+              20,
+            ),
+            border: Border.all(
+              color: const Color(
+                0xFFDDE7F6,
+              ),
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(
+                  alpha: 0.035,
                 ),
-              ),
-
-              const SizedBox(
-                width: 21,
-              ),
-
-              _postOption(
-                Icons
-                    .location_on_rounded,
-                'Location',
-                const Color(
-                  0xFF2196F3,
-                ),
-              ),
-
-              const SizedBox(
-                width: 21,
-              ),
-
-              _postOption(
-                Icons
-                    .tag_rounded,
-                'Tag',
-                const Color(
-                  0xFFFFA000,
-                ),
-              ),
-
-              const Spacer(),
-
-              SizedBox(
-                height: 34,
-
-                child:
-                ElevatedButton(
-                  onPressed:
-                  _openCreatePost,
-
-                  style:
-                  ElevatedButton
-                      .styleFrom(
-                    elevation: 0,
-
-                    backgroundColor:
-                    primaryBlue,
-
-                    foregroundColor:
-                    Colors.white,
-
-                    padding:
-                    const EdgeInsets
-                        .symmetric(
-                      horizontal:
-                      20,
-                    ),
-
-                    shape:
-                    RoundedRectangleBorder(
-                      borderRadius:
-                      BorderRadius.circular(
-                        18,
-                      ),
-                    ),
-                  ),
-
-                  child:
-                  const Text(
-                    'Post',
-
-                    style:
-                    TextStyle(
-                      fontSize:
-                      11,
-
-                      fontWeight:
-                      FontWeight
-                          .w700,
-                    ),
-                  ),
+                blurRadius: 12,
+                offset: const Offset(
+                  0,
+                  4,
                 ),
               ),
             ],
           ),
-        ],
+          child: Row(
+            children: [
+              Container(
+                width: 46,
+                height: 46,
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(
+                    15,
+                  ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: primaryBlue.withValues(
+                        alpha: 0.10,
+                      ),
+                      blurRadius: 10,
+                      offset: const Offset(
+                        0,
+                        3,
+                      ),
+                    ),
+                  ],
+                ),
+                child: const Icon(
+                  Icons.add_rounded,
+                  color: primaryBlue,
+                  size: 28,
+                ),
+              ),
+
+              const SizedBox(
+                width: 13,
+              ),
+
+              const Expanded(
+                child: Column(
+                  crossAxisAlignment:
+                  CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Create New Post',
+                      style: TextStyle(
+                        color: navy,
+                        fontSize: 14,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+
+                    SizedBox(
+                      height: 4,
+                    ),
+
+                    Text(
+                      'Share your travel moments with the community',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: textGrey,
+                        fontSize: 10.5,
+                        height: 1.3,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+
+            ],
+          ),
+        ),
       ),
     );
   }
 
-  Widget _postOption(
-      IconData icon,
-      String label,
-      Color color,
-      ) {
-    return Row(
-      children: [
-        Icon(
-          icon,
-          size: 18,
-          color: color,
-        ),
-
-        const SizedBox(
-          width: 4,
-        ),
-
-        Text(
-          label,
-
-          style:
-          const TextStyle(
-            fontSize: 10,
-            fontWeight:
-            FontWeight.w600,
-            color: navy,
-          ),
-        ),
-      ],
-    );
-  }
 
   // =========================================================
   // TABS
@@ -2662,20 +2581,10 @@ class _CommunityHomePageState
 
                   onLike:
                       () async {
-                    await _toggleLike(
+                    await _toggleLikeOptimistically(
+                      post,
                       postId,
                     );
-
-                    if (!mounted) {
-                      return;
-                    }
-
-                    setState(() {
-                      _searchPostsFuture =
-                          _searchPostsByTitle(
-                            _searchKeyword,
-                          );
-                    });
                   },
 
                   onTap:
@@ -2898,11 +2807,10 @@ class _CommunityHomePageState
               isOwnPost,
 
               onLike: () async {
-                await _toggleLike(
+                await _toggleLikeOptimistically(
+                  post,
                   postId,
                 );
-
-                await _refreshPage();
               },
 
               onTap: () async {
@@ -3011,9 +2919,25 @@ class _CommunityHomePageState
         user.id,
       );
 
-      _sortPostsBySelectedFilter(
-        posts,
-      );
+      // Personalise the For You feed using the current user's
+      // existing PreferenceService profile. No post category column
+      // is required: we score each post from its title, content and
+      // location name using the same six preference categories.
+      final UserPreferenceProfile preferenceProfile =
+      await PreferenceService.getCurrentUserPreference();
+
+      if (preferenceProfile.hasHistory) {
+        _sortForYouPostsByPreference(
+          posts,
+          preferenceProfile,
+        );
+      } else {
+        // New user / no preference history:
+        // keep the normal public feed instead of showing an empty feed.
+        _sortPostsBySelectedFilter(
+          posts,
+        );
+      }
 
       return posts;
     }
@@ -3414,6 +3338,204 @@ class _CommunityHomePageState
 
 
   // =========================================================
+  // FOR YOU - PREFERENCE-BASED RECOMMENDATION
+  // =========================================================
+
+  /// Ranks public posts for the current user without requiring a
+  /// category column in the posts table.
+  ///
+  /// Preference score is the primary ranking signal. The existing
+  /// filter (All / Most Like / Latest) is only used as a tie-breaker
+  /// so the For You tab remains personalised.
+  void _sortForYouPostsByPreference(
+      List<Map<String, dynamic>> posts,
+      UserPreferenceProfile profile,
+      ) {
+    posts.sort(
+          (a, b) {
+        final double aPreferenceScore =
+        _getPostPreferenceScore(
+          a,
+          profile,
+        );
+
+        final double bPreferenceScore =
+        _getPostPreferenceScore(
+          b,
+          profile,
+        );
+
+        final int preferenceCompare =
+        bPreferenceScore.compareTo(
+          aPreferenceScore,
+        );
+
+        if (preferenceCompare != 0) {
+          return preferenceCompare;
+        }
+
+        // Same preference score: respect the user's selected filter.
+        if (selectedFilter == 'Most Like') {
+          final int likeCompare =
+          _getPostLikeCount(b).compareTo(
+            _getPostLikeCount(a),
+          );
+
+          if (likeCompare != 0) {
+            return likeCompare;
+          }
+        }
+
+        // "Latest" and the default "All" both use newer posts first
+        // when the recommendation score is tied.
+        return _getPostCreatedAt(b).compareTo(
+          _getPostCreatedAt(a),
+        );
+      },
+    );
+  }
+
+  /// Calculates how strongly a post matches the user's existing
+  /// PreferenceService profile.
+  ///
+  /// A post may match more than one category. The saved preference
+  /// score for every matched category contributes to the final score.
+  double _getPostPreferenceScore(
+      Map<String, dynamic> post,
+      UserPreferenceProfile profile,
+      ) {
+    final String searchableText = [
+      post['title'],
+      post['content'],
+      post['location_name'],
+    ]
+        .whereType<String>()
+        .join(' ')
+        .toLowerCase();
+
+    if (searchableText.trim().isEmpty) {
+      return 0.0;
+    }
+
+    double score = 0.0;
+
+    for (final MapEntry<String, double> entry
+    in profile.scores.entries) {
+      if (_postTextMatchesPreference(
+        searchableText,
+        entry.key,
+      )) {
+        score += entry.value;
+      }
+    }
+
+    return score;
+  }
+
+  bool _postTextMatchesPreference(
+      String text,
+      String category,
+      ) {
+    final List<String> keywords;
+
+    switch (category) {
+      case 'Heritage':
+        keywords = const [
+          'heritage',
+          'historic',
+          'historical',
+          'history',
+          'museum',
+          'temple',
+          'mosque',
+          'church',
+          'monument',
+          'culture',
+          'cultural',
+          'traditional',
+          'tradition',
+          'market',
+          'attraction',
+        ];
+        break;
+
+      case 'Festivals':
+        keywords = const [
+          'festival',
+          'celebration',
+          'celebrate',
+          'parade',
+          'carnival',
+          'festive',
+        ];
+        break;
+
+      case 'Arts':
+        keywords = const [
+          'art',
+          'arts',
+          'gallery',
+          'exhibition',
+          'painting',
+          'craft',
+          'creative',
+          'mural',
+        ];
+        break;
+
+      case 'Workshops':
+        keywords = const [
+          'workshop',
+          'workshops',
+          'hands-on',
+          'hands on',
+          'class',
+          'experience',
+          'experiences',
+          'learn',
+        ];
+        break;
+
+      case 'Performances':
+        keywords = const [
+          'performance',
+          'performances',
+          'show',
+          'music',
+          'concert',
+          'theatre',
+          'theater',
+          'dance',
+          'stage',
+        ];
+        break;
+
+      case 'Sports':
+        keywords = const [
+          'sport',
+          'sports',
+          'activity',
+          'activities',
+          'adventure',
+          'hiking',
+          'cycling',
+          'running',
+          'kayak',
+          'kayaking',
+          'climbing',
+        ];
+        break;
+
+      default:
+        return false;
+    }
+
+    return keywords.any(
+          (keyword) => text.contains(keyword),
+    );
+  }
+
+  // =========================================================
   // FILTER / SORT POSTS
   // =========================================================
 
@@ -3538,6 +3660,64 @@ class _CommunityHomePageState
   // =========================================================
   // LIKE
   // =========================================================
+
+  Future<void> _toggleLikeOptimistically(
+      Map<String, dynamic> post,
+      String postId,
+      ) async {
+    final bool wasLiked =
+        post['is_liked_by_me'] == true;
+
+    final int oldLikeCount =
+    _getPostLikeCount(post);
+
+    final int newLikeCount =
+    wasLiked
+        ? (oldLikeCount > 0
+        ? oldLikeCount - 1
+        : 0)
+        : oldLikeCount + 1;
+
+    // Update the UI immediately so the user gets instant feedback.
+    setState(() {
+      post['is_liked_by_me'] =
+      !wasLiked;
+
+      post['post_likes'] = [
+        {
+          'count': newLikeCount,
+        },
+      ];
+    });
+
+    try {
+      // Sync the optimistic change with Supabase.
+      await _toggleLike(
+        postId,
+      );
+    } catch (error) {
+      if (!mounted) {
+        return;
+      }
+
+      // If the backend update fails, restore the previous UI state.
+      setState(() {
+        post['is_liked_by_me'] =
+            wasLiked;
+
+        post['post_likes'] = [
+          {
+            'count': oldLikeCount,
+          },
+        ];
+      });
+
+      _showCommunityMessage(
+        'Unable to update like. Please try again.',
+        isError: true,
+      );
+    }
+  }
 
   Future<void> _toggleLike(
       String postId,

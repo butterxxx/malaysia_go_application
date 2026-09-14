@@ -32,6 +32,9 @@ class KyEventModel {
   final bool dateAdjusted;
   final bool active;
 
+  // Controls whether the Review section is shown on Event Details.
+  final bool reviewable;
+
   const KyEventModel({
     required this.id,
     required this.title,
@@ -54,11 +57,14 @@ class KyEventModel {
     required this.sourceName,
     required this.dateAdjusted,
     required this.active,
+
+    // Default keeps any older manual KyEventModel(...) usages working.
+    this.reviewable = false,
   });
 
   factory KyEventModel.fromMap(
-    Map<String, dynamic> map,
-  ) {
+      Map<String, dynamic> map,
+      ) {
     return KyEventModel(
       id: map['id']?.toString() ?? '',
 
@@ -115,10 +121,13 @@ class KyEventModel {
       ),
 
       dateAdjusted:
-          map['date_adjusted'] == true,
+      map['date_adjusted'] == true,
 
       active:
-          map['active'] != false,
+      map['active'] != false,
+
+      reviewable:
+      map['reviewable'] == true,
     );
   }
 
@@ -127,14 +136,14 @@ class KyEventModel {
   // ============================================================
 
   static DateTime? _parseDateTime(
-    dynamic value,
-  ) {
+      dynamic value,
+      ) {
     if (value == null) {
       return null;
     }
 
     final String text =
-        value.toString().trim();
+    value.toString().trim();
 
     if (text.isEmpty) {
       return null;
@@ -150,8 +159,8 @@ class KyEventModel {
   // ============================================================
 
   static double _toDouble(
-    dynamic value,
-  ) {
+      dynamic value,
+      ) {
     if (value == null) {
       return 0;
     }
@@ -161,8 +170,8 @@ class KyEventModel {
     }
 
     return double.tryParse(
-          value.toString(),
-        ) ??
+      value.toString(),
+    ) ??
         0;
   }
 
@@ -171,14 +180,14 @@ class KyEventModel {
   // ============================================================
 
   static String? _nullableString(
-    dynamic value,
-  ) {
+      dynamic value,
+      ) {
     if (value == null) {
       return null;
     }
 
     final String text =
-        value.toString().trim();
+    value.toString().trim();
 
     if (text.isEmpty) {
       return null;
@@ -192,8 +201,8 @@ class KyEventModel {
   // ============================================================
 
   static Color _parseColor(
-    String? hex,
-  ) {
+      String? hex,
+      ) {
     if (hex == null ||
         hex.trim().isEmpty) {
       return const Color(
@@ -202,19 +211,19 @@ class KyEventModel {
     }
 
     String value =
-        hex
-            .trim()
-            .replaceAll(
-              '#',
-              '',
-            );
+    hex
+        .trim()
+        .replaceAll(
+      '#',
+      '',
+    );
 
     if (value.length == 6) {
       value = 'FF$value';
     }
 
     final int? colorValue =
-        int.tryParse(
+    int.tryParse(
       value,
       radix: 16,
     );
@@ -235,8 +244,8 @@ class KyEventModel {
   // ============================================================
 
   static IconData _parseIcon(
-    String? name,
-  ) {
+      String? name,
+      ) {
     switch (name) {
       case 'celebration':
         return Icons.celebration_rounded;

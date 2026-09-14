@@ -11,54 +11,41 @@ import '../../services/itinerary_planner_service.dart';
 import 'ai_itinerary_page.dart';
 
 class CreateNewTripPage extends StatefulWidget {
-  const CreateNewTripPage({
-    super.key,
-  });
+  const CreateNewTripPage({super.key});
 
   @override
-  State<CreateNewTripPage> createState() =>
-      _CreateNewTripPageState();
+  State<CreateNewTripPage> createState() => _CreateNewTripPageState();
 }
 
-class _CreateNewTripPageState
-    extends State<CreateNewTripPage> {
+class _CreateNewTripPageState extends State<CreateNewTripPage> {
   // ============================================================
   // COLORS
   // ============================================================
 
-  static const Color darkBlue =
-  Color(0xFF07195B);
+  static const Color darkBlue = Color(0xFF07195B);
 
-  static const Color primaryBlue =
-  Color(0xFF1478F2);
+  static const Color primaryBlue = Color(0xFF1478F2);
 
-  static const Color textGrey =
-  Color(0xFF7180A2);
+  static const Color textGrey = Color(0xFF7180A2);
 
-  static const Color lightBorder =
-  Color(0xFFE3E9F2);
+  static const Color lightBorder = Color(0xFFE3E9F2);
 
   // ============================================================
   // SERVICES
   // ============================================================
 
-  final ItineraryPlannerService
-  itineraryPlannerService =
-  ItineraryPlannerService();
+  final ItineraryPlannerService itineraryPlannerService =
+      ItineraryPlannerService();
 
-  final SupabaseClient supabase =
-      Supabase.instance.client;
+  final SupabaseClient supabase = Supabase.instance.client;
 
   // ============================================================
   // DESTINATION
   // ============================================================
 
-  final TextEditingController
-  destinationController =
-  TextEditingController();
+  final TextEditingController destinationController = TextEditingController();
 
-  final FocusNode destinationFocusNode =
-  FocusNode();
+  final FocusNode destinationFocusNode = FocusNode();
 
   Timer? _searchDebounce;
 
@@ -67,8 +54,7 @@ class _CreateNewTripPageState
   int _destinationSearchRequestId = 0;
 
   // Avoid spending another API request on the same query.
-  final Map<String, List<Map<String, dynamic>>>
-  _destinationSearchCache = {};
+  final Map<String, List<Map<String, dynamic>>> _destinationSearchCache = {};
 
   bool isSearchingDestination = false;
 
@@ -88,11 +74,9 @@ class _CreateNewTripPageState
 
   double? selectedLongitude;
 
-  List<Map<String, dynamic>>
-  destinationSuggestions = [];
+  List<Map<String, dynamic>> destinationSuggestions = [];
 
-  String get _geoapifyApiKey =>
-      dotenv.env['GEOAPIFY_API_KEY']?.trim() ?? '';
+  String get _geoapifyApiKey => dotenv.env['GEOAPIFY_API_KEY']?.trim() ?? '';
 
   // ============================================================
   // INTERESTS
@@ -112,24 +96,17 @@ class _CreateNewTripPageState
   bool isRefreshingInterests = false;
   String? interestLoadError;
 
-  final Set<String> selectedInterests =
-  {};
+  final Set<String> selectedInterests = {};
 
   // ============================================================
   // BUDGET
   // ============================================================
 
-  static const double minimumBudget =
-  0;
+  static const double minimumBudget = 0;
 
-  static const double maximumBudget =
-  5000;
+  static const double maximumBudget = 5000;
 
-  RangeValues budgetRange =
-  const RangeValues(
-    300,
-    1500,
-  );
+  RangeValues budgetRange = const RangeValues(300, 1500);
 
   // ============================================================
   // DURATION
@@ -160,10 +137,10 @@ class _CreateNewTripPageState
   String? destinationAreaLoadError;
 
   bool get _isPenangDestination {
-    final String normalizedState =
-    (selectedState ?? '').trim().toLowerCase();
-    final String normalizedDestination =
-    (selectedDestination ?? '').trim().toLowerCase();
+    final String normalizedState = (selectedState ?? '').trim().toLowerCase();
+    final String normalizedDestination = (selectedDestination ?? '')
+        .trim()
+        .toLowerCase();
 
     return normalizedState == 'penang' ||
         normalizedState == 'pulau pinang' ||
@@ -208,12 +185,7 @@ class _CreateNewTripPageState
   // TRAVEL STYLE
   // ============================================================
 
-  final List<String> travelStyles = [
-    'Solo',
-    'Couple',
-    'Family',
-    'Friends',
-  ];
+  final List<String> travelStyles = ['Solo', 'Couple', 'Family', 'Friends'];
 
   String? selectedTravelStyle;
 
@@ -261,7 +233,7 @@ class _CreateNewTripPageState
       setState(() {
         showDestinationSuggestions =
             destinationFocusNode.hasFocus &&
-                destinationController.text.trim().length >= 2;
+            destinationController.text.trim().length >= 2;
       });
     });
 
@@ -291,27 +263,16 @@ class _CreateNewTripPageState
 
       final response = await supabase
           .from('interest_categories')
-          .select(
-        'id, name, code, icon_name, parent_category_id, is_active',
-      )
+          .select('id, name, code, icon_name, parent_category_id, is_active')
           .eq('is_active', true)
-          .filter(
-        'parent_category_id',
-        'is',
-        null,
-      )
+          .filter('parent_category_id', 'is', null)
           .order('id', ascending: true)
-          .timeout(
-        const Duration(seconds: 5),
-      );
+          .timeout(const Duration(seconds: 5));
 
-      final rows =
-      List<Map<String, dynamic>>.from(response);
+      final rows = List<Map<String, dynamic>>.from(response);
 
       final loaded = rows
-          .map(
-            (row) => row['name']?.toString().trim() ?? '',
-      )
+          .map((row) => row['name']?.toString().trim() ?? '')
           .where((name) => name.isNotEmpty)
           .toList();
 
@@ -329,13 +290,13 @@ class _CreateNewTripPageState
       } else {
         setState(() {
           interestLoadError =
-          'No active parent interest categories were returned.';
+              'No active parent interest categories were returned.';
         });
       }
     } on TimeoutException catch (_) {
       debugPrint(
         'Interest category loading timed out after 5 seconds. '
-            'Using local fallback categories.',
+        'Using local fallback categories.',
       );
 
       if (!mounted) {
@@ -344,7 +305,7 @@ class _CreateNewTripPageState
 
       setState(() {
         interestLoadError =
-        'Could not refresh interests. Using cached categories.';
+            'Could not refresh interests. Using cached categories.';
       });
     } catch (e, stackTrace) {
       debugPrint('LOAD INTEREST CATEGORIES ERROR = $e');
@@ -356,7 +317,7 @@ class _CreateNewTripPageState
 
       setState(() {
         interestLoadError =
-        'Could not refresh interests. Using cached categories.';
+            'Could not refresh interests. Using cached categories.';
       });
     } finally {
       if (mounted) {
@@ -387,12 +348,9 @@ class _CreateNewTripPageState
   // ============================================================
 
   @override
-  Widget build(
-      BuildContext context,
-      ) {
+  Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor:
-      Colors.white,
+      backgroundColor: Colors.white,
 
       body: SafeArea(
         bottom: false,
@@ -400,10 +358,8 @@ class _CreateNewTripPageState
         child: Column(
           children: [
             Expanded(
-              child:
-              SingleChildScrollView(
-                physics:
-                const BouncingScrollPhysics(),
+              child: SingleChildScrollView(
+                physics: const BouncingScrollPhysics(),
 
                 child: Column(
                   children: [
@@ -411,14 +367,9 @@ class _CreateNewTripPageState
 
                     // Only card moves upward.
                     Transform.translate(
-                      offset:
-                      const Offset(
-                        0,
-                        -115,
-                      ),
+                      offset: const Offset(0, -115),
 
-                      child:
-                      _buildPreferenceCard(),
+                      child: _buildPreferenceCard(),
                     ),
                   ],
                 ),
@@ -438,93 +389,58 @@ class _CreateNewTripPageState
 
   Widget _buildHeader() {
     return SizedBox(
-      width:
-      double.infinity,
+      width: double.infinity,
 
-      height:
-      385,
+      height: 385,
 
       child: Stack(
-        clipBehavior:
-        Clip.none,
+        clipBehavior: Clip.none,
 
         children: [
           // ======================================================
           // TIGER + BACKGROUND
           // ======================================================
-
           Positioned.fill(
             child: Image.asset(
               'assets/images/itenerary_tiger.png',
 
-              fit:
-              BoxFit.cover,
+              fit: BoxFit.cover,
 
-              alignment:
-              Alignment.center,
+              alignment: Alignment.center,
             ),
           ),
 
           // ======================================================
           // BACK
           // ======================================================
-
-          Positioned(
-            left:
-            20,
-
-            top:
-            18,
-
-            child:
-            _buildBackButton(),
-          ),
+          Positioned(left: 20, top: 18, child: _buildBackButton()),
 
           // ======================================================
           // STEP
           // ======================================================
-
-          Positioned(
-            right:
-            20,
-
-            top:
-            18,
-
-            child:
-            _buildStepIndicator(),
-          ),
+          Positioned(right: 20, top: 18, child: _buildStepIndicator()),
 
           // ======================================================
           // TITLE
           // ======================================================
-
           const Positioned(
-            left:
-            28,
+            left: 28,
 
-            top:
-            125,
+            top: 125,
 
             child: Text(
               'Create New Trip',
 
-              style:
-              TextStyle(
-                fontSize:
-                29,
+              style: TextStyle(
+                fontSize: 29,
 
-                height:
-                1,
+                height: 1,
 
-                fontWeight:
-                FontWeight.w900,
+                fontWeight: FontWeight.w900,
 
-                letterSpacing:
-                -0.7,
+                letterSpacing: -0.7,
 
-                color:
-                darkBlue,
+                color: darkBlue,
               ),
             ),
           ),
@@ -532,27 +448,20 @@ class _CreateNewTripPageState
           // ======================================================
           // SUBTITLE
           // ======================================================
-
           const Positioned(
-            left:
-            29,
+            left: 29,
 
-            top:
-            169,
+            top: 169,
 
             child: Text(
               'Tell us your travel preferences',
 
-              style:
-              TextStyle(
-                fontSize:
-                15,
+              style: TextStyle(
+                fontSize: 15,
 
-                fontWeight:
-                FontWeight.w500,
+                fontWeight: FontWeight.w500,
 
-                color:
-                textGrey,
+                color: textGrey,
               ),
             ),
           ),
@@ -567,48 +476,27 @@ class _CreateNewTripPageState
 
   Widget _buildBackButton() {
     return Material(
-      color:
-      Colors.white,
+      color: Colors.white,
 
-      elevation:
-      3,
+      elevation: 3,
 
-      shadowColor:
-      Colors.black.withOpacity(
-        0.12,
-      ),
+      shadowColor: Colors.black.withOpacity(0.12),
 
-      shape:
-      const CircleBorder(),
+      shape: const CircleBorder(),
 
       child: InkWell(
-        customBorder:
-        const CircleBorder(),
+        customBorder: const CircleBorder(),
 
         onTap: () {
-          Navigator.maybePop(
-            context,
-          );
+          Navigator.maybePop(context);
         },
 
-        child:
-        const SizedBox(
-          width:
-          48,
+        child: const SizedBox(
+          width: 48,
 
-          height:
-          48,
+          height: 48,
 
-          child: Icon(
-            Icons
-                .arrow_back_rounded,
-
-            color:
-            darkBlue,
-
-            size:
-            27,
-          ),
+          child: Icon(Icons.arrow_back_rounded, color: darkBlue, size: 27),
         ),
       ),
     );
@@ -620,125 +508,64 @@ class _CreateNewTripPageState
 
   Widget _buildStepIndicator() {
     return Column(
-      crossAxisAlignment:
-      CrossAxisAlignment.end,
+      crossAxisAlignment: CrossAxisAlignment.end,
 
       children: [
         Container(
-          height:
-          42,
+          height: 42,
 
-          padding:
-          const EdgeInsets.symmetric(
-            horizontal:
-            14,
+          padding: const EdgeInsets.symmetric(horizontal: 14),
+
+          decoration: BoxDecoration(
+            color: Colors.white.withOpacity(0.96),
+
+            borderRadius: BorderRadius.circular(24),
+
+            border: Border.all(color: const Color(0xFFE4EAF3)),
           ),
 
-          decoration:
-          BoxDecoration(
-            color:
-            Colors.white.withOpacity(
-              0.96,
-            ),
-
-            borderRadius:
-            BorderRadius.circular(
-              24,
-            ),
-
-            border:
-            Border.all(
-              color:
-              const Color(
-                0xFFE4EAF3,
-              ),
-            ),
-          ),
-
-          child:
-          const Row(
-            mainAxisSize:
-            MainAxisSize.min,
+          child: const Row(
+            mainAxisSize: MainAxisSize.min,
 
             children: [
-              Text(
-                '✨',
+              Text('✨', style: TextStyle(fontSize: 15)),
 
-                style:
-                TextStyle(
-                  fontSize:
-                  15,
-                ),
-              ),
-
-              SizedBox(
-                width:
-                6,
-              ),
+              SizedBox(width: 6),
 
               Text(
                 'Step 1 of 2',
 
-                style:
-                TextStyle(
-                  color:
-                  primaryBlue,
+                style: TextStyle(
+                  color: primaryBlue,
 
-                  fontSize:
-                  13,
+                  fontSize: 13,
 
-                  fontWeight:
-                  FontWeight.w700,
+                  fontWeight: FontWeight.w700,
                 ),
               ),
             ],
           ),
         ),
 
-        const SizedBox(
-          height:
-          10,
-        ),
+        const SizedBox(height: 10),
 
         const Row(
-          mainAxisSize:
-          MainAxisSize.min,
+          mainAxisSize: MainAxisSize.min,
 
           children: [
-            _ProgressSegment(
-              active:
-              true,
-            ),
+            _ProgressSegment(active: true),
 
-            SizedBox(
-              width:
-              4,
-            ),
+            SizedBox(width: 4),
 
-            _ProgressSegment(
-              active:
-              true,
-            ),
+            _ProgressSegment(active: true),
 
-            SizedBox(
-              width:
-              4,
-            ),
+            SizedBox(width: 4),
 
-            _ProgressSegment(
-              active:
-              false,
-            ),
+            _ProgressSegment(active: false),
 
-            SizedBox(
-              width:
-              4,
-            ),
+            SizedBox(width: 4),
 
-            _ProgressSegment(
-              active:
-              false,
-            ),
+            _ProgressSegment(active: false),
           ],
         ),
       ],
@@ -751,98 +578,55 @@ class _CreateNewTripPageState
 
   Widget _buildPreferenceCard() {
     return Container(
-      width:
-      double.infinity,
+      width: double.infinity,
 
-      margin:
-      const EdgeInsets.symmetric(
-        horizontal:
-        18,
-      ),
+      margin: const EdgeInsets.symmetric(horizontal: 18),
 
-      padding:
-      const EdgeInsets.fromLTRB(
-        18,
-        20,
-        18,
-        18,
-      ),
+      padding: const EdgeInsets.fromLTRB(18, 20, 18, 18),
 
-      decoration:
-      BoxDecoration(
-        color:
-        Colors.white,
+      decoration: BoxDecoration(
+        color: Colors.white,
 
-        borderRadius:
-        BorderRadius.circular(
-          27,
-        ),
+        borderRadius: BorderRadius.circular(27),
 
         boxShadow: [
           BoxShadow(
-            color:
-            Colors.black.withOpacity(
-              0.08,
-            ),
+            color: Colors.black.withOpacity(0.08),
 
-            blurRadius:
-            20,
+            blurRadius: 20,
 
-            offset:
-            const Offset(
-              0,
-              5,
-            ),
+            offset: const Offset(0, 5),
           ),
         ],
       ),
 
       child: Column(
-        crossAxisAlignment:
-        CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.start,
 
         children: [
           // ======================================================
           // DESTINATION
           // ======================================================
-
           _sectionHeader(
-            number:
-            '1.',
+            number: '1.',
 
-            title:
-            'Destination',
+            title: 'Destination',
 
-            icon:
-            Icons.location_on_rounded,
+            icon: Icons.location_on_rounded,
 
-            iconColor:
-            const Color(
-              0xFFFF4F85,
-            ),
+            iconColor: const Color(0xFFFF4F85),
 
-            backgroundColor:
-            const Color(
-              0xFFFFE7EF,
-            ),
+            backgroundColor: const Color(0xFFFFE7EF),
           ),
 
-          const SizedBox(
-            height:
-            13,
-          ),
+          const SizedBox(height: 13),
 
           _buildDestinationSearch(),
 
-          if (showDestinationSuggestions)
-            _buildDestinationSuggestions(),
+          if (showDestinationSuggestions) _buildDestinationSuggestions(),
 
-          if (selectedDestination !=
-              null) ...[
-            const SizedBox(
-              height:
-              10,
-            ),
+          if (selectedDestination != null) ...[
+            const SizedBox(height: 10),
 
             _buildSelectedDestination(),
           ],
@@ -868,37 +652,24 @@ class _CreateNewTripPageState
           // ======================================================
           // INTERESTS
           // ======================================================
-
           _sectionHeader(
-            number:
-            _isPenangDestination ? '3.' : '2.',
+            number: _isPenangDestination ? '3.' : '2.',
 
-            title:
-            'Interests',
+            title: 'Interests',
 
-            icon:
-            Icons.favorite_rounded,
+            icon: Icons.favorite_rounded,
 
-            iconColor:
-            const Color(
-              0xFF8656F5,
-            ),
+            iconColor: const Color(0xFF8656F5),
 
-            backgroundColor:
-            const Color(
-              0xFFF0E9FF,
-            ),
+            backgroundColor: const Color(0xFFF0E9FF),
           ),
 
-          const SizedBox(
-            height:
-            13,
-          ),
+          const SizedBox(height: 13),
 
           _buildInterestGrid(),
 
           if (selectedInterests.any(
-                (value) => value.trim().toLowerCase() == 'food',
+            (value) => value.trim().toLowerCase() == 'food',
           )) ...[
             const SizedBox(height: 14),
             _buildFoodPreference(),
@@ -909,32 +680,19 @@ class _CreateNewTripPageState
           // ======================================================
           // BUDGET
           // ======================================================
-
           _sectionHeader(
-            number:
-            _isPenangDestination ? '4.' : '3.',
+            number: _isPenangDestination ? '4.' : '3.',
 
-            title:
-            'Enter Budget Range (RM)',
+            title: 'Enter Budget Range (RM)',
 
-            icon:
-            Icons.account_balance_wallet_rounded,
+            icon: Icons.account_balance_wallet_rounded,
 
-            iconColor:
-            const Color(
-              0xFF25B83B,
-            ),
+            iconColor: const Color(0xFF25B83B),
 
-            backgroundColor:
-            const Color(
-              0xFFE5F8E5,
-            ),
+            backgroundColor: const Color(0xFFE5F8E5),
           ),
 
-          const SizedBox(
-            height:
-            15,
-          ),
+          const SizedBox(height: 15),
 
           _buildBudget(),
 
@@ -943,32 +701,19 @@ class _CreateNewTripPageState
           // ======================================================
           // DURATION
           // ======================================================
-
           _sectionHeader(
-            number:
-            _isPenangDestination ? '5.' : '4.',
+            number: _isPenangDestination ? '5.' : '4.',
 
-            title:
-            'Trip Duration',
+            title: 'Trip Duration',
 
-            icon:
-            Icons.calendar_month_rounded,
+            icon: Icons.calendar_month_rounded,
 
-            iconColor:
-            const Color(
-              0xFF1676F3,
-            ),
+            iconColor: const Color(0xFF1676F3),
 
-            backgroundColor:
-            const Color(
-              0xFFE3F0FF,
-            ),
+            backgroundColor: const Color(0xFFE3F0FF),
           ),
 
-          const SizedBox(
-            height:
-            13,
-          ),
+          const SizedBox(height: 13),
 
           _buildDuration(),
 
@@ -977,32 +722,19 @@ class _CreateNewTripPageState
           // ======================================================
           // START DATE
           // ======================================================
-
           _sectionHeader(
-            number:
-            _isPenangDestination ? '6.' : '5.',
+            number: _isPenangDestination ? '6.' : '5.',
 
-            title:
-            'Trip Start Date',
+            title: 'Trip Start Date',
 
-            icon:
-            Icons.event_available_rounded,
+            icon: Icons.event_available_rounded,
 
-            iconColor:
-            const Color(
-              0xFF13A67A,
-            ),
+            iconColor: const Color(0xFF13A67A),
 
-            backgroundColor:
-            const Color(
-              0xFFE6F8F2,
-            ),
+            backgroundColor: const Color(0xFFE6F8F2),
           ),
 
-          const SizedBox(
-            height:
-            13,
-          ),
+          const SizedBox(height: 13),
 
           _buildStartDatePicker(),
 
@@ -1011,7 +743,6 @@ class _CreateNewTripPageState
           // ======================================================
           // DAY PLANNING STYLE
           // ======================================================
-
           _sectionHeader(
             number: _isPenangDestination ? '7.' : '6.',
             title: 'Day Planning Style',
@@ -1041,32 +772,19 @@ class _CreateNewTripPageState
           // ======================================================
           // TRAVEL STYLE
           // ======================================================
-
           _sectionHeader(
-            number:
-            _isPenangDestination ? '8.' : '7.',
+            number: _isPenangDestination ? '8.' : '7.',
 
-            title:
-            'Travel Style',
+            title: 'Travel Style',
 
-            icon:
-            Icons.group_rounded,
+            icon: Icons.group_rounded,
 
-            iconColor:
-            const Color(
-              0xFFFF9B13,
-            ),
+            iconColor: const Color(0xFFFF9B13),
 
-            backgroundColor:
-            const Color(
-              0xFFFFF0D9,
-            ),
+            backgroundColor: const Color(0xFFFFF0D9),
           ),
 
-          const SizedBox(
-            height:
-            13,
-          ),
+          const SizedBox(height: 13),
 
           _buildTravelStyle(),
 
@@ -1075,7 +793,6 @@ class _CreateNewTripPageState
           // ======================================================
           // TRANSPORT PREFERENCE
           // ======================================================
-
           _sectionHeader(
             number: _isPenangDestination ? '9.' : '8.',
             title: 'Transport Preference',
@@ -1110,53 +827,31 @@ class _CreateNewTripPageState
     return Row(
       children: [
         Container(
-          width:
-          38,
+          width: 38,
 
-          height:
-          38,
+          height: 38,
 
-          decoration:
-          BoxDecoration(
-            color:
-            backgroundColor,
+          decoration: BoxDecoration(
+            color: backgroundColor,
 
-            borderRadius:
-            BorderRadius.circular(
-              12,
-            ),
+            borderRadius: BorderRadius.circular(12),
           ),
 
-          child: Icon(
-            icon,
-
-            color:
-            iconColor,
-
-            size:
-            22,
-          ),
+          child: Icon(icon, color: iconColor, size: 22),
         ),
 
-        const SizedBox(
-          width:
-          11,
-        ),
+        const SizedBox(width: 11),
 
         Expanded(
           child: Text(
             '$number $title',
 
-            style:
-            const TextStyle(
-              color:
-              darkBlue,
+            style: const TextStyle(
+              color: darkBlue,
 
-              fontSize:
-              16,
+              fontSize: 16,
 
-              fontWeight:
-              FontWeight.w800,
+              fontWeight: FontWeight.w800,
             ),
           ),
         ),
@@ -1170,117 +865,66 @@ class _CreateNewTripPageState
 
   Widget _buildDestinationSearch() {
     return Container(
-      height:
-      55,
+      height: 55,
 
-      decoration:
-      BoxDecoration(
-        color:
-        Colors.white,
+      decoration: BoxDecoration(
+        color: Colors.white,
 
-        borderRadius:
-        BorderRadius.circular(
-          17,
-        ),
+        borderRadius: BorderRadius.circular(17),
 
-        border:
-        Border.all(
-          color:
-          destinationFocusNode.hasFocus
-              ? primaryBlue
-              : lightBorder,
+        border: Border.all(
+          color: destinationFocusNode.hasFocus ? primaryBlue : lightBorder,
 
-          width:
-          destinationFocusNode.hasFocus
-              ? 1.4
-              : 1,
+          width: destinationFocusNode.hasFocus ? 1.4 : 1,
         ),
       ),
 
       child: TextField(
-        controller:
-        destinationController,
+        controller: destinationController,
 
-        focusNode:
-        destinationFocusNode,
+        focusNode: destinationFocusNode,
 
-        textInputAction:
-        TextInputAction.search,
+        textInputAction: TextInputAction.search,
 
-        textAlignVertical:
-        TextAlignVertical.center,
+        textAlignVertical: TextAlignVertical.center,
 
-        onChanged:
-        _onDestinationChanged,
+        onChanged: _onDestinationChanged,
 
-        style:
-        const TextStyle(
-          color:
-          Color(
-            0xFF222735,
-          ),
+        style: const TextStyle(
+          color: Color(0xFF222735),
 
-          fontSize:
-          14,
+          fontSize: 14,
 
-          fontWeight:
-          FontWeight.w500,
+          fontWeight: FontWeight.w500,
         ),
 
-        decoration:
-        InputDecoration(
-          border:
-          InputBorder.none,
+        decoration: InputDecoration(
+          border: InputBorder.none,
 
-          hintText:
-          'Search state or city...',
+          hintText: 'Search state or city...',
 
-          hintStyle:
-          const TextStyle(
-            color:
-            Color(
-              0xFF8A93AA,
-            ),
+          hintStyle: const TextStyle(color: Color(0xFF8A93AA), fontSize: 14),
 
-            fontSize:
-            14,
-          ),
-
-          prefixIcon:
-          const Icon(
+          prefixIcon: const Icon(
             Icons.search_rounded,
 
-            color:
-            Color(
-              0xFF8291B2,
-            ),
+            color: Color(0xFF8291B2),
 
-            size:
-            25,
+            size: 25,
           ),
 
-          suffixIcon:
-          destinationController
-              .text
-              .isNotEmpty
+          suffixIcon: destinationController.text.isNotEmpty
               ? IconButton(
-            onPressed:
-            _removeDestination,
+                  onPressed: _removeDestination,
 
-            icon:
-            const Icon(
-              Icons
-                  .close_rounded,
+                  icon: const Icon(
+                    Icons.close_rounded,
 
-              color:
-              Color(
-                0xFF313849,
-              ),
+                    color: Color(0xFF313849),
 
-              size:
-              21,
-            ),
-          )
+                    size: 21,
+                  ),
+                )
               : null,
         ),
       ),
@@ -1291,102 +935,68 @@ class _CreateNewTripPageState
   // DESTINATION INPUT CHANGE
   // ============================================================
 
-  void _onDestinationChanged(
-      String value,
-      ) {
-    final String query =
-    value.trim();
+  void _onDestinationChanged(String value) {
+    final String query = value.trim();
 
     _destinationSearchRequestId++;
 
     setState(() {
-      selectedDestination =
-      null;
+      selectedDestination = null;
 
-      selectedCity =
-      null;
+      selectedCity = null;
 
-      selectedState =
-      null;
+      selectedState = null;
 
-      selectedLatitude =
-      null;
+      selectedLatitude = null;
 
-      selectedLongitude =
-      null;
+      selectedLongitude = null;
 
-      destinationSearchError =
-      null;
+      destinationSearchError = null;
     });
 
     _searchDebounce?.cancel();
 
     if (query.length < 2) {
       setState(() {
-        destinationSuggestions =
-        [];
+        destinationSuggestions = [];
 
-        showDestinationSuggestions =
-        false;
+        showDestinationSuggestions = false;
 
-        isSearchingDestination =
-        false;
+        isSearchingDestination = false;
       });
 
       return;
     }
 
     setState(() {
-      showDestinationSuggestions =
-      true;
+      showDestinationSuggestions = true;
 
-      isSearchingDestination =
-      true;
+      isSearchingDestination = true;
     });
 
-    _searchDebounce =
-        Timer(
-          const Duration(
-            milliseconds:
-            550,
-          ),
-              () {
-            _searchMalaysiaLocations(
-              query,
-            );
-          },
-        );
+    _searchDebounce = Timer(const Duration(milliseconds: 550), () {
+      _searchMalaysiaLocations(query);
+    });
   }
 
   // ============================================================
   // ENGLISH MALAYSIA LOCATION
   // ============================================================
 
-  String _normalizeMalaysiaName(
-      String value,
-      ) {
-    final String key =
-    value
-        .trim()
-        .toLowerCase();
+  String _normalizeMalaysiaName(String value) {
+    final String key = value.trim().toLowerCase();
 
-    const Map<String, String>
-    replacements = {
-      'pulau pinang':
-      'Penang',
+    const Map<String, String> replacements = {
+      'pulau pinang': 'Penang',
 
-      'wilayah persekutuan kuala lumpur':
-      'Kuala Lumpur',
+      'wilayah persekutuan kuala lumpur': 'Kuala Lumpur',
 
-      'wilayah persekutuan putrajaya':
-      'Putrajaya',
+      'wilayah persekutuan putrajaya': 'Putrajaya',
 
-      'wilayah persekutuan labuan':
-      'Labuan',
+      'wilayah persekutuan labuan': 'Labuan',
     };
 
-    return replacements[key] ??
-        value.trim();
+    return replacements[key] ?? value.trim();
   }
 
   // ============================================================
@@ -1397,73 +1007,53 @@ class _CreateNewTripPageState
   // for Geoapify Places + Routing.
   // ============================================================
 
-  Future<void> _searchMalaysiaLocations(
-      String query,
-      ) async {
-    final String cleanQuery =
-    query.trim();
+  Future<void> _searchMalaysiaLocations(String query) async {
+    final String cleanQuery = query.trim();
 
     if (cleanQuery.length < 2) {
       return;
     }
 
-    final int requestId =
-    ++_destinationSearchRequestId;
+    final int requestId = ++_destinationSearchRequestId;
 
-    final String cacheKey =
-    cleanQuery.toLowerCase();
+    final String cacheKey = cleanQuery.toLowerCase();
 
     final List<Map<String, dynamic>>? cached =
-    _destinationSearchCache[cacheKey];
+        _destinationSearchCache[cacheKey];
 
     if (cached != null) {
-      if (!mounted ||
-          requestId != _destinationSearchRequestId) {
+      if (!mounted || requestId != _destinationSearchRequestId) {
         return;
       }
 
       setState(() {
-        destinationSuggestions =
-            cached
-                .map(
-                  (item) =>
-              Map<String, dynamic>.from(
-                item,
-              ),
-            )
-                .toList();
+        destinationSuggestions = cached
+            .map((item) => Map<String, dynamic>.from(item))
+            .toList();
 
-        destinationSearchError =
-        null;
+        destinationSearchError = null;
 
-        isSearchingDestination =
-        false;
+        isSearchingDestination = false;
 
-        showDestinationSuggestions =
-        true;
+        showDestinationSuggestions = true;
       });
 
       return;
     }
 
     if (_geoapifyApiKey.isEmpty) {
-      if (!mounted ||
-          requestId != _destinationSearchRequestId) {
+      if (!mounted || requestId != _destinationSearchRequestId) {
         return;
       }
 
       setState(() {
-        destinationSuggestions =
-        [];
+        destinationSuggestions = [];
 
-        destinationSearchError =
-        'Geoapify API key is missing from .env.';
+        destinationSearchError = 'Geoapify API key is missing from .env.';
 
-        isSearchingDestination =
-        false;
+        isSearchingDestination = false;
 
-        showDestinationSuggestions =
-        true;
+        showDestinationSuggestions = true;
       });
 
       debugPrint(
@@ -1474,334 +1064,202 @@ class _CreateNewTripPageState
     }
 
     try {
-      final Uri uri =
-      Uri.https(
+      final Uri uri = Uri.https(
         'api.geoapify.com',
         '/v1/geocode/autocomplete',
         {
-          'text':
-          cleanQuery,
+          'text': cleanQuery,
 
           // Includes cities, towns and administrative localities.
-          'type':
-          'locality',
+          'type': 'locality',
 
           // Malaysia only.
-          'filter':
-          'countrycode:my',
+          'filter': 'countrycode:my',
 
-          'lang':
-          'en',
+          'lang': 'en',
 
-          'limit':
-          '10',
+          'limit': '10',
 
-          'format':
-          'json',
+          'format': 'json',
 
-          'apiKey':
-          _geoapifyApiKey,
+          'apiKey': _geoapifyApiKey,
         },
       );
 
-      final http.Response response =
-      await http
-          .get(
-        uri,
-        headers: {
-          'Accept':
-          'application/json',
-        },
-      ).timeout(
-        const Duration(
-          seconds:
-          10,
-        ),
-      );
+      final http.Response response = await http
+          .get(uri, headers: {'Accept': 'application/json'})
+          .timeout(const Duration(seconds: 10));
 
-      debugPrint(
-        'GEOAPIFY DESTINATION STATUS = ${response.statusCode}',
-      );
+      debugPrint('GEOAPIFY DESTINATION STATUS = ${response.statusCode}');
 
       if (response.statusCode != 200) {
-        throw Exception(
-          'Destination search failed (${response.statusCode}).',
-        );
+        throw Exception('Destination search failed (${response.statusCode}).');
       }
 
-      final dynamic decoded =
-      jsonDecode(
-        response.body,
-      );
+      final dynamic decoded = jsonDecode(response.body);
 
       if (decoded is! Map<String, dynamic>) {
-        throw Exception(
-          'Invalid destination response.',
-        );
+        throw Exception('Invalid destination response.');
       }
 
-      final dynamic rawResults =
-      decoded['results'];
+      final dynamic rawResults = decoded['results'];
 
       if (rawResults is! List) {
-        throw Exception(
-          'Invalid destination results.',
-        );
+        throw Exception('Invalid destination results.');
       }
 
-      final Map<String, Map<String, dynamic>>
-      unique = {};
+      final Map<String, Map<String, dynamic>> unique = {};
 
-      for (final dynamic raw
-      in rawResults) {
+      for (final dynamic raw in rawResults) {
         if (raw is! Map) {
           continue;
         }
 
-        final Map<String, dynamic> result =
-        Map<String, dynamic>.from(
-          raw,
-        );
+        final Map<String, dynamic> result = Map<String, dynamic>.from(raw);
 
         final String countryCode =
-            result['country_code']
-                ?.toString()
-                .trim()
-                .toLowerCase() ??
-                '';
+            result['country_code']?.toString().trim().toLowerCase() ?? '';
 
-        if (countryCode.isNotEmpty &&
-            countryCode != 'my') {
+        if (countryCode.isNotEmpty && countryCode != 'my') {
           continue;
         }
 
-        final double? latitude =
-        _toNullableDouble(
-          result['lat'],
-        );
+        final double? latitude = _toNullableDouble(result['lat']);
 
-        final double? longitude =
-        _toNullableDouble(
-          result['lon'],
-        );
+        final double? longitude = _toNullableDouble(result['lon']);
 
-        if (latitude == null ||
-            longitude == null) {
+        if (latitude == null || longitude == null) {
           continue;
         }
 
         final String resultType =
-            result['result_type']
-                ?.toString()
-                .trim()
-                .toLowerCase() ??
-                '';
+            result['result_type']?.toString().trim().toLowerCase() ?? '';
 
         String city =
-        (
-            result['city'] ??
-                result['town'] ??
-                result['municipality'] ??
-                result['village'] ??
-                ''
-        )
-            .toString()
-            .trim();
+            (result['city'] ??
+                    result['town'] ??
+                    result['municipality'] ??
+                    result['village'] ??
+                    '')
+                .toString()
+                .trim();
 
-        String state =
-        (
-            result['state'] ??
-                ''
-        )
-            .toString()
-            .trim();
+        String state = (result['state'] ?? '').toString().trim();
 
-        String name =
-        (
-            result['name'] ??
-                ''
-        )
-            .toString()
-            .trim();
+        String name = (result['name'] ?? '').toString().trim();
 
-        city =
-            _normalizeMalaysiaName(
-              city,
-            );
+        city = _normalizeMalaysiaName(city);
 
-        state =
-            _normalizeMalaysiaName(
-              state,
-            );
+        state = _normalizeMalaysiaName(state);
 
-        name =
-            _normalizeMalaysiaName(
-              name,
-            );
+        name = _normalizeMalaysiaName(name);
 
         final bool isState =
             resultType == 'state' ||
-                (
-                    city.isEmpty &&
-                        state.isNotEmpty &&
-                        (
-                            name.isEmpty ||
-                                name.toLowerCase() ==
-                                    state.toLowerCase()
-                        )
-                );
+            (city.isEmpty &&
+                state.isNotEmpty &&
+                (name.isEmpty || name.toLowerCase() == state.toLowerCase()));
 
-        final bool isCity =
-            city.isNotEmpty &&
-                !isState;
+        final bool isCity = city.isNotEmpty && !isState;
 
-        String display =
-            '';
+        String display = '';
 
-        String type =
-            'Location';
+        String type = 'Location';
 
         if (isCity) {
-          if (state.isNotEmpty &&
-              city.toLowerCase() !=
-                  state.toLowerCase()) {
-            display =
-            '$city, $state';
+          if (state.isNotEmpty && city.toLowerCase() != state.toLowerCase()) {
+            display = '$city, $state';
           } else {
-            display =
-            '$city, Malaysia';
+            display = '$city, Malaysia';
           }
 
-          type =
-          'City';
+          type = 'City';
         } else if (state.isNotEmpty) {
-          display =
-          '$state, Malaysia';
+          display = '$state, Malaysia';
 
-          type =
-          'State';
+          type = 'State';
         } else if (name.isNotEmpty) {
-          display =
-          '$name, Malaysia';
+          display = '$name, Malaysia';
 
-          type =
-          'Location';
+          type = 'Location';
         } else {
           continue;
         }
 
-        final String key =
-        '$type|$display'
-            .toLowerCase();
+        final String key = '$type|$display'.toLowerCase();
 
         unique[key] = {
-          'display':
-          display,
+          'display': display,
 
-          'city':
-          isCity
-              ? city
-              : '',
+          'city': isCity ? city : '',
 
-          'state':
-          state,
+          'state': state,
 
-          'type':
-          type,
+          'type': type,
 
-          'latitude':
-          latitude,
+          'latitude': latitude,
 
-          'longitude':
-          longitude,
+          'longitude': longitude,
 
-          'geoapify_place_id':
-          result['place_id']
-              ?.toString(),
+          'geoapify_place_id': result['place_id']?.toString(),
 
-          'formatted':
-          result['formatted']
-              ?.toString(),
+          'formatted': result['formatted']?.toString(),
         };
       }
 
-      if (!mounted ||
-          requestId != _destinationSearchRequestId) {
+      if (!mounted || requestId != _destinationSearchRequestId) {
         return;
       }
 
-      final List<Map<String, dynamic>> suggestions =
-      unique.values.toList();
+      final List<Map<String, dynamic>> suggestions = unique.values.toList();
 
-      _destinationSearchCache[cacheKey] =
-          suggestions
-              .map(
-                (item) =>
-            Map<String, dynamic>.from(
-              item,
-            ),
-          )
-              .toList();
+      _destinationSearchCache[cacheKey] = suggestions
+          .map((item) => Map<String, dynamic>.from(item))
+          .toList();
 
       setState(() {
-        destinationSuggestions =
-            suggestions;
+        destinationSuggestions = suggestions;
 
-        destinationSearchError =
-        null;
+        destinationSearchError = null;
 
-        isSearchingDestination =
-        false;
+        isSearchingDestination = false;
 
-        showDestinationSuggestions =
-        true;
+        showDestinationSuggestions = true;
       });
     } on TimeoutException catch (_) {
-      if (!mounted ||
-          requestId != _destinationSearchRequestId) {
+      if (!mounted || requestId != _destinationSearchRequestId) {
         return;
       }
 
       setState(() {
-        destinationSuggestions =
-        [];
+        destinationSuggestions = [];
 
         destinationSearchError =
-        'Destination search timed out. Please try again.';
+            'Destination search timed out. Please try again.';
 
-        isSearchingDestination =
-        false;
+        isSearchingDestination = false;
 
-        showDestinationSuggestions =
-        true;
+        showDestinationSuggestions = true;
       });
 
-      debugPrint(
-        'DESTINATION SEARCH ERROR = timeout',
-      );
+      debugPrint('DESTINATION SEARCH ERROR = timeout');
     } catch (e) {
-      if (!mounted ||
-          requestId != _destinationSearchRequestId) {
+      if (!mounted || requestId != _destinationSearchRequestId) {
         return;
       }
 
       setState(() {
-        destinationSuggestions =
-        [];
+        destinationSuggestions = [];
 
         destinationSearchError =
-        'Unable to search destinations right now. Please try again.';
+            'Unable to search destinations right now. Please try again.';
 
-        isSearchingDestination =
-        false;
+        isSearchingDestination = false;
 
-        showDestinationSuggestions =
-        true;
+        showDestinationSuggestions = true;
       });
 
-      debugPrint(
-        'DESTINATION SEARCH ERROR = $e',
-      );
+      debugPrint('DESTINATION SEARCH ERROR = $e');
     }
   }
 
@@ -1811,328 +1269,192 @@ class _CreateNewTripPageState
 
   Widget _buildDestinationSuggestions() {
     return Container(
-      margin:
-      const EdgeInsets.only(
-        top:
-        7,
-      ),
+      margin: const EdgeInsets.only(top: 7),
 
-      constraints:
-      const BoxConstraints(
-        maxHeight:
-        270,
-      ),
+      constraints: const BoxConstraints(maxHeight: 270),
 
-      decoration:
-      BoxDecoration(
-        color:
-        Colors.white,
+      decoration: BoxDecoration(
+        color: Colors.white,
 
-        borderRadius:
-        BorderRadius.circular(
-          15,
-        ),
+        borderRadius: BorderRadius.circular(15),
 
-        border:
-        Border.all(
-          color:
-          lightBorder,
-        ),
+        border: Border.all(color: lightBorder),
 
         boxShadow: [
           BoxShadow(
-            color:
-            Colors.black.withOpacity(
-              0.05,
-            ),
+            color: Colors.black.withOpacity(0.05),
 
-            blurRadius:
-            12,
+            blurRadius: 12,
 
-            offset:
-            const Offset(
-              0,
-              4,
-            ),
+            offset: const Offset(0, 4),
           ),
         ],
       ),
 
-      child:
-      isSearchingDestination
+      child: isSearchingDestination
           ? const Padding(
-        padding:
-        EdgeInsets.all(
-          16,
-        ),
+              padding: EdgeInsets.all(16),
 
-        child: Row(
-          children: [
-            SizedBox(
-              width:
-              19,
-
-              height:
-              19,
-
-              child:
-              CircularProgressIndicator(
-                strokeWidth:
-                2,
-              ),
-            ),
-
-            SizedBox(
-              width:
-              10,
-            ),
-
-            Text(
-              'Searching Malaysia...',
-
-              style:
-              TextStyle(
-                color:
-                textGrey,
-
-                fontSize:
-                12,
-              ),
-            ),
-          ],
-        ),
-      )
-          : destinationSuggestions
-          .isEmpty
-          ? Padding(
-        padding:
-        const EdgeInsets.all(
-          15,
-        ),
-
-        child: Row(
-          crossAxisAlignment:
-          CrossAxisAlignment.start,
-
-          children: [
-            Icon(
-              destinationSearchError != null
-                  ? Icons.error_outline_rounded
-                  : Icons.location_off_outlined,
-
-              color:
-              destinationSearchError != null
-                  ? const Color(0xFFD94040)
-                  : textGrey,
-
-              size:
-              20,
-            ),
-
-            const SizedBox(
-              width:
-              9,
-            ),
-
-            Expanded(
-              child: Text(
-                destinationSearchError ??
-                    'No destination found.',
-
-                style:
-                TextStyle(
-                  color:
-                  destinationSearchError != null
-                      ? const Color(0xFFD94040)
-                      : textGrey,
-
-                  fontSize:
-                  12,
-                ),
-              ),
-            ),
-          ],
-        ),
-      )
-          : ListView.separated(
-        shrinkWrap:
-        true,
-
-        padding:
-        EdgeInsets.zero,
-
-        itemCount:
-        destinationSuggestions
-            .length,
-
-        separatorBuilder:
-            (
-            context,
-            index,
-            ) =>
-        const Divider(
-          height:
-          1,
-
-          color:
-          Color(
-            0xFFF0F2F6,
-          ),
-        ),
-
-        itemBuilder:
-            (
-            context,
-            index,
-            ) {
-          final Map<
-              String,
-              dynamic>
-          item =
-          destinationSuggestions[
-          index];
-
-          final String
-          display =
-              item['display']
-                  ?.toString() ??
-                  '';
-
-          final String
-          type =
-              item['type']
-                  ?.toString() ??
-                  'Location';
-
-          return InkWell(
-            onTap:
-                () {
-              _selectDestination(
-                item,
-              );
-            },
-
-            child:
-            Padding(
-              padding:
-              const EdgeInsets.symmetric(
-                horizontal:
-                13,
-
-                vertical:
-                11,
-              ),
-
-              child:
-              Row(
+              child: Row(
                 children: [
-                  Container(
-                    width:
-                    36,
+                  SizedBox(
+                    width: 19,
 
-                    height:
-                    36,
+                    height: 19,
 
-                    decoration:
-                    BoxDecoration(
-                      color:
-                      const Color(
-                        0xFFEEF6FF,
-                      ),
-
-                      borderRadius:
-                      BorderRadius.circular(
-                        11,
-                      ),
-                    ),
-
-                    child:
-                    Icon(
-                      type ==
-                          'City'
-                          ? Icons
-                          .location_city_rounded
-                          : Icons
-                          .map_outlined,
-
-                      color:
-                      primaryBlue,
-
-                      size:
-                      20,
-                    ),
+                    child: CircularProgressIndicator(strokeWidth: 2),
                   ),
 
-                  const SizedBox(
-                    width:
-                    10,
+                  SizedBox(width: 10),
+
+                  Text(
+                    'Searching Malaysia...',
+
+                    style: TextStyle(color: textGrey, fontSize: 12),
                   ),
+                ],
+              ),
+            )
+          : destinationSuggestions.isEmpty
+          ? Padding(
+              padding: const EdgeInsets.all(15),
+
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+
+                children: [
+                  Icon(
+                    destinationSearchError != null
+                        ? Icons.error_outline_rounded
+                        : Icons.location_off_outlined,
+
+                    color: destinationSearchError != null
+                        ? const Color(0xFFD94040)
+                        : textGrey,
+
+                    size: 20,
+                  ),
+
+                  const SizedBox(width: 9),
 
                   Expanded(
-                    child:
-                    Column(
-                      crossAxisAlignment:
-                      CrossAxisAlignment.start,
+                    child: Text(
+                      destinationSearchError ?? 'No destination found.',
 
-                      children: [
-                        Text(
-                          display,
+                      style: TextStyle(
+                        color: destinationSearchError != null
+                            ? const Color(0xFFD94040)
+                            : textGrey,
 
-                          maxLines:
-                          1,
-
-                          overflow:
-                          TextOverflow.ellipsis,
-
-                          style:
-                          const TextStyle(
-                            color:
-                            darkBlue,
-
-                            fontSize:
-                            13,
-
-                            fontWeight:
-                            FontWeight.w700,
-                          ),
-                        ),
-
-                        const SizedBox(
-                          height:
-                          3,
-                        ),
-
-                        Text(
-                          '$type • Malaysia',
-
-                          style:
-                          const TextStyle(
-                            color:
-                            textGrey,
-
-                            fontSize:
-                            10.5,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-
-                  const Icon(
-                    Icons
-                        .chevron_right_rounded,
-
-                    color:
-                    Color(
-                      0xFFAAB4C7,
+                        fontSize: 12,
+                      ),
                     ),
                   ),
                 ],
               ),
+            )
+          : ListView.separated(
+              shrinkWrap: true,
+
+              padding: EdgeInsets.zero,
+
+              itemCount: destinationSuggestions.length,
+
+              separatorBuilder: (context, index) =>
+                  const Divider(height: 1, color: Color(0xFFF0F2F6)),
+
+              itemBuilder: (context, index) {
+                final Map<String, dynamic> item = destinationSuggestions[index];
+
+                final String display = item['display']?.toString() ?? '';
+
+                final String type = item['type']?.toString() ?? 'Location';
+
+                return InkWell(
+                  onTap: () {
+                    _selectDestination(item);
+                  },
+
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 13,
+
+                      vertical: 11,
+                    ),
+
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 36,
+
+                          height: 36,
+
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFEEF6FF),
+
+                            borderRadius: BorderRadius.circular(11),
+                          ),
+
+                          child: Icon(
+                            type == 'City'
+                                ? Icons.location_city_rounded
+                                : Icons.map_outlined,
+
+                            color: primaryBlue,
+
+                            size: 20,
+                          ),
+                        ),
+
+                        const SizedBox(width: 10),
+
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+
+                            children: [
+                              Text(
+                                display,
+
+                                maxLines: 1,
+
+                                overflow: TextOverflow.ellipsis,
+
+                                style: const TextStyle(
+                                  color: darkBlue,
+
+                                  fontSize: 13,
+
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+
+                              const SizedBox(height: 3),
+
+                              Text(
+                                '$type • Malaysia',
+
+                                style: const TextStyle(
+                                  color: textGrey,
+
+                                  fontSize: 10.5,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+
+                        const Icon(
+                          Icons.chevron_right_rounded,
+
+                          color: Color(0xFFAAB4C7),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              },
             ),
-          );
-        },
-      ),
     );
   }
 
@@ -2140,48 +1462,28 @@ class _CreateNewTripPageState
   // SELECT DESTINATION
   // ============================================================
 
-  void _selectDestination(
-      Map<String, dynamic> item,
-      ) {
+  void _selectDestination(Map<String, dynamic> item) {
     setState(() {
-      selectedDestination =
-          item['display']
-              ?.toString();
+      selectedDestination = item['display']?.toString();
 
-      selectedCity =
-          item['city']
-              ?.toString();
+      selectedCity = item['city']?.toString();
 
-      selectedState =
-          item['state']
-              ?.toString();
+      selectedState = item['state']?.toString();
 
-      selectedLatitude =
-          _toNullableDouble(
-            item['latitude'],
-          );
+      selectedLatitude = _toNullableDouble(item['latitude']);
 
-      selectedLongitude =
-          _toNullableDouble(
-            item['longitude'],
-          );
+      selectedLongitude = _toNullableDouble(item['longitude']);
 
-      destinationController.text =
-          selectedDestination ??
-              '';
+      destinationController.text = selectedDestination ?? '';
 
-      destinationSuggestions =
-      [];
+      destinationSuggestions = [];
 
-      destinationSearchError =
-      null;
+      destinationSearchError = null;
 
-      showDestinationSuggestions =
-      false;
+      showDestinationSuggestions = false;
     });
 
-    destinationFocusNode
-        .unfocus();
+    destinationFocusNode.unfocus();
 
     selectedDestinationAreas.clear();
     availableDestinationAreas = [];
@@ -2191,25 +1493,15 @@ class _CreateNewTripPageState
       _loadDestinationAreas();
     }
 
-    debugPrint(
-      'DESTINATION = $selectedDestination',
-    );
+    debugPrint('DESTINATION = $selectedDestination');
 
-    debugPrint(
-      'CITY = $selectedCity',
-    );
+    debugPrint('CITY = $selectedCity');
 
-    debugPrint(
-      'STATE = $selectedState',
-    );
+    debugPrint('STATE = $selectedState');
 
-    debugPrint(
-      'LAT = $selectedLatitude',
-    );
+    debugPrint('LAT = $selectedLatitude');
 
-    debugPrint(
-      'LNG = $selectedLongitude',
-    );
+    debugPrint('LNG = $selectedLongitude');
   }
 
   // ============================================================
@@ -2221,35 +1513,25 @@ class _CreateNewTripPageState
     _destinationSearchRequestId++;
 
     setState(() {
-      selectedDestination =
-      null;
+      selectedDestination = null;
 
-      selectedCity =
-      null;
+      selectedCity = null;
 
-      selectedState =
-      null;
+      selectedState = null;
 
-      selectedLatitude =
-      null;
+      selectedLatitude = null;
 
-      selectedLongitude =
-      null;
+      selectedLongitude = null;
 
-      destinationController
-          .clear();
+      destinationController.clear();
 
-      destinationSuggestions =
-      [];
+      destinationSuggestions = [];
 
-      destinationSearchError =
-      null;
+      destinationSearchError = null;
 
-      isSearchingDestination =
-      false;
+      isSearchingDestination = false;
 
-      showDestinationSuggestions =
-      false;
+      showDestinationSuggestions = false;
 
       availableDestinationAreas = [];
       selectedDestinationAreas.clear();
@@ -2257,8 +1539,7 @@ class _CreateNewTripPageState
       isLoadingDestinationAreas = false;
     });
 
-    destinationFocusNode
-        .unfocus();
+    destinationFocusNode.unfocus();
   }
 
   // ============================================================
@@ -2267,105 +1548,62 @@ class _CreateNewTripPageState
 
   Widget _buildSelectedDestination() {
     return Align(
-      alignment:
-      Alignment.centerLeft,
+      alignment: Alignment.centerLeft,
 
       child: Container(
-        padding:
-        const EdgeInsets.fromLTRB(
-          8,
-          6,
-          9,
-          6,
-        ),
+        padding: const EdgeInsets.fromLTRB(8, 6, 9, 6),
 
-        decoration:
-        BoxDecoration(
-          color:
-          const Color(
-            0xFFF1F6FF,
-          ),
+        decoration: BoxDecoration(
+          color: const Color(0xFFF1F6FF),
 
-          borderRadius:
-          BorderRadius.circular(
-            20,
-          ),
+          borderRadius: BorderRadius.circular(20),
         ),
 
         child: Row(
-          mainAxisSize:
-          MainAxisSize.min,
+          mainAxisSize: MainAxisSize.min,
 
           children: [
             const CircleAvatar(
-              radius:
-              14,
+              radius: 14,
 
-              backgroundColor:
-              Color(
-                0xFFDCEAFF,
-              ),
+              backgroundColor: Color(0xFFDCEAFF),
 
-              child:
-              Icon(
-                Icons
-                    .location_city_rounded,
+              child: Icon(
+                Icons.location_city_rounded,
 
-                color:
-                primaryBlue,
+                color: primaryBlue,
 
-                size:
-                16,
+                size: 16,
               ),
             ),
 
-            const SizedBox(
-              width:
-              7,
-            ),
+            const SizedBox(width: 7),
 
             Flexible(
               child: Text(
-                selectedDestination ??
-                    '',
+                selectedDestination ?? '',
 
-                style:
-                const TextStyle(
-                  color:
-                  Color(
-                    0xFF4271D1,
-                  ),
+                style: const TextStyle(
+                  color: Color(0xFF4271D1),
 
-                  fontSize:
-                  11.5,
+                  fontSize: 11.5,
 
-                  fontWeight:
-                  FontWeight.w600,
+                  fontWeight: FontWeight.w600,
                 ),
               ),
             ),
 
-            const SizedBox(
-              width:
-              6,
-            ),
+            const SizedBox(width: 6),
 
             GestureDetector(
-              onTap:
-              _removeDestination,
+              onTap: _removeDestination,
 
-              child:
-              const Icon(
-                Icons
-                    .close_rounded,
+              child: const Icon(
+                Icons.close_rounded,
 
-                size:
-                18,
+                size: 18,
 
-                color:
-                Color(
-                  0xFF9AABCB,
-                ),
+                color: Color(0xFF9AABCB),
               ),
             ),
           ],
@@ -2384,15 +1622,13 @@ class _CreateNewTripPageState
       children: [
         LayoutBuilder(
           builder: (context, constraints) {
-            final double width =
-                (constraints.maxWidth - 16) / 3;
+            final double width = (constraints.maxWidth - 16) / 3;
 
             return Wrap(
               spacing: 8,
               runSpacing: 9,
               children: interests.map((interest) {
-                final bool selected =
-                selectedInterests.contains(interest);
+                final bool selected = selectedInterests.contains(interest);
 
                 return GestureDetector(
                   onTap: () {
@@ -2409,14 +1645,10 @@ class _CreateNewTripPageState
                     width: width,
                     height: 40,
                     decoration: BoxDecoration(
-                      color: selected
-                          ? const Color(0xFFF8F4FF)
-                          : Colors.white,
+                      color: selected ? const Color(0xFFF8F4FF) : Colors.white,
                       borderRadius: BorderRadius.circular(13),
                       border: Border.all(
-                        color: selected
-                            ? const Color(0xFF8B5CF6)
-                            : lightBorder,
+                        color: selected ? const Color(0xFF8B5CF6) : lightBorder,
                         width: selected ? 1.5 : 1,
                       ),
                     ),
@@ -2467,10 +1699,7 @@ class _CreateNewTripPageState
               SizedBox(width: 6),
               Text(
                 'Refreshing interests...',
-                style: TextStyle(
-                  color: textGrey,
-                  fontSize: 9.5,
-                ),
+                style: TextStyle(color: textGrey, fontSize: 9.5),
               ),
             ],
           ),
@@ -2478,19 +1707,12 @@ class _CreateNewTripPageState
           const SizedBox(height: 8),
           Row(
             children: [
-              const Icon(
-                Icons.cloud_off_outlined,
-                size: 13,
-                color: textGrey,
-              ),
+              const Icon(Icons.cloud_off_outlined, size: 13, color: textGrey),
               const SizedBox(width: 5),
               const Expanded(
                 child: Text(
                   'Using cached categories.',
-                  style: TextStyle(
-                    color: textGrey,
-                    fontSize: 9.5,
-                  ),
+                  style: TextStyle(color: textGrey, fontSize: 9.5),
                 ),
               ),
               GestureDetector(
@@ -2521,172 +1743,89 @@ class _CreateNewTripPageState
         Row(
           children: [
             Expanded(
-              child:
-              _budgetBox(
-                title:
-                'Min',
-
-                amount:
-                budgetRange.start,
-              ),
+              child: _budgetBox(title: 'Min', amount: budgetRange.start),
             ),
 
             const Padding(
-              padding:
-              EdgeInsets.symmetric(
-                horizontal:
-                10,
-              ),
+              padding: EdgeInsets.symmetric(horizontal: 10),
 
-              child:
-              Text(
+              child: Text(
                 '–',
 
-                style:
-                TextStyle(
-                  color:
-                  textGrey,
+                style: TextStyle(
+                  color: textGrey,
 
-                  fontSize:
-                  18,
+                  fontSize: 18,
 
-                  fontWeight:
-                  FontWeight.w700,
+                  fontWeight: FontWeight.w700,
                 ),
               ),
             ),
 
             Expanded(
-              child:
-              _budgetBox(
-                title:
-                'Max',
-
-                amount:
-                budgetRange.end,
-              ),
+              child: _budgetBox(title: 'Max', amount: budgetRange.end),
             ),
           ],
         ),
 
-        const SizedBox(
-          height:
-          8,
-        ),
+        const SizedBox(height: 8),
 
         SliderTheme(
-          data:
-          SliderTheme.of(
-            context,
-          ).copyWith(
-            trackHeight:
-            5,
+          data: SliderTheme.of(context).copyWith(
+            trackHeight: 5,
 
-            activeTrackColor:
-            const Color(
-              0xFF21B83C,
+            activeTrackColor: const Color(0xFF21B83C),
+
+            inactiveTrackColor: const Color(0xFFE5ECE7),
+
+            thumbColor: Colors.white,
+
+            overlayColor: const Color(0x3321B83C),
+
+            rangeThumbShape: const RoundRangeSliderThumbShape(
+              enabledThumbRadius: 11,
+
+              elevation: 4,
             ),
 
-            inactiveTrackColor:
-            const Color(
-              0xFFE5ECE7,
-            ),
+            showValueIndicator: ShowValueIndicator.always,
 
-            thumbColor:
-            Colors.white,
-
-            overlayColor:
-            const Color(
-              0x3321B83C,
-            ),
-
-            rangeThumbShape:
-            const RoundRangeSliderThumbShape(
-              enabledThumbRadius:
-              11,
-
-              elevation:
-              4,
-            ),
-
-            showValueIndicator:
-            ShowValueIndicator.always,
-
-            valueIndicatorColor:
-            darkBlue,
+            valueIndicatorColor: darkBlue,
           ),
 
-          child:
-          RangeSlider(
-            values:
-            budgetRange,
+          child: RangeSlider(
+            values: budgetRange,
 
-            min:
-            minimumBudget,
+            min: minimumBudget,
 
-            max:
-            maximumBudget,
+            max: maximumBudget,
 
-            divisions:
-            100,
+            divisions: 100,
 
-            labels:
-            RangeLabels(
+            labels: RangeLabels(
               'RM ${budgetRange.start.round()}',
 
               'RM ${budgetRange.end.round()}',
             ),
 
-            onChanged:
-                (
-                RangeValues value,
-                ) {
+            onChanged: (RangeValues value) {
               setState(() {
-                budgetRange =
-                    value;
+                budgetRange = value;
               });
             },
           ),
         ),
 
         const Padding(
-          padding:
-          EdgeInsets.symmetric(
-            horizontal:
-            12,
-          ),
+          padding: EdgeInsets.symmetric(horizontal: 12),
 
-          child:
-          Row(
-            mainAxisAlignment:
-            MainAxisAlignment.spaceBetween,
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
 
             children: [
-              Text(
-                'RM 0',
+              Text('RM 0', style: TextStyle(color: textGrey, fontSize: 10)),
 
-                style:
-                TextStyle(
-                  color:
-                  textGrey,
-
-                  fontSize:
-                  10,
-                ),
-              ),
-
-              Text(
-                'RM 5,000',
-
-                style:
-                TextStyle(
-                  color:
-                  textGrey,
-
-                  fontSize:
-                  10,
-                ),
-              ),
+              Text('RM 5,000', style: TextStyle(color: textGrey, fontSize: 10)),
             ],
           ),
         ),
@@ -2694,35 +1833,18 @@ class _CreateNewTripPageState
     );
   }
 
-  Widget _budgetBox({
-    required String title,
-    required double amount,
-  }) {
+  Widget _budgetBox({required String title, required double amount}) {
     return Container(
-      height:
-      49,
+      height: 49,
 
-      padding:
-      const EdgeInsets.symmetric(
-        horizontal:
-        12,
-      ),
+      padding: const EdgeInsets.symmetric(horizontal: 12),
 
-      decoration:
-      BoxDecoration(
-        color:
-        Colors.white,
+      decoration: BoxDecoration(
+        color: Colors.white,
 
-        borderRadius:
-        BorderRadius.circular(
-          17,
-        ),
+        borderRadius: BorderRadius.circular(17),
 
-        border:
-        Border.all(
-          color:
-          lightBorder,
-        ),
+        border: Border.all(color: lightBorder),
       ),
 
       child: Row(
@@ -2730,77 +1852,35 @@ class _CreateNewTripPageState
           Text(
             title,
 
-            style:
-            const TextStyle(
-              color:
-              Color(
-                0xFF7554E8,
-              ),
+            style: const TextStyle(
+              color: Color(0xFF7554E8),
 
-              fontSize:
-              12,
+              fontSize: 12,
 
-              fontWeight:
-              FontWeight.w700,
+              fontWeight: FontWeight.w700,
             ),
           ),
 
-          const SizedBox(
-            width:
-            10,
-          ),
+          const SizedBox(width: 10),
 
-          Container(
-            width:
-            1,
+          Container(width: 1, height: 21, color: lightBorder),
 
-            height:
-            21,
+          const SizedBox(width: 10),
 
-            color:
-            lightBorder,
-          ),
+          const Text('RM', style: TextStyle(color: textGrey, fontSize: 11)),
 
-          const SizedBox(
-            width:
-            10,
-          ),
-
-          const Text(
-            'RM',
-
-            style:
-            TextStyle(
-              color:
-              textGrey,
-
-              fontSize:
-              11,
-            ),
-          ),
-
-          const SizedBox(
-            width:
-            5,
-          ),
+          const SizedBox(width: 5),
 
           Expanded(
-            child:
-            Text(
-              amount
-                  .round()
-                  .toString(),
+            child: Text(
+              amount.round().toString(),
 
-              style:
-              const TextStyle(
-                color:
-                darkBlue,
+              style: const TextStyle(
+                color: darkBlue,
 
-                fontSize:
-                12,
+                fontSize: 12,
 
-                fontWeight:
-                FontWeight.w700,
+                fontWeight: FontWeight.w700,
               ),
             ),
           ),
@@ -2825,9 +1905,7 @@ class _CreateNewTripPageState
         height: 52,
         padding: const EdgeInsets.symmetric(horizontal: 14),
         decoration: BoxDecoration(
-          color: hasSelection
-              ? const Color(0xFFF2F7FF)
-              : Colors.white,
+          color: hasSelection ? const Color(0xFFF2F7FF) : Colors.white,
           borderRadius: BorderRadius.circular(13),
           border: Border.all(
             color: hasSelection ? primaryBlue : lightBorder,
@@ -2860,9 +1938,7 @@ class _CreateNewTripPageState
                     style: TextStyle(
                       fontSize: 13,
                       fontWeight: FontWeight.w700,
-                      color: hasSelection
-                          ? darkBlue
-                          : const Color(0xFF425071),
+                      color: hasSelection ? darkBlue : const Color(0xFF425071),
                     ),
                   ),
                   if (!hasSelection) ...[
@@ -2905,9 +1981,7 @@ class _CreateNewTripPageState
             padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
             decoration: const BoxDecoration(
               color: Colors.white,
-              borderRadius: BorderRadius.vertical(
-                top: Radius.circular(24),
-              ),
+              borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
             ),
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -2947,7 +2021,7 @@ class _CreateNewTripPageState
                     child: Column(
                       children: List.generate(
                         maximumTripDays - minimumTripDays + 1,
-                            (index) {
+                        (index) {
                           final int days = minimumTripDays + index;
                           final bool selected = selectedDurationDays == days;
 
@@ -2968,9 +2042,7 @@ class _CreateNewTripPageState
                                       : Colors.white,
                                   borderRadius: BorderRadius.circular(14),
                                   border: Border.all(
-                                    color: selected
-                                        ? primaryBlue
-                                        : lightBorder,
+                                    color: selected ? primaryBlue : lightBorder,
                                     width: selected ? 1.4 : 1,
                                   ),
                                 ),
@@ -3049,58 +2121,33 @@ class _CreateNewTripPageState
   // ============================================================
 
   Widget _buildStartDatePicker() {
-    final String label =
-    selectedStartDate == null
+    final String label = selectedStartDate == null
         ? 'Select when your trip starts'
-        : _displayDate(
-      selectedStartDate!,
-    );
+        : _displayDate(selectedStartDate!);
 
     return InkWell(
-      onTap:
-      _pickStartDate,
+      onTap: _pickStartDate,
 
-      borderRadius:
-      BorderRadius.circular(
-        15,
-      ),
+      borderRadius: BorderRadius.circular(15),
 
       child: Container(
-        width:
-        double.infinity,
+        width: double.infinity,
 
-        height:
-        52,
+        height: 52,
 
-        padding:
-        const EdgeInsets.symmetric(
-          horizontal:
-          14,
-        ),
+        padding: const EdgeInsets.symmetric(horizontal: 14),
 
-        decoration:
-        BoxDecoration(
-          color:
-          Colors.white,
+        decoration: BoxDecoration(
+          color: Colors.white,
 
-          borderRadius:
-          BorderRadius.circular(
-            15,
-          ),
+          borderRadius: BorderRadius.circular(15),
 
-          border:
-          Border.all(
-            color:
-            selectedStartDate == null
+          border: Border.all(
+            color: selectedStartDate == null
                 ? lightBorder
-                : const Color(
-              0xFF13A67A,
-            ),
+                : const Color(0xFF13A67A),
 
-            width:
-            selectedStartDate == null
-                ? 1
-                : 1.4,
+            width: selectedStartDate == null ? 1 : 1.4,
           ),
         ),
 
@@ -3109,56 +2156,34 @@ class _CreateNewTripPageState
             Icon(
               Icons.event_rounded,
 
-              color:
-              selectedStartDate == null
-                  ? const Color(
-                0xFF91A0BA,
-              )
-                  : const Color(
-                0xFF13A67A,
-              ),
+              color: selectedStartDate == null
+                  ? const Color(0xFF91A0BA)
+                  : const Color(0xFF13A67A),
 
-              size:
-              21,
+              size: 21,
             ),
 
-            const SizedBox(
-              width:
-              10,
-            ),
+            const SizedBox(width: 10),
 
             Expanded(
               child: Text(
                 label,
 
-                style:
-                TextStyle(
-                  color:
-                  selectedStartDate == null
-                      ? const Color(
-                    0xFF8A93AA,
-                  )
+                style: TextStyle(
+                  color: selectedStartDate == null
+                      ? const Color(0xFF8A93AA)
                       : darkBlue,
 
-                  fontSize:
-                  12.5,
+                  fontSize: 12.5,
 
-                  fontWeight:
-                  selectedStartDate == null
+                  fontWeight: selectedStartDate == null
                       ? FontWeight.w500
                       : FontWeight.w700,
                 ),
               ),
             ),
 
-            const Icon(
-              Icons.chevron_right_rounded,
-
-              color:
-              Color(
-                0xFFA5B1C5,
-              ),
-            ),
+            const Icon(Icons.chevron_right_rounded, color: Color(0xFFA5B1C5)),
           ],
         ),
       ),
@@ -3166,69 +2191,39 @@ class _CreateNewTripPageState
   }
 
   Future<void> _pickStartDate() async {
-    FocusScope.of(
-      context,
-    ).unfocus();
+    FocusScope.of(context).unfocus();
 
-    final DateTime now =
-    DateTime.now();
+    final DateTime now = DateTime.now();
 
-    final DateTime today =
-    DateTime(
-      now.year,
-      now.month,
-      now.day,
-    );
+    final DateTime today = DateTime(now.year, now.month, now.day);
 
     final DateTime initialDate =
-    selectedStartDate != null &&
-        !selectedStartDate!.isBefore(
-          today,
-        )
+        selectedStartDate != null && !selectedStartDate!.isBefore(today)
         ? selectedStartDate!
         : today;
 
-    final DateTime? picked =
-    await showDatePicker(
-      context:
-      context,
+    final DateTime? picked = await showDatePicker(
+      context: context,
 
-      initialDate:
-      initialDate,
+      initialDate: initialDate,
 
-      firstDate:
-      today,
+      firstDate: today,
 
-      lastDate:
-      today.add(
-        const Duration(
-          days:
-          365,
-        ),
-      ),
+      lastDate: today.add(const Duration(days: 365)),
 
-      helpText:
-      'Select Trip Start Date',
+      helpText: 'Select Trip Start Date',
 
-      cancelText:
-      'Cancel',
+      cancelText: 'Cancel',
 
-      confirmText:
-      'Select',
+      confirmText: 'Select',
     );
 
-    if (picked == null ||
-        !mounted) {
+    if (picked == null || !mounted) {
       return;
     }
 
     setState(() {
-      selectedStartDate =
-          DateTime(
-            picked.year,
-            picked.month,
-            picked.day,
-          );
+      selectedStartDate = DateTime(picked.year, picked.month, picked.day);
     });
   }
 
@@ -3238,108 +2233,57 @@ class _CreateNewTripPageState
 
   Widget _buildTravelStyle() {
     return Row(
-      children:
-      travelStyles.map(
-            (
-            value,
-            ) {
-          final bool selected =
-              selectedTravelStyle ==
-                  value;
+      children: travelStyles.map((value) {
+        final bool selected = selectedTravelStyle == value;
 
-          return Expanded(
-            child:
-            Padding(
-              padding:
-              const EdgeInsets.symmetric(
-                horizontal:
-                3,
-              ),
+        return Expanded(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 3),
 
-              child:
-              GestureDetector(
-                onTap:
-                    () {
-                  setState(() {
-                    selectedTravelStyle =
-                        value;
-                  });
-                },
+            child: GestureDetector(
+              onTap: () {
+                setState(() {
+                  selectedTravelStyle = value;
+                });
+              },
 
-                child:
-                AnimatedContainer(
-                  duration:
-                  const Duration(
-                    milliseconds:
-                    150,
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 150),
+
+                height: 42,
+
+                alignment: Alignment.center,
+
+                decoration: BoxDecoration(
+                  color: selected ? const Color(0xFFFFFAF4) : Colors.white,
+
+                  borderRadius: BorderRadius.circular(13),
+
+                  border: Border.all(
+                    color: selected ? const Color(0xFFFF9A3C) : lightBorder,
+
+                    width: selected ? 1.5 : 1,
                   ),
+                ),
 
-                  height:
-                  42,
+                child: Text(
+                  value,
 
-                  alignment:
-                  Alignment.center,
+                  style: TextStyle(
+                    fontSize: 10.5,
 
-                  decoration:
-                  BoxDecoration(
-                    color:
-                    selected
-                        ? const Color(
-                      0xFFFFFAF4,
-                    )
-                        : Colors.white,
+                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
 
-                    borderRadius:
-                    BorderRadius.circular(
-                      13,
-                    ),
-
-                    border:
-                    Border.all(
-                      color:
-                      selected
-                          ? const Color(
-                        0xFFFF9A3C,
-                      )
-                          : lightBorder,
-
-                      width:
-                      selected
-                          ? 1.5
-                          : 1,
-                    ),
-                  ),
-
-                  child:
-                  Text(
-                    value,
-
-                    style:
-                    TextStyle(
-                      fontSize:
-                      10.5,
-
-                      fontWeight:
-                      selected
-                          ? FontWeight.w700
-                          : FontWeight.w500,
-
-                      color:
-                      selected
-                          ? const Color(
-                        0xFFFF8A24,
-                      )
-                          : const Color(
-                        0xFF425071,
-                      ),
-                    ),
+                    color: selected
+                        ? const Color(0xFFFF8A24)
+                        : const Color(0xFF425071),
                   ),
                 ),
               ),
             ),
-          );
-        },
-      ).toList(),
+          ),
+        );
+      }).toList(),
     );
   }
 
@@ -3368,36 +2312,37 @@ class _CreateNewTripPageState
           .ilike('state', 'Penang')
           .not('area_name', 'is', null);
 
-      final List<Map<String, dynamic>> rows =
-      List<Map<String, dynamic>>.from(response);
+      final List<Map<String, dynamic>> rows = List<Map<String, dynamic>>.from(
+        response,
+      );
 
       final Map<String, int> counts = {};
 
       for (final row in rows) {
-        final String area =
-            row['area_name']?.toString().trim() ?? '';
+        final String area = row['area_name']?.toString().trim() ?? '';
         if (area.isEmpty) {
           continue;
         }
         counts[area] = (counts[area] ?? 0) + 1;
       }
 
-      final List<Map<String, dynamic>> options = counts.entries
-          .map((entry) => {
-        'area_name': entry.key,
-        'place_count': entry.value,
-      })
-          .toList()
-        ..sort((a, b) {
-          final int countCompare =
-          (b['place_count'] as int).compareTo(a['place_count'] as int);
-          if (countCompare != 0) {
-            return countCompare;
-          }
-          return a['area_name']
-              .toString()
-              .compareTo(b['area_name'].toString());
-        });
+      final List<Map<String, dynamic>> options =
+          counts.entries
+              .map(
+                (entry) => {'area_name': entry.key, 'place_count': entry.value},
+              )
+              .toList()
+            ..sort((a, b) {
+              final int countCompare = (b['place_count'] as int).compareTo(
+                a['place_count'] as int,
+              );
+              if (countCompare != 0) {
+                return countCompare;
+              }
+              return a['area_name'].toString().compareTo(
+                b['area_name'].toString(),
+              );
+            });
 
       if (!mounted) {
         return;
@@ -3417,8 +2362,7 @@ class _CreateNewTripPageState
       setState(() {
         availableDestinationAreas = [];
         isLoadingDestinationAreas = false;
-        destinationAreaLoadError =
-        'Unable to load Penang areas right now.';
+        destinationAreaLoadError = 'Unable to load Penang areas right now.';
       });
     }
   }
@@ -3437,10 +2381,7 @@ class _CreateNewTripPageState
             SizedBox(width: 9),
             Text(
               'Loading available Penang areas...',
-              style: TextStyle(
-                color: textGrey,
-                fontSize: 10.5,
-              ),
+              style: TextStyle(color: textGrey, fontSize: 10.5),
             ),
           ],
         ),
@@ -3453,10 +2394,7 @@ class _CreateNewTripPageState
           const Expanded(
             child: Text(
               'Could not load areas. AI can still plan the trip.',
-              style: TextStyle(
-                color: textGrey,
-                fontSize: 10.5,
-              ),
+              style: TextStyle(color: textGrey, fontSize: 10.5),
             ),
           ),
           TextButton(
@@ -3478,14 +2416,9 @@ class _CreateNewTripPageState
           },
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 150),
-            padding: const EdgeInsets.symmetric(
-              horizontal: 12,
-              vertical: 10,
-            ),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
             decoration: BoxDecoration(
-              color: _aiChoosesAreas
-                  ? const Color(0xFFEEF7FF)
-                  : Colors.white,
+              color: _aiChoosesAreas ? const Color(0xFFEEF7FF) : Colors.white,
               borderRadius: BorderRadius.circular(13),
               border: Border.all(
                 color: _aiChoosesAreas ? primaryBlue : lightBorder,
@@ -3553,9 +2486,7 @@ class _CreateNewTripPageState
                     vertical: 8,
                   ),
                   decoration: BoxDecoration(
-                    color: selected
-                        ? const Color(0xFFF2F7FF)
-                        : Colors.white,
+                    color: selected ? const Color(0xFFF2F7FF) : Colors.white,
                     borderRadius: BorderRadius.circular(12),
                     border: Border.all(
                       color: selected ? primaryBlue : lightBorder,
@@ -3580,17 +2511,15 @@ class _CreateNewTripPageState
                               ? primaryBlue
                               : const Color(0xFF425071),
                           fontSize: 10,
-                          fontWeight:
-                          selected ? FontWeight.w700 : FontWeight.w500,
+                          fontWeight: selected
+                              ? FontWeight.w700
+                              : FontWeight.w500,
                         ),
                       ),
                       const SizedBox(width: 4),
                       Text(
                         '($count)',
-                        style: const TextStyle(
-                          color: textGrey,
-                          fontSize: 9,
-                        ),
+                        style: const TextStyle(color: textGrey, fontSize: 9),
                       ),
                     ],
                   ),
@@ -3604,11 +2533,7 @@ class _CreateNewTripPageState
           _aiChoosesAreas
               ? 'AI will choose suitable Penang areas and keep each day geographically coherent.'
               : '${selectedDestinationAreas.length} area(s) selected. AI will plan only within these areas.',
-          style: const TextStyle(
-            color: textGrey,
-            fontSize: 9.5,
-            height: 1.3,
-          ),
+          style: const TextStyle(color: textGrey, fontSize: 9.5, height: 1.3),
         ),
       ],
     );
@@ -3625,9 +2550,7 @@ class _CreateNewTripPageState
       decoration: BoxDecoration(
         color: const Color(0xFFFFFBF5),
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(
-          color: const Color(0xFFFFE7C4),
-        ),
+        border: Border.all(color: const Color(0xFFFFE7C4)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -3669,14 +2592,10 @@ class _CreateNewTripPageState
                     vertical: 8,
                   ),
                   decoration: BoxDecoration(
-                    color: selected
-                        ? const Color(0xFFFFF2DF)
-                        : Colors.white,
+                    color: selected ? const Color(0xFFFFF2DF) : Colors.white,
                     borderRadius: BorderRadius.circular(12),
                     border: Border.all(
-                      color: selected
-                          ? const Color(0xFFFF9B13)
-                          : lightBorder,
+                      color: selected ? const Color(0xFFFF9B13) : lightBorder,
                       width: selected ? 1.4 : 1,
                     ),
                   ),
@@ -3687,8 +2606,7 @@ class _CreateNewTripPageState
                           ? const Color(0xFFE47B00)
                           : const Color(0xFF425071),
                       fontSize: 9.8,
-                      fontWeight:
-                      selected ? FontWeight.w700 : FontWeight.w500,
+                      fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
                     ),
                   ),
                 ),
@@ -3723,14 +2641,10 @@ class _CreateNewTripPageState
                 alignment: Alignment.center,
                 padding: const EdgeInsets.symmetric(horizontal: 5),
                 decoration: BoxDecoration(
-                  color: selected
-                      ? const Color(0xFFF8F4FF)
-                      : Colors.white,
+                  color: selected ? const Color(0xFFF8F4FF) : Colors.white,
                   borderRadius: BorderRadius.circular(13),
                   border: Border.all(
-                    color: selected
-                        ? const Color(0xFF8B5CF6)
-                        : lightBorder,
+                    color: selected ? const Color(0xFF8B5CF6) : lightBorder,
                     width: selected ? 1.5 : 1,
                   ),
                 ),
@@ -3744,8 +2658,7 @@ class _CreateNewTripPageState
                         : const Color(0xFF425071),
                     fontSize: 9.6,
                     height: 1.15,
-                    fontWeight:
-                    selected ? FontWeight.w700 : FontWeight.w500,
+                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
                   ),
                 ),
               ),
@@ -3765,8 +2678,7 @@ class _CreateNewTripPageState
       spacing: 8,
       runSpacing: 9,
       children: transportPreferences.map((value) {
-        final bool selected =
-            selectedTransportPreference == value;
+        final bool selected = selectedTransportPreference == value;
 
         return GestureDetector(
           onTap: () {
@@ -3776,19 +2688,12 @@ class _CreateNewTripPageState
           },
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 150),
-            padding: const EdgeInsets.symmetric(
-              horizontal: 12,
-              vertical: 10,
-            ),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
             decoration: BoxDecoration(
-              color: selected
-                  ? const Color(0xFFEEF7FF)
-                  : Colors.white,
+              color: selected ? const Color(0xFFEEF7FF) : Colors.white,
               borderRadius: BorderRadius.circular(13),
               border: Border.all(
-                color: selected
-                    ? const Color(0xFF1478F2)
-                    : lightBorder,
+                color: selected ? const Color(0xFF1478F2) : lightBorder,
                 width: selected ? 1.5 : 1,
               ),
             ),
@@ -3806,13 +2711,9 @@ class _CreateNewTripPageState
                 Text(
                   value,
                   style: TextStyle(
-                    color: selected
-                        ? primaryBlue
-                        : const Color(0xFF425071),
+                    color: selected ? primaryBlue : const Color(0xFF425071),
                     fontSize: 10.5,
-                    fontWeight: selected
-                        ? FontWeight.w700
-                        : FontWeight.w500,
+                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
                   ),
                 ),
               ],
@@ -3829,86 +2730,39 @@ class _CreateNewTripPageState
 
   Widget _buildAIInfo() {
     return Container(
-      width:
-      double.infinity,
+      width: double.infinity,
 
-      padding:
-      const EdgeInsets.symmetric(
-        horizontal:
-        13,
+      padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 12),
 
-        vertical:
-        12,
+      decoration: BoxDecoration(
+        color: const Color(0xFFEAF4FF),
+
+        borderRadius: BorderRadius.circular(13),
       ),
 
-      decoration:
-      BoxDecoration(
-        color:
-        const Color(
-          0xFFEAF4FF,
-        ),
-
-        borderRadius:
-        BorderRadius.circular(
-          13,
-        ),
-      ),
-
-      child:
-      const Row(
+      child: const Row(
         children: [
-          Icon(
-            Icons
-                .auto_awesome_rounded,
+          Icon(Icons.auto_awesome_rounded, color: primaryBlue, size: 22),
 
-            color:
-            primaryBlue,
-
-            size:
-            22,
-          ),
-
-          SizedBox(
-            width:
-            10,
-          ),
+          SizedBox(width: 10),
 
           Expanded(
-            child:
-            Text(
-              'Our AI will recommend suitable areas, day themes, places, routes, meal stops and visit times. Suggested times stay flexible for the user.',
+            child: Text(
+              'Our AI will recommend suitable areas, day themes, places, routes, meal stops and visit times. Your Transport Preference is respected when choosing walking, public transport or driving.',
 
-              style:
-              TextStyle(
-                color:
-                Color(
-                  0xFF405078,
-                ),
+              style: TextStyle(
+                color: Color(0xFF405078),
 
-                fontSize:
-                11,
+                fontSize: 11,
 
-                height:
-                1.3,
+                height: 1.3,
 
-                fontWeight:
-                FontWeight.w600,
+                fontWeight: FontWeight.w600,
               ),
             ),
           ),
 
-          Icon(
-            Icons
-                .luggage_rounded,
-
-            color:
-            Color(
-              0xFFFFA114,
-            ),
-
-            size:
-            27,
-          ),
+          Icon(Icons.luggage_rounded, color: Color(0xFFFFA114), size: 27),
         ],
       ),
     );
@@ -3920,22 +2774,9 @@ class _CreateNewTripPageState
 
   Widget _divider() {
     return const Padding(
-      padding:
-      EdgeInsets.symmetric(
-        vertical:
-        16,
-      ),
+      padding: EdgeInsets.symmetric(vertical: 16),
 
-      child:
-      Divider(
-        height:
-        1,
-
-        color:
-        Color(
-          0xFFEDF0F6,
-        ),
-      ),
+      child: Divider(height: 1, color: Color(0xFFEDF0F6)),
     );
   }
 
@@ -3958,66 +2799,19 @@ class _CreateNewTripPageState
   // ============================================================
 
   Future<void> _generateItinerary() async {
-    FocusScope.of(
-      context,
-    ).unfocus();
+    FocusScope.of(context).unfocus();
 
     // ==========================================================
     // VALIDATION
+    //
+    // Collect every missing item first, then show ONE dialog.
+    // This avoids forcing the user to dismiss multiple errors.
     // ==========================================================
 
-    if (selectedDestination ==
-        null) {
-      _showError(
-        'Please select a destination.',
-      );
+    final List<String> validationErrors = _collectCreateTripValidationErrors();
 
-      return;
-    }
-
-    if (selectedLatitude ==
-        null ||
-        selectedLongitude ==
-            null) {
-      _showError(
-        'Destination coordinates are unavailable. Please select the destination again.',
-      );
-
-      return;
-    }
-
-    if (selectedInterests
-        .isEmpty) {
-      _showError(
-        'Please select at least one interest.',
-      );
-
-      return;
-    }
-
-    if (selectedDurationDays == null) {
-      _showError(
-        'Please select your trip duration.',
-      );
-
-      return;
-    }
-
-    if (selectedStartDate ==
-        null) {
-      _showError(
-        'Please select your trip start date.',
-      );
-
-      return;
-    }
-
-    if (selectedTravelStyle ==
-        null) {
-      _showError(
-        'Please select your travel style.',
-      );
-
+    if (validationErrors.isNotEmpty) {
+      await _showCreateTripErrorDialog(errors: validationErrors);
       return;
     }
 
@@ -4026,98 +2820,66 @@ class _CreateNewTripPageState
     }
 
     setState(() {
-      isGenerating =
-      true;
+      isGenerating = true;
     });
 
     try {
-      final int dayCount =
-      _selectedDurationDays();
+      final int dayCount = _selectedDurationDays();
 
-      final DateTime endDate =
-      selectedStartDate!.add(
-        Duration(
-          days:
-          dayCount - 1,
-        ),
+      final DateTime endDate = selectedStartDate!.add(
+        Duration(days: dayCount - 1),
       );
 
       // ========================================================
       // USER PREFERENCES
       // ========================================================
 
-      final Map<String, dynamic>
-      preferences = {
-        'destination':
-        selectedDestination,
+      final Map<String, dynamic> preferences = {
+        'destination': selectedDestination,
 
-        'city':
-        selectedCity,
+        'city': selectedCity,
 
-        'state':
-        selectedState,
+        'state': selectedState,
 
-        'latitude':
-        selectedLatitude,
+        'latitude': selectedLatitude,
 
-        'longitude':
-        selectedLongitude,
+        'longitude': selectedLongitude,
 
-        'interests':
-        selectedInterests
-            .toList(),
+        'interests': selectedInterests.toList(),
 
-        'preferred_areas':
-        _isPenangDestination
+        'preferred_areas': _isPenangDestination
             ? selectedDestinationAreas.toList()
             : <String>[],
 
-        'area_mode':
-        _isPenangDestination && selectedDestinationAreas.isNotEmpty
+        'area_mode': _isPenangDestination && selectedDestinationAreas.isNotEmpty
             ? 'selected'
             : 'ai',
 
-        'food_preference':
-        selectedFoodPreference,
+        'food_preference': selectedFoodPreference,
 
-        'day_planning_style':
-        selectedDayPlanningStyle,
+        'day_planning_style': selectedDayPlanningStyle,
 
-        'budget_min':
-        budgetRange.start,
+        'budget_min': budgetRange.start,
 
-        'budget_max':
-        budgetRange.end,
+        'budget_max': budgetRange.end,
 
-        'duration_days':
-        dayCount,
+        'duration_days': dayCount,
 
-        'duration_label':
-        _selectedDurationLabel,
+        'duration_label': _selectedDurationLabel,
 
-        'travel_style':
-        selectedTravelStyle,
+        'travel_style': selectedTravelStyle,
 
-        'transport_preference':
-        selectedTransportPreference,
+        'transport_preference': selectedTransportPreference,
 
         // Actual future trip dates.
         // ItineraryPlannerService uses these dates to evaluate
         // opening hours for each itinerary day.
-        'start_date':
-        _databaseDate(
-          selectedStartDate!,
-        ),
+        'start_date': _databaseDate(selectedStartDate!),
 
-        'end_date':
-        _databaseDate(
-          endDate,
-        ),
+        'end_date': _databaseDate(endDate),
       };
 
-      debugPrint(
-        'GENERATING WITH PREFERENCES = $preferences',
-      );
+      debugPrint('GENERATING WITH PREFERENCES = $preferences');
 
       // ========================================================
       // SMART PLANNER
@@ -4133,55 +2895,32 @@ class _CreateNewTripPageState
       // + meal scheduling
       // ========================================================
 
-      final List<Map<String, dynamic>>
-      generatedItinerary =
-      await itineraryPlannerService
-          .generate(
-        preferences:
-        preferences,
-      );
+      final List<Map<String, dynamic>> generatedItinerary =
+          await itineraryPlannerService.generate(preferences: preferences);
 
-      if (generatedItinerary
-          .isEmpty) {
-        throw Exception(
-          'No suitable itinerary could be generated.',
-        );
+      if (generatedItinerary.isEmpty) {
+        throw Exception('No suitable itinerary could be generated.');
       }
 
-      final int totalStops =
-      generatedItinerary.fold<int>(
-        0,
-            (
-            previous,
-            day,
-            ) {
-          final dynamic rawStops =
-          day['stops'];
+      final int totalStops = generatedItinerary.fold<int>(0, (previous, day) {
+        final dynamic rawStops = day['stops'];
 
-          if (rawStops
-          is List) {
-            return previous +
-                rawStops.length;
-          }
+        if (rawStops is List) {
+          return previous + rawStops.length;
+        }
 
-          return previous;
-        },
-      );
+        return previous;
+      });
 
-      if (totalStops ==
-          0) {
+      if (totalStops == 0) {
         throw Exception(
           'No suitable places were available for the selected preferences.',
         );
       }
 
-      debugPrint(
-        'GENERATED DAYS = ${generatedItinerary.length}',
-      );
+      debugPrint('GENERATED DAYS = ${generatedItinerary.length}');
 
-      debugPrint(
-        'GENERATED STOPS = $totalStops',
-      );
+      debugPrint('GENERATED STOPS = $totalStops');
 
       if (!mounted) {
         return;
@@ -4195,16 +2934,11 @@ class _CreateNewTripPageState
         context,
 
         MaterialPageRoute(
-          builder:
-              (
-              context,
-              ) {
+          builder: (context) {
             return AIItineraryPage(
-              preferences:
-              preferences,
+              preferences: preferences,
 
-              itinerary:
-              generatedItinerary,
+              itinerary: generatedItinerary,
             );
           },
         ),
@@ -4214,23 +2948,13 @@ class _CreateNewTripPageState
         return;
       }
 
-      debugPrint(
-        'ITINERARY GENERATION ERROR = $e',
-      );
+      debugPrint('ITINERARY GENERATION ERROR = $e');
 
-      _showError(
-        e
-            .toString()
-            .replaceFirst(
-          'Exception: ',
-          '',
-        ),
-      );
+      _showError(e.toString().replaceFirst('Exception: ', ''));
     } finally {
       if (mounted) {
         setState(() {
-          isGenerating =
-          false;
+          isGenerating = false;
         });
       }
     }
@@ -4240,35 +2964,25 @@ class _CreateNewTripPageState
   // HELPERS
   // ============================================================
 
-  double? _toNullableDouble(
-      dynamic value,
-      ) {
-    if (value ==
-        null) {
+  double? _toNullableDouble(dynamic value) {
+    if (value == null) {
       return null;
     }
 
-    if (value
-    is num) {
+    if (value is num) {
       return value.toDouble();
     }
 
-    return double.tryParse(
-      value.toString(),
-    );
+    return double.tryParse(value.toString());
   }
 
-  String _databaseDate(
-      DateTime date,
-      ) {
+  String _databaseDate(DateTime date) {
     return '${date.year.toString().padLeft(4, '0')}-'
         '${date.month.toString().padLeft(2, '0')}-'
         '${date.day.toString().padLeft(2, '0')}';
   }
 
-  String _displayDate(
-      DateTime date,
-      ) {
+  String _displayDate(DateTime date) {
     const List<String> weekdays = [
       'Mon',
       'Tue',
@@ -4301,30 +3015,210 @@ class _CreateNewTripPageState
   }
 
   // ============================================================
-  // ERROR
+  // CREATE TRIP VALIDATION / ERROR DIALOG
   // ============================================================
 
-  void _showError(
-      String message,
-      ) {
-    ScaffoldMessenger.of(
-      context,
-    ).hideCurrentSnackBar();
+  List<String> _collectCreateTripValidationErrors() {
+    final List<String> errors = [];
 
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(
-      SnackBar(
-        content:
-        Text(
-          message,
-        ),
+    if (selectedDestination == null) {
+      errors.add('Please choose a destination.');
+    } else if (selectedLatitude == null || selectedLongitude == null) {
+      errors.add(
+        'Destination location data is unavailable. Please select the destination again.',
+      );
+    }
 
-        backgroundColor:
-        const Color(
-          0xFFD94040,
-        ),
-      ),
+    if (selectedInterests.isEmpty) {
+      errors.add('Please select at least one interest.');
+    }
+
+    if (selectedDurationDays == null) {
+      errors.add('Please select your trip duration.');
+    }
+
+    if (selectedStartDate == null) {
+      errors.add('Please select your trip start date.');
+    }
+
+    if (selectedTravelStyle == null) {
+      errors.add('Please choose your travel style.');
+    }
+
+    return errors;
+  }
+
+  Future<void> _showCreateTripErrorDialog({
+    required List<String> errors,
+    String title = 'Oops! Something\'s Missing',
+    String message =
+        'Please complete the required trip preferences before creating your itinerary.',
+  }) async {
+    if (!mounted) {
+      return;
+    }
+
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      barrierColor: Colors.black.withOpacity(0.58),
+      builder: (dialogContext) {
+        return Dialog(
+          backgroundColor: Colors.transparent,
+          insetPadding: const EdgeInsets.symmetric(
+            horizontal: 28,
+            vertical: 24,
+          ),
+          child: Container(
+            width: double.infinity,
+            constraints: const BoxConstraints(maxWidth: 430),
+            padding: const EdgeInsets.fromLTRB(24, 24, 24, 22),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(30),
+              boxShadow: const [
+                BoxShadow(
+                  color: Color(0x33000000),
+                  blurRadius: 30,
+                  offset: Offset(0, 14),
+                ),
+              ],
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                SizedBox(
+                  width: 145,
+                  height: 120,
+                  child: Image.asset(
+                    'assets/images/tiger_with_cross.png',
+                    fit: BoxFit.contain,
+                    errorBuilder: (context, error, stackTrace) {
+                      return const Icon(
+                        Icons.error_outline_rounded,
+                        size: 84,
+                        color: Color(0xFFD94040),
+                      );
+                    },
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Text(
+                  title,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    fontFamily: 'Poppins',
+                    color: darkBlue,
+                    fontSize: 22,
+                    height: 1.2,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const SizedBox(height: 9),
+                Text(
+                  message,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    fontFamily: 'Poppins',
+                    color: Color(0xFF61708F),
+                    fontSize: 11.5,
+                    height: 1.55,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+                const SizedBox(height: 20),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.fromLTRB(13, 12, 13, 12),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFFFF8F8),
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: const Color(0xFFF2D7D7)),
+                  ),
+                  child: Column(
+                    children: List.generate(errors.length, (index) {
+                      return Padding(
+                        padding: EdgeInsets.only(
+                          bottom: index == errors.length - 1 ? 0 : 10,
+                        ),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Container(
+                              width: 25,
+                              height: 25,
+                              decoration: const BoxDecoration(
+                                color: Color(0xFFFFE8E8),
+                                shape: BoxShape.circle,
+                              ),
+                              child: const Icon(
+                                Icons.priority_high_rounded,
+                                size: 15,
+                                color: Color(0xFFD94040),
+                              ),
+                            ),
+                            const SizedBox(width: 9),
+                            Expanded(
+                              child: Padding(
+                                padding: const EdgeInsets.only(top: 4),
+                                child: Text(
+                                  errors[index],
+                                  style: const TextStyle(
+                                    fontFamily: 'Poppins',
+                                    color: Color(0xFF4D5873),
+                                    fontSize: 10.8,
+                                    height: 1.4,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      );
+                    }),
+                  ),
+                ),
+                const SizedBox(height: 22),
+                SizedBox(
+                  width: double.infinity,
+                  height: 52,
+                  child: ElevatedButton(
+                    onPressed: () {
+                      Navigator.of(dialogContext).pop();
+                    },
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: primaryBlue,
+                      foregroundColor: Colors.white,
+                      elevation: 0,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(17),
+                      ),
+                    ),
+                    child: const Text(
+                      'Got It',
+                      style: TextStyle(
+                        fontFamily: 'Poppins',
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Future<void> _showError(String message) async {
+    await _showCreateTripErrorDialog(
+      title: 'Unable to Create Itinerary',
+      message:
+          'Something went wrong while preparing your itinerary. Please review the message below and try again.',
+      errors: [message],
     );
   }
 
@@ -4334,178 +3228,110 @@ class _CreateNewTripPageState
 
   Widget _buildGenerateButton() {
     return Container(
-      color:
-      Colors.white,
+      color: Colors.white,
 
-      padding:
-      const EdgeInsets.fromLTRB(
-        14,
-        8,
-        14,
-        12,
-      ),
+      padding: const EdgeInsets.fromLTRB(14, 8, 14, 12),
 
       child: SafeArea(
-        top:
-        false,
+        top: false,
 
         child: SizedBox(
-          width:
-          double.infinity,
+          width: double.infinity,
 
-          height:
-          58,
+          height: 58,
 
-          child:
-          ElevatedButton(
-            onPressed:
-            isGenerating
-                ? null
-                : _generateItinerary,
+          child: ElevatedButton(
+            onPressed: isGenerating ? null : _generateItinerary,
 
-            style:
-            ElevatedButton.styleFrom(
-              elevation:
-              5,
+            style: ElevatedButton.styleFrom(
+              elevation: 5,
 
-              shadowColor:
-              primaryBlue.withOpacity(
-                0.30,
+              shadowColor: primaryBlue.withOpacity(0.30),
+
+              backgroundColor: primaryBlue,
+
+              disabledBackgroundColor: primaryBlue.withOpacity(0.55),
+
+              foregroundColor: Colors.white,
+
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(30),
               ),
 
-              backgroundColor:
-              primaryBlue,
-
-              disabledBackgroundColor:
-              primaryBlue.withOpacity(
-                0.55,
-              ),
-
-              foregroundColor:
-              Colors.white,
-
-              shape:
-              RoundedRectangleBorder(
-                borderRadius:
-                BorderRadius.circular(
-                  30,
-                ),
-              ),
-
-              padding:
-              const EdgeInsets.symmetric(
-                horizontal:
-                13,
-              ),
+              padding: const EdgeInsets.symmetric(horizontal: 13),
             ),
 
-            child:
-            isGenerating
+            child: isGenerating
                 ? const Row(
-              mainAxisAlignment:
-              MainAxisAlignment.center,
+                    mainAxisAlignment: MainAxisAlignment.center,
 
-              children: [
-                SizedBox(
-                  width:
-                  23,
+                    children: [
+                      SizedBox(
+                        width: 23,
 
-                  height:
-                  23,
+                        height: 23,
 
-                  child:
-                  CircularProgressIndicator(
-                    color:
-                    Colors.white,
+                        child: CircularProgressIndicator(
+                          color: Colors.white,
 
-                    strokeWidth:
-                    3,
-                  ),
-                ),
+                          strokeWidth: 3,
+                        ),
+                      ),
 
-                SizedBox(
-                  width:
-                  13,
-                ),
+                      SizedBox(width: 13),
 
-                Text(
-                  'Optimizing your trip...',
+                      Text(
+                        'Creating your itinerary...',
 
-                  style:
-                  TextStyle(
-                    fontSize:
-                    14,
+                        style: TextStyle(
+                          fontSize: 14,
 
-                    fontWeight:
-                    FontWeight.w700,
-                  ),
-                ),
-              ],
-            )
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ],
+                  )
                 : Row(
-              children: [
-                const SizedBox(
-                  width:
-                  10,
-                ),
+                    children: [
+                      const SizedBox(width: 10),
 
-                const Icon(
-                  Icons
-                      .auto_awesome_rounded,
+                      const Icon(Icons.auto_awesome_rounded, size: 26),
 
-                  size:
-                  26,
-                ),
+                      const Expanded(
+                        child: Text(
+                          'Generate AI Itinerary',
 
-                const Expanded(
-                  child:
-                  Text(
-                    'Generate AI Itinerary',
+                          textAlign: TextAlign.center,
 
-                    textAlign:
-                    TextAlign.center,
+                          style: TextStyle(
+                            fontSize: 16,
 
-                    style:
-                    TextStyle(
-                      fontSize:
-                      16,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
 
-                      fontWeight:
-                      FontWeight.w800,
-                    ),
+                      Container(
+                        width: 42,
+
+                        height: 42,
+
+                        decoration: const BoxDecoration(
+                          color: Colors.white,
+
+                          shape: BoxShape.circle,
+                        ),
+
+                        child: const Icon(
+                          Icons.arrow_forward_rounded,
+
+                          color: primaryBlue,
+
+                          size: 27,
+                        ),
+                      ),
+                    ],
                   ),
-                ),
-
-                Container(
-                  width:
-                  42,
-
-                  height:
-                  42,
-
-                  decoration:
-                  const BoxDecoration(
-                    color:
-                    Colors.white,
-
-                    shape:
-                    BoxShape.circle,
-                  ),
-
-                  child:
-                  const Icon(
-                    Icons
-                        .arrow_forward_rounded,
-
-                    color:
-                    primaryBlue,
-
-                    size:
-                    27,
-                  ),
-                ),
-              ],
-            ),
           ),
         ),
       ),
@@ -4517,39 +3343,24 @@ class _CreateNewTripPageState
 // SMALL PROGRESS WIDGET
 // ============================================================
 
-class _ProgressSegment
-    extends StatelessWidget {
+class _ProgressSegment extends StatelessWidget {
   final bool active;
 
-  const _ProgressSegment({
-    required this.active,
-  });
+  const _ProgressSegment({required this.active});
 
   @override
-  Widget build(
-      BuildContext context,
-      ) {
+  Widget build(BuildContext context) {
     return Container(
-      width:
-      27,
+      width: 27,
 
-      height:
-      5,
+      height: 5,
 
-      decoration:
-      BoxDecoration(
-        color:
-        active
-            ? _CreateNewTripPageState
-            .primaryBlue
-            : const Color(
-          0xFFDCE5F2,
-        ),
+      decoration: BoxDecoration(
+        color: active
+            ? _CreateNewTripPageState.primaryBlue
+            : const Color(0xFFDCE5F2),
 
-        borderRadius:
-        BorderRadius.circular(
-          20,
-        ),
+        borderRadius: BorderRadius.circular(20),
       ),
     );
   }

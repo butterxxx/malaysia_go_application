@@ -65,8 +65,8 @@ class ItineraryPlannerService {
 
   // These are candidate-pool limits only. The actual number of
   // attractions in a day is decided by the available time.
-  static const int maxAttractionsPerDayPool = 14;
-  static const int maxFoodPerDayPool = 10;
+  static const int maxAttractionsPerDayPool = 18;
+  static const int maxFoodPerDayPool = 12;
 
   // Meals stay in the same locality whenever possible.
   static const double preferredFoodRadiusKm = 3.5;
@@ -435,6 +435,8 @@ class ItineraryPlannerService {
         selectedInterests,
         budgetMax:
         budgetMax,
+        travelStyle:
+        travelStyle,
       ).compareTo(
         _basePlaceScore(
           a,
@@ -442,6 +444,8 @@ class ItineraryPlannerService {
           selectedInterests,
           budgetMax:
           budgetMax,
+          travelStyle:
+          travelStyle,
         ),
       ),
     );
@@ -475,6 +479,8 @@ class ItineraryPlannerService {
       longitude,
       allowCompatibleAreaMerge:
       true,
+      travelStyle:
+      travelStyle,
     );
 
     debugPrint(
@@ -1702,6 +1708,7 @@ class ItineraryPlannerService {
     required double originLatitude,
     required double originLongitude,
     required bool allowCompatibleAreaMerge,
+    required String travelStyle,
   }) {
     final List<Map<String, dynamic>> valid =
     places
@@ -1769,11 +1776,13 @@ class ItineraryPlannerService {
           b,
           interests: selectedInterests,
           budgetMax: budgetMax,
+          travelStyle: travelStyle,
         ).compareTo(
           _basePlaceScore(
             a,
             interests: selectedInterests,
             budgetMax: budgetMax,
+            travelStyle: travelStyle,
           ),
         ),
       );
@@ -1790,6 +1799,7 @@ class ItineraryPlannerService {
           bestAttractions[i],
           interests: selectedInterests,
           budgetMax: budgetMax,
+          travelStyle: travelStyle,
         );
 
         // Earlier top results matter more.
@@ -1903,11 +1913,13 @@ class ItineraryPlannerService {
           b,
           interests: selectedInterests,
           budgetMax: budgetMax,
+          travelStyle: travelStyle,
         ).compareTo(
           _basePlaceScore(
             a,
             interests: selectedInterests,
             budgetMax: budgetMax,
+            travelStyle: travelStyle,
           ),
         ),
       );
@@ -2237,6 +2249,116 @@ class ItineraryPlannerService {
   }
 
   // ============================================================
+  // LOCAL ATTRACTION TOP-UP
+  //
+  // Keep the existing planner ordering logic intact. This helper only
+  // supplies more nearby candidates when the curated DB is too thin.
+  // ============================================================
+
+  Future<List<Map<String, dynamic>>> _ensureAttractionCandidatesForCluster({
+    required DayCluster cluster,
+    required List<Map<String, dynamic>> currentAttractions,
+    required Set<String> usedPlaceKeys,
+    required List<String> interests,
+  }) async {
+    final List<Map<String, dynamic>> result =
+    List<Map<String, dynamic>>.from(currentAttractions);
+
+    // Enough curated candidates already exist.
+    const int desiredPoolSize = 10;
+
+    if (result.length >= desiredPoolSize) {
+      return result;
+    }
+
+    try {
+      final List<Map<String, dynamic>> apiPlaces =
+      await geoapifyService.searchPlaces(
+        latitude: cluster.centroidLatitude,
+        longitude: cluster.centroidLongitude,
+        interests: interests,
+        radiusMeters: 3200,
+        limit: 24,
+      );
+
+      final Set<String> existingKeys = result
+          .map(_placeUniqueKey)
+          .toSet();
+
+      for (final place in apiPlaces) {
+        if (_isFoodPlace(place)) {
+          continue;
+        }
+
+        if (!_validCoordinate(
+          _toDouble(place['latitude']),
+          _toDouble(place['longitude']),
+        )) {
+          continue;
+        }
+
+        final double distanceKm = _haversineDistanceKm(
+          cluster.centroidLatitude,
+          cluster.centroidLongitude,
+          _toDouble(place['latitude']),
+          _toDouble(place['longitude']),
+        );
+
+        // Keep top-up genuinely local so the day route stays compact.
+        if (distanceKm > 3.2) {
+          continue;
+        }
+
+        final String key = _placeUniqueKey(place);
+
+        if (existingKeys.contains(key) ||
+            usedPlaceKeys.contains(key)) {
+          continue;
+        }
+
+        // Keep only places that still match at least one selected non-food
+        // interest. This avoids stuffing random nearby POIs into the day.
+        final bool matchesSelectedInterest = interests
+            .where((value) => !_isFoodInterest(value))
+            .any(
+              (interest) => _placeMatchesInterestName(place, interest),
+        );
+
+        if (!matchesSelectedInterest) {
+          continue;
+        }
+
+        final Map<String, dynamic> copy =
+        Map<String, dynamic>.from(place);
+
+        copy['source_type'] ??= 'api';
+        copy['external_source'] ??= 'geoapify';
+
+        // Attach the local day-area identity so the existing zone/order
+        // logic treats this fallback as part of the same compact day.
+        copy['area_name'] ??= cluster.locality;
+        copy['planning_zone'] ??= cluster.locality;
+        copy['area_group'] ??= cluster.locality;
+        copy['locality'] ??= cluster.locality;
+
+        result.add(copy);
+        existingKeys.add(key);
+
+        if (result.length >= desiredPoolSize) {
+          break;
+        }
+      }
+    } catch (e) {
+      debugPrint(
+        '[Planner] local attraction top-up failed for '
+            '${cluster.locality}: $e',
+      );
+    }
+
+    return result;
+  }
+
+  // ============================================================
   // NEARBY FOOD
   // ============================================================
 
@@ -2266,7 +2388,7 @@ class ItineraryPlannerService {
     // "Food interest" feature. When Food is selected we want more choices
     // because meals become part of the tourism experience. Otherwise two
     // good nearby meal candidates are enough.
-    final int desiredMealCandidateCount = foodSelected ? 3 : 2;
+    final int desiredMealCandidateCount = foodSelected ? 5 : 3;
 
     if (result.length >= desiredMealCandidateCount) {
       return result;
@@ -2287,9 +2409,9 @@ class ItineraryPlannerService {
           'Food',
         ],
         radiusMeters:
-        cluster.localityKeys.length > 1 ? 4500 : 3000,
+        cluster.localityKeys.length > 1 ? 3800 : 2800,
         limit:
-        12,
+        20,
       );
 
       final List<Map<String, dynamic>> sameAreaApiFood = apiFood
@@ -2560,7 +2682,7 @@ class ItineraryPlannerService {
     required bool preferLowCost,
     required String transportPreference,
   }) async {
-    final List<Map<String, dynamic>> attractions =
+    final List<Map<String, dynamic>> curatedAttractions =
     cluster.places
         .where(
           (p) =>
@@ -2573,6 +2695,16 @@ class ItineraryPlannerService {
         .take(
       maxAttractionsPerDayPool,
     )
+        .toList();
+
+    final List<Map<String, dynamic>> attractions =
+    (await _ensureAttractionCandidatesForCluster(
+      cluster: cluster,
+      currentAttractions: curatedAttractions,
+      usedPlaceKeys: usedPlaceKeys,
+      interests: interests,
+    ))
+        .take(maxAttractionsPerDayPool)
         .toList();
 
     final List<Map<String, dynamic>> food =
@@ -2747,6 +2879,14 @@ class ItineraryPlannerService {
         ? foodDayStartMinutes
         : standardDayStartMinutes;
 
+    final int maxAttractionsForStyle =
+    _travelStyleAttractionCap(travelStyle);
+
+    final int styleBufferMinutes =
+    _travelStyleMinimumBufferMinutes(travelStyle);
+
+    int attractionCountToday = 0;
+
     double currentDayCost = 0;
 
     // ==========================================================
@@ -2856,6 +2996,10 @@ class ItineraryPlannerService {
         stop,
       );
 
+      if (itemType == 'attraction') {
+        attractionCountToday++;
+      }
+
       if (itemType == 'attraction' && attractionInterests.length > 1) {
         for (final interest in attractionInterests) {
           if (_placeMatchesInterestName(choice.place, interest)) {
@@ -2887,7 +3031,8 @@ class ItineraryPlannerService {
       }
 
       currentMinutes =
-          choice.endMinutes;
+          choice.endMinutes +
+              (itemType == 'attraction' ? styleBufferMinutes : 0);
 
       currentMatrixIndex =
           choice.matrixIndex;
@@ -2896,6 +3041,10 @@ class ItineraryPlannerService {
     _ScheduledChoice? chooseAttraction({
       required int latestEndMinutes,
     }) {
+      if (attractionCountToday >= maxAttractionsForStyle) {
+        return null;
+      }
+
       _ScheduledChoice? best;
       double bestScore =
       -double.infinity;
@@ -2946,8 +3095,10 @@ class ItineraryPlannerService {
                 travelMinutes;
 
         final int visitMinutes =
-        _visitDuration(
+        _travelStyleAdjustedVisitDuration(
           place,
+          _visitDuration(place),
+          travelStyle,
         );
 
         final OpeningCheckResult openingCheck =
@@ -3011,6 +3162,8 @@ class ItineraryPlannerService {
           interests,
           budgetMax:
           budgetMax,
+          travelStyle:
+          travelStyle,
         );
 
         // V3: diversity is conditional, not forced.
@@ -3253,6 +3406,8 @@ class ItineraryPlannerService {
           mealScoringInterests,
           budgetMax:
           budgetMax,
+          travelStyle:
+          travelStyle,
         );
 
         if (place['is_food_destination'] == true) {
@@ -3373,6 +3528,7 @@ class ItineraryPlannerService {
           place,
           interests: const ['Food'],
           budgetMax: budgetMax,
+          travelStyle: travelStyle,
         );
 
         if (place['is_food_destination'] == true) {
@@ -3427,8 +3583,10 @@ class ItineraryPlannerService {
           itemType:
           'attraction',
           visitDuration:
-          _visitDuration(
+          _travelStyleAdjustedVisitDuration(
             choice.place,
+            _visitDuration(choice.place),
+            travelStyle,
           ),
         );
 
@@ -3866,11 +4024,6 @@ class ItineraryPlannerService {
     required bool preferLowCost,
     required String transportPreference,
   }) {
-    final String style =
-    travelStyle
-        .trim()
-        .toLowerCase();
-
     final String preference =
     transportPreference
         .trim()
@@ -3899,11 +4052,6 @@ class ItineraryPlannerService {
     if (distanceKm <=
         1.2) {
       return 'walk';
-    }
-
-    if (style ==
-        'family') {
-      return 'drive';
     }
 
     if (preferLowCost &&
@@ -4321,6 +4469,7 @@ class ItineraryPlannerService {
       Map<String, dynamic> place, {
         required List<String> interests,
         required double budgetMax,
+        String travelStyle = '',
       }) {
     double score = 0;
 
@@ -4403,7 +4552,224 @@ class ItineraryPlannerService {
       score += 10;
     }
 
+    score += _travelStylePlaceScore(
+      place,
+      travelStyle,
+    );
+
     return score;
+  }
+
+  // ============================================================
+  // TRAVEL STYLE
+  // ============================================================
+
+  String _normalizedTravelStyle(String value) {
+    return value.trim().toLowerCase();
+  }
+
+  double _travelStylePlaceScore(
+      Map<String, dynamic> place,
+      String travelStyle,
+      ) {
+    final String style = _normalizedTravelStyle(travelStyle);
+
+    if (style.isEmpty) {
+      return 0;
+    }
+
+    final String searchable =
+    '${place['place_type'] ?? ''} '
+        '${_toStringList(place['categories']).join(' ')} '
+        '${place['name'] ?? ''} '
+        '${place['description'] ?? ''} '
+        '${place['food_role'] ?? ''} '
+        '${place['signature_dish'] ?? ''}'
+        .toLowerCase();
+
+    double score = 0;
+
+    if (style == 'solo') {
+      if (_matchesAny(searchable, [
+        'museum',
+        'gallery',
+        'heritage',
+        'historic',
+        'viewpoint',
+        'market',
+        'cafe',
+        'café',
+        'street food',
+        'walking',
+        'trail',
+      ])) {
+        score += 10;
+      }
+
+      if (_matchesAny(searchable, [
+        'theme park',
+        'family park',
+        'kids',
+        'children',
+      ])) {
+        score -= 4;
+      }
+    }
+
+    if (style == 'couple') {
+      if (_matchesAny(searchable, [
+        'viewpoint',
+        'scenic',
+        'sunset',
+        'beach',
+        'garden',
+        'botanical',
+        'cafe',
+        'café',
+        'dessert',
+        'fine dining',
+        'heritage',
+        'art',
+        'gallery',
+        'night market',
+      ])) {
+        score += 14;
+      }
+
+      if (_matchesAny(searchable, [
+        'industrial',
+        'business park',
+      ])) {
+        score -= 6;
+      }
+    }
+
+    if (style == 'family') {
+      if (_matchesAny(searchable, [
+        'family',
+        'kids',
+        'children',
+        'aquarium',
+        'zoo',
+        'park',
+        'garden',
+        'museum',
+        'interactive',
+        'theme park',
+        'shopping mall',
+      ])) {
+        score += 16;
+      }
+
+      if (_matchesAny(searchable, [
+        'bar',
+        'club',
+        'nightlife',
+        'hiking',
+        'trail',
+        'extreme',
+      ])) {
+        score -= 12;
+      }
+    }
+
+    if (style == 'friends') {
+      if (_matchesAny(searchable, [
+        'adventure',
+        'escape',
+        'theme park',
+        'water sports',
+        'night market',
+        'street food',
+        'shopping',
+        'mall',
+        'market',
+        'cafe',
+        'café',
+        'viewpoint',
+        'beach',
+        'activity',
+      ])) {
+        score += 14;
+      }
+
+      if (_matchesAny(searchable, [
+        'quiet memorial',
+        'administrative office',
+      ])) {
+        score -= 4;
+      }
+    }
+
+    return score;
+  }
+
+  int _travelStyleAdjustedVisitDuration(
+      Map<String, dynamic> place,
+      int baseMinutes,
+      String travelStyle,
+      ) {
+    final String style = _normalizedTravelStyle(travelStyle);
+
+    if (baseMinutes <= 0 || style.isEmpty) {
+      return baseMinutes;
+    }
+
+    if (_isFoodPlace(place)) {
+      switch (style) {
+        case 'solo':
+          return max(40, (baseMinutes * 0.90).round());
+        case 'couple':
+          return min(120, (baseMinutes * 1.10).round());
+        case 'family':
+          return min(120, (baseMinutes * 1.15).round());
+        case 'friends':
+          return min(120, (baseMinutes * 1.05).round());
+      }
+    }
+
+    switch (style) {
+      case 'solo':
+        return max(45, (baseMinutes * 0.90).round());
+      case 'couple':
+        return min(180, (baseMinutes * 1.08).round());
+      case 'family':
+        return min(180, (baseMinutes * 1.18).round());
+      case 'friends':
+        return min(180, baseMinutes);
+      default:
+        return baseMinutes;
+    }
+  }
+
+  int _travelStyleAttractionCap(String travelStyle) {
+    switch (_normalizedTravelStyle(travelStyle)) {
+      case 'family':
+        return 5;
+      case 'couple':
+        return 6;
+      case 'friends':
+        return 7;
+      case 'solo':
+        return 8;
+      default:
+        return 7;
+    }
+  }
+
+  int _travelStyleMinimumBufferMinutes(String travelStyle) {
+    switch (_normalizedTravelStyle(travelStyle)) {
+      case 'family':
+        return 20;
+      case 'couple':
+        return 12;
+      case 'friends':
+        return 10;
+      case 'solo':
+        return 5;
+      default:
+        return 8;
+    }
   }
 
   // ============================================================
