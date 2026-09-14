@@ -1,6 +1,15 @@
+import 'dart:io';
+import 'dart:typed_data';
+import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:image_gallery_saver_plus/image_gallery_saver_plus.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:qr_flutter/qr_flutter.dart';
+import 'package:share_plus/share_plus.dart';
 
 import '../controllers/friends_controller.dart';
 import '../models/friends_model.dart';
@@ -29,6 +38,16 @@ class _FriendQrPageState
     ],
     facing: CameraFacing.back,
   );
+
+  final ImagePicker imagePicker =
+  ImagePicker();
+
+  final GlobalKey qrBoundaryKey =
+  GlobalKey();
+
+  bool savingQr = false;
+  bool sharingQr = false;
+  bool analyzingGallery = false;
 
   static const Color navy =
   Color(0xFF102257);
@@ -359,6 +378,254 @@ class _FriendQrPageState
         await scannerController.start();
       } catch (_) {}
     }
+  }
+
+  // =========================================================
+  // SCAN FROM GALLERY
+  // =========================================================
+
+  Future<void> _scanFromGallery() async {
+    if (processingScan ||
+        analyzingGallery) {
+      return;
+    }
+
+    setState(() {
+      analyzingGallery = true;
+      scanSuccess = false;
+    });
+
+    try {
+      await scannerController.stop();
+
+      final XFile? image =
+      await imagePicker.pickImage(
+        source: ImageSource.gallery,
+      );
+
+      if (image == null) {
+        if (mounted) {
+          setState(() {
+            analyzingGallery = false;
+          });
+
+          if (selectedTab == 0) {
+            try {
+              await scannerController.start();
+            } catch (_) {}
+          }
+        }
+
+        return;
+      }
+
+      final BarcodeCapture? capture =
+      await scannerController.analyzeImage(
+        image.path,
+      );
+
+      if (!mounted) {
+        return;
+      }
+
+      setState(() {
+        analyzingGallery = false;
+      });
+
+      if (capture == null ||
+          capture.barcodes.isEmpty) {
+        await _showInvalidQr(
+          'No QR code was found in this image.',
+        );
+        return;
+      }
+
+      await _handleScan(
+        capture,
+      );
+    } catch (_) {
+      if (!mounted) {
+        return;
+      }
+
+      setState(() {
+        analyzingGallery = false;
+      });
+
+      await _showInvalidQr(
+        'Unable to scan this image. Please try another QR code.',
+      );
+    }
+  }
+
+  // =========================================================
+  // QR IMAGE CAPTURE
+  // =========================================================
+
+  Future<Uint8List> _captureQrImage() async {
+    final boundary =
+    qrBoundaryKey.currentContext
+        ?.findRenderObject()
+    as RenderRepaintBoundary?;
+
+    if (boundary == null) {
+      throw Exception(
+        'QR code is not ready yet.',
+      );
+    }
+
+    final ui.Image image =
+    await boundary.toImage(
+      pixelRatio: 3,
+    );
+
+    final byteData =
+    await image.toByteData(
+      format: ui.ImageByteFormat.png,
+    );
+
+    if (byteData == null) {
+      throw Exception(
+        'Unable to create QR image.',
+      );
+    }
+
+    return byteData.buffer
+        .asUint8List();
+  }
+
+  Future<void> _saveQrToGallery() async {
+    if (savingQr) {
+      return;
+    }
+
+    setState(() {
+      savingQr = true;
+    });
+
+    try {
+      final bytes =
+      await _captureQrImage();
+
+      final result =
+      await ImageGallerySaverPlus
+          .saveImage(
+        bytes,
+        quality: 100,
+        name:
+        'malaysia_go_friend_qr_$currentUserId',
+      );
+
+      if (!mounted) {
+        return;
+      }
+
+      final bool success =
+          result is Map &&
+              result['isSuccess'] ==
+                  true;
+
+      _showMessage(
+        success
+            ? 'QR code saved to your gallery.'
+            : 'Unable to save QR code.',
+      );
+    } catch (e) {
+      if (!mounted) {
+        return;
+      }
+
+      _showMessage(
+        'Unable to save QR code: $e',
+      );
+    } finally {
+      if (mounted) {
+        setState(() {
+          savingQr = false;
+        });
+      }
+    }
+  }
+
+  Future<void> _shareQrImage() async {
+    if (sharingQr) {
+      return;
+    }
+
+    setState(() {
+      sharingQr = true;
+    });
+
+    try {
+      final bytes =
+      await _captureQrImage();
+
+      final tempDirectory =
+      await getTemporaryDirectory();
+
+      final file =
+      File(
+        '${tempDirectory.path}/'
+            'malaysia_go_friend_qr_'
+            '$currentUserId.png',
+      );
+
+      await file.writeAsBytes(
+        bytes,
+        flush: true,
+      );
+
+      await SharePlus.instance.share(
+        ShareParams(
+          files: [
+            XFile(
+              file.path,
+            ),
+          ],
+          text:
+          'Scan my Malaysia Go friend QR code to view my tourist profile.',
+          title:
+          'Malaysia Go Friend QR',
+        ),
+      );
+    } catch (e) {
+      if (!mounted) {
+        return;
+      }
+
+      _showMessage(
+        'Unable to share QR code: $e',
+      );
+    } finally {
+      if (mounted) {
+        setState(() {
+          sharingQr = false;
+        });
+      }
+    }
+  }
+
+  void _showMessage(
+      String message,
+      ) {
+    if (!mounted) {
+      return;
+    }
+
+    ScaffoldMessenger.of(
+      context,
+    )
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content:
+          Text(
+            message,
+          ),
+          behavior:
+          SnackBarBehavior.floating,
+        ),
+      );
   }
 
   // =========================================================
@@ -900,6 +1167,68 @@ class _FriendQrPageState
               ),
             ],
           ),
+
+          const SizedBox(
+            height: 18,
+          ),
+
+          SizedBox(
+            width: double.infinity,
+            height: 52,
+            child: OutlinedButton.icon(
+              onPressed:
+              analyzingGallery ||
+                  processingScan
+                  ? null
+                  : _scanFromGallery,
+              icon:
+              analyzingGallery
+                  ? const SizedBox(
+                width: 18,
+                height: 18,
+                child:
+                CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color:
+                  primaryBlue,
+                ),
+              )
+                  : const Icon(
+                Icons.photo_library_outlined,
+                size: 20,
+              ),
+              label: Text(
+                analyzingGallery
+                    ? 'Scanning...'
+                    : 'Scan from Gallery',
+              ),
+              style:
+              OutlinedButton.styleFrom(
+                foregroundColor:
+                primaryBlue,
+                side:
+                const BorderSide(
+                  color:
+                  Color(
+                    0xFFD7E5F7,
+                  ),
+                ),
+                shape:
+                RoundedRectangleBorder(
+                  borderRadius:
+                  BorderRadius.circular(
+                    16,
+                  ),
+                ),
+                textStyle:
+                const TextStyle(
+                  fontSize: 12,
+                  fontWeight:
+                  FontWeight.w800,
+                ),
+              ),
+            ),
+          ),
         ],
       ),
     );
@@ -1045,51 +1374,198 @@ class _FriendQrPageState
                       height: 20,
                     ),
 
-                    Container(
-                      padding:
-                      const EdgeInsets.all(
-                        14,
-                      ),
-                      decoration:
-                      BoxDecoration(
+                    RepaintBoundary(
+                      key:
+                      qrBoundaryKey,
+                      child:
+                      Container(
                         color:
                         Colors.white,
-                        borderRadius:
-                        BorderRadius.circular(
-                          22,
+                        padding:
+                        const EdgeInsets.all(
+                          14,
                         ),
-                        border:
-                        Border.all(
-                          color:
-                          const Color(
-                            0xFFE7EDF5,
+                        child:
+                        Container(
+                          padding:
+                          const EdgeInsets.all(
+                            14,
+                          ),
+                          decoration:
+                          BoxDecoration(
+                            color:
+                            Colors.white,
+                            borderRadius:
+                            BorderRadius.circular(
+                              22,
+                            ),
+                            border:
+                            Border.all(
+                              color:
+                              const Color(
+                                0xFFE7EDF5,
+                              ),
+                            ),
+                          ),
+                          child:
+                          QrImageView(
+                            data:
+                            myQrData,
+                            version:
+                            QrVersions.auto,
+                            size:
+                            235,
+                            backgroundColor:
+                            Colors.white,
+                            eyeStyle:
+                            const QrEyeStyle(
+                              eyeShape:
+                              QrEyeShape.square,
+                              color:
+                              navy,
+                            ),
+                            dataModuleStyle:
+                            const QrDataModuleStyle(
+                              dataModuleShape:
+                              QrDataModuleShape.square,
+                              color:
+                              navy,
+                            ),
                           ),
                         ),
                       ),
-                      child: QrImageView(
-                        data:
-                        myQrData,
-                        version:
-                        QrVersions.auto,
-                        size:
-                        235,
-                        backgroundColor:
-                        Colors.white,
-                        eyeStyle:
-                        const QrEyeStyle(
-                          eyeShape:
-                          QrEyeShape.square,
-                          color:
-                          navy,
+                    ),
+
+                    const SizedBox(
+                      height: 16,
+                    ),
+
+                    Row(
+                      children: [
+                        Expanded(
+                          child:
+                          OutlinedButton.icon(
+                            onPressed:
+                            savingQr
+                                ? null
+                                : _saveQrToGallery,
+                            icon:
+                            savingQr
+                                ? const SizedBox(
+                              width: 17,
+                              height: 17,
+                              child:
+                              CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color:
+                                primaryBlue,
+                              ),
+                            )
+                                : const Icon(
+                              Icons.download_rounded,
+                              size: 19,
+                            ),
+                            label:
+                            Text(
+                              savingQr
+                                  ? 'Saving...'
+                                  : 'Save QR',
+                            ),
+                            style:
+                            OutlinedButton.styleFrom(
+                              foregroundColor:
+                              primaryBlue,
+                              side:
+                              const BorderSide(
+                                color:
+                                Color(
+                                  0xFFD7E5F7,
+                                ),
+                              ),
+                              minimumSize:
+                              const Size(
+                                0,
+                                48,
+                              ),
+                              shape:
+                              RoundedRectangleBorder(
+                                borderRadius:
+                                BorderRadius.circular(
+                                  15,
+                                ),
+                              ),
+                              textStyle:
+                              const TextStyle(
+                                fontSize: 11.5,
+                                fontWeight:
+                                FontWeight.w800,
+                              ),
+                            ),
+                          ),
                         ),
-                        dataModuleStyle:
-                        const QrDataModuleStyle(
-                          dataModuleShape:
-                          QrDataModuleShape.square,
-                          color:
-                          navy,
+
+                        const SizedBox(
+                          width: 10,
                         ),
-                      ),
+
+                        Expanded(
+                          child:
+                          ElevatedButton.icon(
+                            onPressed:
+                            sharingQr
+                                ? null
+                                : _shareQrImage,
+                            icon:
+                            sharingQr
+                                ? const SizedBox(
+                              width: 17,
+                              height: 17,
+                              child:
+                              CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color:
+                                Colors.white,
+                              ),
+                            )
+                                : const Icon(
+                              Icons.ios_share_rounded,
+                              size: 18,
+                            ),
+                            label:
+                            Text(
+                              sharingQr
+                                  ? 'Sharing...'
+                                  : 'Share QR',
+                            ),
+                            style:
+                            ElevatedButton.styleFrom(
+                              backgroundColor:
+                              primaryBlue,
+                              foregroundColor:
+                              Colors.white,
+                              elevation: 0,
+                              minimumSize:
+                              const Size(
+                                0,
+                                48,
+                              ),
+                              shape:
+                              RoundedRectangleBorder(
+                                borderRadius:
+                                BorderRadius.circular(
+                                  15,
+                                ),
+                              ),
+                              textStyle:
+                              const TextStyle(
+                                fontSize: 11.5,
+                                fontWeight:
+                                FontWeight.w800,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
 
                     const SizedBox(

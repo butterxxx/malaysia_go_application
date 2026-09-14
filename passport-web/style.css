@@ -1,0 +1,942 @@
+/* =========================================================
+   PASSPORT BOOK — RESPONSIVE BASE
+========================================================= */
+
+.passport-container {
+    width: 100%;
+    min-height: calc(100vh - 68px);
+
+    padding:
+        clamp(14px, 4vh, 35px)
+        18px
+        30px;
+
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+}
+
+
+/* =========================================================
+   PASSPORT BOOK
+========================================================= */
+
+/* =========================================================
+   PASSPORT BOOK
+========================================================= */
+
+.passport-book {
+    /*
+        Passport design ratio:
+        700 × 980
+
+        Width : Height
+        0.7143 : 1
+    */
+
+    width: min(700px, 92vw);
+
+    aspect-ratio: 700 / 980;
+
+    position: relative;
+
+    overflow: hidden;
+
+    border-radius: 8px;
+
+    background:
+        var(--passport-paper);
+
+    box-shadow:
+        var(--shadow);
+
+    perspective: 1600px;
+
+    flex: 0 0 auto;
+}
+
+/* =========================================================
+   PASSPORT PAGE
+========================================================= */
+
+.passport-page {
+    position: absolute;
+
+    inset: 0;
+
+    width: 100%;
+    height: 100%;
+
+    opacity: 0;
+
+    pointer-events: none;
+
+    transform:
+        translateX(40px)
+        rotateY(-8deg)
+        scale(0.985);
+
+    transition:
+        opacity 0.45s ease,
+        transform 0.45s cubic-bezier(.22,.61,.36,1);
+
+    overflow: hidden;
+
+    background:
+        var(--passport-paper);
+}
+
+
+.passport-page.active {
+    opacity: 1;
+
+    pointer-events: auto;
+
+    transform:
+        translateX(0)
+        rotateY(0)
+        scale(1);
+
+    z-index: 5;
+}
+
+
+.passport-page.previous {
+    transform:
+        translateX(-40px)
+        rotateY(8deg)
+        scale(0.985);
+}
+
+
+.passport-page.next {
+    transform:
+        translateX(40px)
+        rotateY(-8deg)
+        scale(0.985);
+}
+
+
+/* =========================================================
+   PAGE INNER
+========================================================= */
+
+.page-inner {
+    width: 100%;
+    height: 100%;
+
+    padding:
+        clamp(20px, 5vw, 35px)
+        clamp(18px, 6vw, 42px);
+
+    overflow-y: auto;
+    overflow-x: hidden;
+
+    position: relative;
+
+    background:
+        radial-gradient(
+            circle at top right,
+            rgba(214,180,90,0.09),
+            transparent 28%
+        ),
+        var(--passport-paper);
+
+    scrollbar-width: thin;
+}
+
+
+/* =========================================================
+   TABLET
+========================================================= */
+
+@media (max-width: 900px) {
+
+    .passport-container {
+        min-height: calc(100vh - 68px);
+
+        padding:
+            20px
+            12px
+            28px;
+    }
+
+
+    .passport-book {
+        width: min(
+            700px,
+            calc(100vw - 24px),
+            calc((100vh - 130px) * 0.7142857)
+        );
+
+        aspect-ratio: 700 / 980;
+    }
+
+
+    .page-inner {
+        padding:
+            24px;
+    }
+
+}
+
+
+/* =========================================================
+   MOBILE
+========================================================= */
+
+@media (max-width: 600px) {
+
+    /* -----------------------------------------------------
+       HEADER
+    ----------------------------------------------------- */
+
+    .app-header {
+        height: 58px;
+
+        padding:
+            0 12px;
+    }
+
+
+    .header-logo {
+        width: 34px;
+        height: 34px;
+    }
+
+
+    .header-title-text strong {
+        font-size: 14px;
+    }
+
+
+    .header-title-text span {
+        font-size: 6px;
+
+        letter-spacing:
+            1.5px;
+    }
+
+
+    .header-btn {
+        width: 36px;
+        height: 36px;
+
+        font-size: 18px;
+    }
+
+
+    /* -----------------------------------------------------
+       MAIN CONTAINER
+    ----------------------------------------------------- */
+
+    .passport-container {
+        min-height:
+            calc(100vh - 58px);
+
+        padding:
+            10px
+            8px
+            20px;
+    }
+
+
+    /* -----------------------------------------------------
+       PASSPORT BOOK
+    ----------------------------------------------------- */
+
+    .passport-book {
+        width: min(
+            700px,
+            calc(100vw - 16px),
+            calc((100vh - 125px) * 0.7142857)
+        );
+
+        aspect-ratio:
+            700 / 980;
+
+        border-radius:
+            6px;
+    }
+
+
+    /* -----------------------------------------------------
+       PAGE CONTENT
+    ----------------------------------------------------- */
+
+    .page-inner {
+        padding:
+            18px 16px;
+    }
+
+
+    /* -----------------------------------------------------
+       OFFICIAL HEADER
+    ----------------------------------------------------- */
+
+    .official-page-header {
+        gap: 8px;
+
+        padding-bottom:
+            12px;
+
+        margin-bottom:
+            16px;
+    }
+
+
+    .official-mark {
+        width: 32px;
+        height: 32px;
+
+        font-size: 14px;
+    }
+
+
+    .official-heading {
+        font-size: 15px;
+
+        letter-spacing:
+            1px;
+    }
+
+
+    .official-subheading {
+        font-size: 6px;
+
+        letter-spacing:
+            1px;
+    }
+
+
+    .page-number {
+        font-size: 8px;
+    }
+
+
+    /* -----------------------------------------------------
+       IDENTITY
+    ----------------------------------------------------- */
+
+    .identity-section {
+        gap: 14px;
+    }
+
+
+    .passport-photo {
+        width: 76px;
+        height: 95px;
+
+        flex-shrink: 0;
+    }
+
+
+    .identity-details {
+        gap: 10px;
+
+        min-width: 0;
+    }
+
+
+    .passport-detail strong {
+        font-size: 12px;
+
+        overflow-wrap:
+            anywhere;
+    }
+
+
+    /* -----------------------------------------------------
+       STATISTICS
+    ----------------------------------------------------- */
+
+    .stats-grid {
+        grid-template-columns:
+            repeat(2, 1fr);
+
+        gap: 7px;
+    }
+
+
+    .stat-card {
+        min-height:
+            68px;
+    }
+
+
+    /* -----------------------------------------------------
+       STAMPS
+    ----------------------------------------------------- */
+
+    .stamps-grid {
+        grid-template-columns:
+            repeat(4, minmax(0, 1fr));
+
+        gap:
+            10px 4px;
+    }
+
+
+    .stamp-circle {
+        width:
+            clamp(48px, 15vw, 68px);
+
+        height:
+            clamp(48px, 15vw, 68px);
+    }
+
+
+    .stamp-inner {
+        width: 68%;
+        height: 68%;
+    }
+
+
+    .stamp-name {
+        max-width: 70px;
+
+        font-size: 6px;
+
+        overflow-wrap:
+            anywhere;
+    }
+
+
+    /* -----------------------------------------------------
+       POSTCARDS
+    ----------------------------------------------------- */
+
+    .postcards-grid {
+        grid-template-columns:
+            repeat(2, minmax(0, 1fr));
+
+        gap: 8px;
+    }
+
+
+    .postcard-image {
+        width: 100%;
+
+        aspect-ratio:
+            3 / 2;
+
+        height: auto;
+
+        /*
+            Do NOT use cover here.
+            contain prevents postcard cropping.
+        */
+
+        object-fit:
+            contain;
+
+        object-position:
+            center;
+
+        background:
+            var(--passport-cream);
+    }
+
+
+    .postcard-body {
+        min-height:
+            62px;
+
+        padding:
+            7px;
+    }
+
+
+    .postcard-place {
+        font-size: 9px;
+
+        margin-top:
+            -18px;
+    }
+
+
+    .postcard-state {
+        font-size: 6px;
+    }
+
+
+    .postcard-collected {
+        font-size: 5px;
+    }
+
+
+    /* -----------------------------------------------------
+       ACHIEVEMENT
+    ----------------------------------------------------- */
+
+    .achievement-seal {
+        width: 76px;
+        height: 76px;
+    }
+
+
+    .seal-outer {
+        width: 60px;
+        height: 60px;
+    }
+
+
+    .seal-inner {
+        width: 43px;
+        height: 43px;
+
+        font-size: 18px;
+    }
+
+
+    .achievement-title {
+        font-size: 18px;
+    }
+
+
+    /* -----------------------------------------------------
+       NAVIGATION
+    ----------------------------------------------------- */
+
+    .passport-navigation {
+        width: 100%;
+
+        max-width: 700px;
+
+        margin-top:
+            10px;
+    }
+
+
+    .navigation-arrow {
+        width: 36px;
+        height: 36px;
+
+        font-size: 18px;
+    }
+
+
+    .page-dot {
+        width: 7px;
+        height: 7px;
+    }
+
+
+    .passport-footer {
+        width: 100%;
+
+        max-width: 700px;
+
+        font-size: 9px;
+
+        margin-top:
+            6px;
+    }
+
+}
+
+
+/* =========================================================
+   SMALL PHONES
+========================================================= */
+
+@media (max-width: 380px) {
+
+    .passport-container {
+        padding:
+            6px
+            5px
+            14px;
+    }
+
+
+    .passport-book {
+        width:
+            calc(100vw - 10px);
+
+        max-width:
+            700px;
+
+        aspect-ratio:
+            700 / 980;
+    }
+
+
+    .page-inner {
+        padding:
+            15px 12px;
+    }
+
+
+    /* -----------------------------------------------------
+       HEADER
+    ----------------------------------------------------- */
+
+    .app-header {
+        height:
+            54px;
+
+        padding:
+            0 9px;
+    }
+
+
+    .header-logo {
+        width: 30px;
+        height: 30px;
+    }
+
+
+    .header-title-text strong {
+        font-size:
+            12px;
+    }
+
+
+    .header-title-text span {
+        font-size:
+            5px;
+
+        letter-spacing:
+            1.2px;
+    }
+
+
+    .header-btn {
+        width: 32px;
+        height: 32px;
+
+        font-size:
+            16px;
+    }
+
+
+    /* -----------------------------------------------------
+       PAGE HEADER
+    ----------------------------------------------------- */
+
+    .official-heading {
+        font-size:
+            12px;
+
+        letter-spacing:
+            0.8px;
+    }
+
+
+    .official-subheading {
+        font-size:
+            5px;
+    }
+
+
+    .official-mark {
+        width: 28px;
+        height: 28px;
+
+        font-size:
+            12px;
+    }
+
+
+    .page-number {
+        font-size:
+            7px;
+    }
+
+
+    /* -----------------------------------------------------
+       IDENTITY
+    ----------------------------------------------------- */
+
+    .identity-section {
+        gap:
+            10px;
+    }
+
+
+    .passport-photo {
+        width:
+            62px;
+
+        height:
+            78px;
+    }
+
+
+    .passport-detail span {
+        font-size:
+            6px;
+    }
+
+
+    .passport-detail strong {
+        font-size:
+            10px;
+    }
+
+
+    /* -----------------------------------------------------
+       STAMPS
+    ----------------------------------------------------- */
+
+    .stamps-grid {
+        gap:
+            8px 2px;
+    }
+
+
+    .stamp-circle {
+        width:
+            48px;
+
+        height:
+            48px;
+    }
+
+
+    .stamp-inner {
+        width:
+            34px;
+
+        height:
+            34px;
+    }
+
+
+    .stamp-code {
+        font-size:
+            9px;
+    }
+
+
+    .stamp-name {
+        max-width:
+            50px;
+
+        font-size:
+            5px;
+    }
+
+
+    /* -----------------------------------------------------
+       POSTCARDS
+    ----------------------------------------------------- */
+
+    .postcards-grid {
+        gap:
+            6px;
+    }
+
+
+    .postcard-body {
+        min-height:
+            58px;
+
+        padding:
+            5px;
+    }
+
+
+    .postcard-place {
+        font-size:
+            8px;
+
+        margin-top:
+            -16px;
+    }
+
+
+    .postcard-state {
+        font-size:
+            5px;
+    }
+
+
+    .postcard-collected {
+        font-size:
+            4px;
+    }
+
+
+    /* -----------------------------------------------------
+       ACHIEVEMENT
+    ----------------------------------------------------- */
+
+    .achievement-seal {
+        width:
+            64px;
+
+        height:
+            64px;
+    }
+
+
+    .seal-outer {
+        width:
+            52px;
+
+        height:
+            52px;
+    }
+
+
+    .seal-inner {
+        width:
+            37px;
+
+        height:
+            37px;
+
+        font-size:
+            15px;
+    }
+
+
+    .achievement-title {
+        font-size:
+            15px;
+    }
+
+
+    /* -----------------------------------------------------
+       NAVIGATION
+    ----------------------------------------------------- */
+
+    .navigation-arrow {
+        width:
+            32px;
+
+        height:
+            32px;
+
+        font-size:
+            16px;
+    }
+
+
+    .passport-footer {
+        font-size:
+            8px;
+    }
+
+}
+
+
+/* =========================================================
+   VERY SMALL PHONES
+========================================================= */
+
+@media (max-width: 320px) {
+
+    .page-inner {
+        padding:
+            12px 9px;
+    }
+
+
+    .passport-book {
+        width:
+            calc(100vw - 8px);
+    }
+
+
+    .official-heading {
+        font-size:
+            10px;
+    }
+
+
+    .official-subheading {
+        font-size:
+            4px;
+    }
+
+
+    .official-mark {
+        width:
+            24px;
+
+        height:
+            24px;
+
+        font-size:
+            10px;
+    }
+
+
+    .passport-photo {
+        width:
+            55px;
+
+        height:
+            69px;
+    }
+
+
+    .stamps-grid {
+        gap:
+            7px 1px;
+    }
+
+
+    .stamp-circle {
+        width:
+            43px;
+
+        height:
+            43px;
+    }
+
+
+    .stamp-inner {
+        width:
+            30px;
+
+        height:
+            30px;
+    }
+
+
+    .stamp-name {
+        max-width:
+            45px;
+
+        font-size:
+            4px;
+    }
+
+
+    .postcards-grid {
+        gap:
+            5px;
+    }
+
+
+    .postcard-body {
+        min-height:
+            52px;
+
+        padding:
+            4px;
+    }
+
+
+    .postcard-place {
+        font-size:
+            7px;
+    }
+
+
+    .postcard-state {
+        font-size:
+            4px;
+    }
+
+
+    .postcard-collected {
+        font-size:
+            3.5px;
+    }
+
+}

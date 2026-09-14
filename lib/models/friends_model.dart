@@ -7,17 +7,29 @@ class FriendUser {
   final String location;
   final String preference;
 
+  // Recommendation-only fields
+  final List<String> matchedPreferences;
+  final double preferenceMatchScore;
+  final int preferenceMatchPercent;
+
   FriendUser({
     required this.userId,
     required this.fullName,
     this.avatarUrl,
     this.location = 'Penang, Malaysia',
-    this.preference = 'Exploring Malaysia & discovering new places ✨',
+    this.preference =
+    'Exploring Malaysia & discovering new places ✨',
+    this.matchedPreferences = const [],
+    this.preferenceMatchScore = 0,
+    this.preferenceMatchPercent = 0,
   });
 
   factory FriendUser.fromJson(
-      Map<String, dynamic> json,
-      ) {
+      Map<String, dynamic> json, {
+        List<String> matchedPreferences = const [],
+        double preferenceMatchScore = 0,
+        int preferenceMatchPercent = 0,
+      }) {
     return FriendUser(
       userId: json['id'].toString(),
       fullName:
@@ -30,6 +42,13 @@ class FriendUser {
       location: 'Penang, Malaysia',
       preference:
       'Exploring Malaysia & discovering new places ✨',
+
+      matchedPreferences:
+      matchedPreferences,
+      preferenceMatchScore:
+      preferenceMatchScore,
+      preferenceMatchPercent:
+      preferenceMatchPercent,
     );
   }
 }

@@ -1,0 +1,1058 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+
+    <meta charset="UTF-8">
+
+    <meta
+        name="viewport"
+        content="width=device-width, initial-scale=1.0"
+    >
+
+    <meta
+        name="theme-color"
+        content="#641C2A"
+    >
+
+    <meta
+        name="description"
+        content="MY GO Digital Travel Passport"
+    >
+
+    <title>
+        MY GO Digital Travel Passport
+    </title>
+
+    <!-- =====================================================
+         PASSPORT STYLESHEET
+    ====================================================== -->
+
+    <link
+        rel="stylesheet"
+        href="/style.css?v=4"
+    >
+
+    <!-- =====================================================
+         PASSPORT JAVASCRIPT
+         IMPORTANT:
+         This script is loaded ONLY ONCE.
+    ====================================================== -->
+
+    <script
+        src="/script.js?v=4"
+        defer
+    ></script>
+
+</head>
+
+
+<body>
+
+    <!-- =====================================================
+         APP HEADER
+    ====================================================== -->
+
+    <header class="app-header">
+
+        <div class="header-title">
+
+            <div class="header-logo">
+                ✈
+            </div>
+
+            <div class="header-title-text">
+
+                <strong>
+                    Digital Travel Passport
+                </strong>
+
+                <span>
+                    MY GO · MALAYSIA
+                </span>
+
+            </div>
+
+        </div>
+
+
+        <div class="header-actions">
+
+            <button
+                id="refreshBtn"
+                class="header-btn"
+                title="Refresh passport"
+                aria-label="Refresh passport"
+            >
+                ↻
+            </button>
+
+
+            <button
+                id="shareBtn"
+                class="header-btn"
+                title="Share passport"
+                aria-label="Share passport"
+            >
+                ↗
+            </button>
+
+        </div>
+
+    </header>
+
+
+    <!-- =====================================================
+         MAIN
+    ====================================================== -->
+
+    <main class="passport-container">
+
+
+        <!-- =================================================
+             LOADING SCREEN
+        ================================================== -->
+
+        <div
+            id="loadingScreen"
+            class="loading-screen"
+        >
+
+            <div class="loading-passport">
+
+                <div class="loading-ring">
+                    ✈
+                </div>
+
+                <div class="loading-lines">
+
+                    <span></span>
+                    <span></span>
+                    <span></span>
+
+                </div>
+
+            </div>
+
+            <h2>
+                Preparing your passport
+            </h2>
+
+            <p>
+                Loading your Malaysian travel journey...
+            </p>
+
+        </div>
+
+
+        <!-- =================================================
+             ERROR SCREEN
+        ================================================== -->
+
+        <div
+            id="errorScreen"
+            class="error-screen hidden"
+        >
+
+            <div class="error-passport">
+                !
+            </div>
+
+            <h2>
+                Unable to load passport
+            </h2>
+
+            <p id="errorMessage">
+                Something went wrong while loading your passport.
+            </p>
+
+            <button
+                id="retryBtn"
+                class="primary-btn"
+            >
+                Try Again
+            </button>
+
+        </div>
+
+
+        <!-- =================================================
+             PASSPORT APPLICATION
+        ================================================== -->
+
+        <section
+            id="passportApp"
+            class="hidden"
+        >
+
+
+            <!-- =================================================
+                 PASSPORT BOOK
+            ================================================== -->
+
+            <div
+                class="passport-book"
+                id="passportBook"
+            >
+
+
+                <!-- =================================================
+                     PAGE 1 — COVER
+                ================================================== -->
+
+                <article
+                    class="passport-page cover-page active"
+                    data-page="cover"
+                >
+
+                    <div class="passport-security-pattern"></div>
+
+                    <div class="cover-border">
+
+                        <div class="cover-content">
+
+
+                            <!-- Malaysia emblem -->
+
+                            <div class="cover-emblem">
+
+                                <div class="cover-emblem-inner">
+                                    ✈
+                                </div>
+
+                            </div>
+
+
+                            <div class="cover-country">
+                                MALAYSIA
+                            </div>
+
+
+                            <div class="cover-document">
+                                DIGITAL
+                            </div>
+
+
+                            <div class="cover-title">
+                                TRAVEL PASSPORT
+                            </div>
+
+
+                            <div class="cover-rule">
+
+                                <span></span>
+
+                                <i>
+                                    ✦
+                                </i>
+
+                                <span></span>
+
+                            </div>
+
+
+                            <div
+                                id="coverUserName"
+                                class="cover-user-name"
+                            >
+                                TRAVELLER
+                            </div>
+
+
+                            <div class="cover-level">
+
+                                LEVEL
+
+                                <strong id="coverLevel">
+                                    1
+                                </strong>
+
+                            </div>
+
+
+                            <div class="cover-stats">
+
+
+                                <div class="cover-stat">
+
+                                    <strong id="coverXp">
+                                        0
+                                    </strong>
+
+                                    <span>
+                                        XP
+                                    </span>
+
+                                </div>
+
+
+                                <div class="cover-stat-divider"></div>
+
+
+                                <div class="cover-stat">
+
+                                    <strong id="coverStates">
+                                        0
+                                    </strong>
+
+                                    <span>
+                                        STATES
+                                    </span>
+
+                                </div>
+
+
+                            </div>
+
+
+                            <div class="cover-footer">
+
+                                <span>
+                                    MY GO
+                                </span>
+
+                                <small>
+                                    DIGITAL TRAVEL DOCUMENT
+                                </small>
+
+                            </div>
+
+                        </div>
+
+                    </div>
+
+                </article>
+
+
+                <!-- =================================================
+                     PAGE 2 — IDENTITY
+                ================================================== -->
+
+                <article
+                    class="passport-page identity-page"
+                    data-page="identity"
+                >
+
+                    <div class="page-inner">
+
+
+                        <div class="official-page-header">
+
+                            <div class="official-mark">
+                                ✦
+                            </div>
+
+                            <div>
+
+                                <div class="official-heading">
+                                    IDENTITY
+                                </div>
+
+                                <div class="official-subheading">
+                                    TRAVELLER INFORMATION
+                                </div>
+
+                            </div>
+
+                            <div class="page-number">
+                                01
+                            </div>
+
+                        </div>
+
+
+                        <!-- Identity -->
+
+                        <div class="identity-section">
+
+
+                            <div class="passport-photo">
+
+                                <img
+                                    id="profileImage"
+                                    src=""
+                                    alt="Traveller"
+                                >
+
+                                <div
+                                    id="defaultProfileIcon"
+                                    class="default-profile-icon"
+                                >
+                                    👤
+                                </div>
+
+                            </div>
+
+
+                            <div class="identity-details">
+
+
+                                <div class="passport-detail">
+
+                                    <span>
+                                        FULL NAME
+                                    </span>
+
+                                    <strong id="identityName">
+                                        —
+                                    </strong>
+
+                                </div>
+
+
+                                <div class="passport-detail">
+
+                                    <span>
+                                        ROLE
+                                    </span>
+
+                                    <strong id="identityRole">
+                                        —
+                                    </strong>
+
+                                </div>
+
+
+                                <div class="passport-detail">
+
+                                    <span>
+                                        PASSPORT LEVEL
+                                    </span>
+
+                                    <strong id="identityLevel">
+                                        LEVEL 1
+                                    </strong>
+
+                                </div>
+
+                            </div>
+
+                        </div>
+
+
+                        <!-- Level -->
+
+                        <div class="passport-section-label">
+                            TRAVEL PROGRESS
+                        </div>
+
+
+                        <div class="level-card">
+
+
+                            <div class="level-card-header">
+
+                                <div>
+
+                                    <span>
+                                        CURRENT LEVEL
+                                    </span>
+
+                                    <strong id="levelNumber">
+                                        LEVEL 1
+                                    </strong>
+
+                                </div>
+
+
+                                <strong
+                                    id="levelXpText"
+                                    class="level-xp"
+                                >
+                                    0 / 200 XP
+                                </strong>
+
+                            </div>
+
+
+                            <div class="progress-track">
+
+                                <div
+                                    id="levelProgress"
+                                    class="progress-fill"
+                                ></div>
+
+                            </div>
+
+                        </div>
+
+
+                        <!-- Statistics -->
+
+                        <div class="passport-section-label">
+                            JOURNEY RECORD
+                        </div>
+
+
+                        <div class="stats-grid">
+
+
+                            <div class="stat-card">
+
+                                <div class="stat-card-icon">
+                                    📍
+                                </div>
+
+                                <strong id="identityAttractions">
+                                    0
+                                </strong>
+
+                                <span>
+                                    Attractions
+                                </span>
+
+                            </div>
+
+
+                            <div class="stat-card">
+
+                                <div class="stat-card-icon">
+                                    🛤
+                                </div>
+
+                                <strong id="identityTrails">
+                                    0
+                                </strong>
+
+                                <span>
+                                    Trails
+                                </span>
+
+                            </div>
+
+
+                            <div class="stat-card">
+
+                                <div class="stat-card-icon">
+                                    🇲🇾
+                                </div>
+
+                                <strong id="identityStates">
+                                    0
+                                </strong>
+
+                                <span>
+                                    States
+                                </span>
+
+                            </div>
+
+
+                            <div class="stat-card">
+
+                                <div class="stat-card-icon">
+                                    🏅
+                                </div>
+
+                                <strong id="identityBadges">
+                                    0
+                                </strong>
+
+                                <span>
+                                    Badges
+                                </span>
+
+                            </div>
+
+
+                        </div>
+
+
+                        <!-- MRZ -->
+
+                        <div class="mrz">
+
+                            <div>
+
+                                P&lt;MYS&lt;
+
+                                <span id="mrzName">
+                                    TRAVELLER
+                                </span>
+
+                            </div>
+
+
+                            <div>
+
+                                MYGO&lt;&lt;
+
+                                <span id="mrzLevel">
+                                    0001
+                                </span>
+
+                                &lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;
+
+                            </div>
+
+                        </div>
+
+
+                        <div class="passport-page-footer">
+                            REPUBLIC OF MALAYSIA · MY GO
+                        </div>
+
+                    </div>
+
+                </article>
+
+
+                <!-- =================================================
+                     PAGE 3 — STAMPS
+                ================================================== -->
+
+                <article
+                    class="passport-page stamps-page"
+                    data-page="stamps"
+                >
+
+                    <div class="page-inner">
+
+
+                        <div class="official-page-header">
+
+                            <div class="official-mark">
+                                ✦
+                            </div>
+
+                            <div>
+
+                                <div class="official-heading">
+                                    DESTINATION STAMPS
+                                </div>
+
+                                <div class="official-subheading">
+                                    MALAYSIA · STATES & TERRITORIES
+                                </div>
+
+                            </div>
+
+                            <div class="page-number">
+                                02
+                            </div>
+
+                        </div>
+
+
+                        <div class="stamp-introduction">
+
+                            <strong id="stampCount">
+                                0 OF 16
+                            </strong>
+
+                            <span>
+                                destinations visited
+                            </span>
+
+                        </div>
+
+
+                        <div
+                            id="stampsGrid"
+                            class="stamps-grid"
+                        >
+                        </div>
+
+
+                        <div class="stamp-legend">
+
+                            <span>
+
+                                <i class="legend-dot visited"></i>
+
+                                Visited
+
+                            </span>
+
+
+                            <span>
+
+                                <i class="legend-dot locked"></i>
+
+                                Not visited
+
+                            </span>
+
+                        </div>
+
+
+                        <div class="passport-page-footer">
+                            COLLECT YOUR STAMPS · EXPLORE MALAYSIA
+                        </div>
+
+                    </div>
+
+                </article>
+
+
+                <!-- =================================================
+                     PAGE 4 — POSTCARDS
+                ================================================== -->
+
+                <article
+                    class="passport-page postcards-page"
+                    data-page="postcards"
+                >
+
+                    <div class="page-inner">
+
+
+                        <div class="official-page-header">
+
+                            <div class="official-mark">
+                                ✦
+                            </div>
+
+                            <div>
+
+                                <div class="official-heading">
+                                    POSTCARDS
+                                </div>
+
+                                <div class="official-subheading">
+                                    COLLECTED MEMORIES
+                                </div>
+
+                            </div>
+
+                            <div class="page-number">
+                                03
+                            </div>
+
+                        </div>
+
+
+                        <div
+                            id="postcardsContainer"
+                            class="postcards-container"
+                        >
+                        </div>
+
+
+                        <div class="passport-page-footer">
+                            MEMORIES FROM YOUR JOURNEY · MY GO
+                        </div>
+
+                    </div>
+
+                </article>
+
+
+                <!-- =================================================
+                     PAGE 5 — ACHIEVEMENTS
+                ================================================== -->
+
+                <article
+                    class="passport-page achievement-page"
+                    data-page="achievement"
+                >
+
+                    <div class="page-inner achievement-inner">
+
+
+                        <div class="official-page-header">
+
+                            <div class="official-mark">
+                                ✦
+                            </div>
+
+                            <div>
+
+                                <div class="official-heading">
+                                    ACHIEVEMENTS
+                                </div>
+
+                                <div class="official-subheading">
+                                    TRAVEL JOURNEY RECORD
+                                </div>
+
+                            </div>
+
+                            <div class="page-number">
+                                04
+                            </div>
+
+                        </div>
+
+
+                        <div class="achievement-seal">
+
+                            <div class="seal-outer">
+
+                                <div class="seal-inner">
+                                    ★
+                                </div>
+
+                            </div>
+
+                        </div>
+
+
+                        <h2
+                            id="achievementLevel"
+                            class="achievement-title"
+                        >
+                            LEVEL 1 TRAVELLER
+                        </h2>
+
+
+                        <p class="achievement-xp">
+
+                            <strong id="achievementXp">
+                                0
+                            </strong>
+
+                            XP EARNED
+
+                        </p>
+
+
+                        <div class="achievement-list">
+
+
+                            <div class="achievement-row">
+
+                                <div class="achievement-row-icon">
+                                    📍
+                                </div>
+
+                                <div>
+
+                                    <strong>
+                                        Attractions
+                                    </strong>
+
+                                    <small id="achievementAttractions">
+                                        0 visited
+                                    </small>
+
+                                </div>
+
+                            </div>
+
+
+                            <div class="achievement-row">
+
+                                <div class="achievement-row-icon">
+                                    🛤
+                                </div>
+
+                                <div>
+
+                                    <strong>
+                                        Trails
+                                    </strong>
+
+                                    <small id="achievementTrails">
+                                        0 completed
+                                    </small>
+
+                                </div>
+
+                            </div>
+
+
+                            <div class="achievement-row">
+
+                                <div class="achievement-row-icon">
+                                    🇲🇾
+                                </div>
+
+                                <div>
+
+                                    <strong>
+                                        States & Territories
+                                    </strong>
+
+                                    <small id="achievementStates">
+                                        0 / 16 visited
+                                    </small>
+
+                                </div>
+
+                            </div>
+
+
+                            <div class="achievement-row">
+
+                                <div class="achievement-row-icon">
+                                    🏅
+                                </div>
+
+                                <div>
+
+                                    <strong>
+                                        Badges
+                                    </strong>
+
+                                    <small id="achievementBadges">
+                                        0 unlocked
+                                    </small>
+
+                                </div>
+
+                            </div>
+
+
+                            <div class="achievement-row">
+
+                                <div class="achievement-row-icon">
+                                    🖼
+                                </div>
+
+                                <div>
+
+                                    <strong>
+                                        Postcards
+                                    </strong>
+
+                                    <small id="achievementPostcards">
+                                        0 collected
+                                    </small>
+
+                                </div>
+
+                            </div>
+
+
+                        </div>
+
+
+                        <div class="official-endorsement">
+
+                            <div class="endorsement-star">
+                                ✦
+                            </div>
+
+                            <div>
+
+                                <strong>
+                                    KEEP EXPLORING MALAYSIA
+                                </strong>
+
+                                <p>
+                                    Every destination becomes
+                                    part of your journey.
+                                </p>
+
+                            </div>
+
+                        </div>
+
+
+                        <div class="passport-page-footer">
+                            OFFICIAL MY GO DIGITAL TRAVEL RECORD
+                        </div>
+
+                    </div>
+
+                </article>
+
+
+            </div>
+
+
+            <!-- =================================================
+                 NAVIGATION
+            ================================================== -->
+
+            <div class="passport-navigation">
+
+
+                <button
+                    id="previousBtn"
+                    class="navigation-arrow"
+                    aria-label="Previous page"
+                >
+                    ←
+                </button>
+
+
+                <div
+                    id="pageDots"
+                    class="page-dots"
+                >
+
+                    <button
+                        class="page-dot active"
+                        data-page-index="0"
+                        aria-label="Cover"
+                    ></button>
+
+                    <button
+                        class="page-dot"
+                        data-page-index="1"
+                        aria-label="Identity"
+                    ></button>
+
+                    <button
+                        class="page-dot"
+                        data-page-index="2"
+                        aria-label="Stamps"
+                    ></button>
+
+                    <button
+                        class="page-dot"
+                        data-page-index="3"
+                        aria-label="Postcards"
+                    ></button>
+
+                    <button
+                        class="page-dot"
+                        data-page-index="4"
+                        aria-label="Achievements"
+                    ></button>
+
+                </div>
+
+
+                <button
+                    id="nextBtn"
+                    class="navigation-arrow"
+                    aria-label="Next page"
+                >
+                    →
+                </button>
+
+
+            </div>
+
+
+            <!-- =================================================
+                 FOOTER
+            ================================================== -->
+
+            <div class="passport-footer">
+
+                <span class="swipe-icon">
+                    ↔
+                </span>
+
+                <span>
+                    Swipe to explore your passport
+                </span>
+
+                <span
+                    id="pageCounter"
+                    class="page-counter"
+                >
+                    1 / 5
+                </span>
+
+            </div>
+
+
+        </section>
+
+    </main>
+
+    <!-- =====================================================
+         IMPORTANT:
+         DO NOT ADD ANOTHER script.js HERE.
+         The script is already loaded in <head>.
+    ====================================================== -->
+
+</body>
+
+</html>
+

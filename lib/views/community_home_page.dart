@@ -378,9 +378,20 @@ class _CommunityHomePageState
     }
 
     try {
+      final updatedRows =
       await supabase
           .from('posts')
-          .delete()
+          .update({
+        'is_deleted': true,
+        'deleted_at':
+        DateTime.now()
+            .toUtc()
+            .toIso8601String(),
+        'updated_at':
+        DateTime.now()
+            .toUtc()
+            .toIso8601String(),
+      })
           .eq(
         'id',
         postId,
@@ -388,7 +399,20 @@ class _CommunityHomePageState
           .eq(
         'user_id',
         user.id,
+      )
+          .eq(
+        'is_deleted',
+        false,
+      )
+          .select(
+        'id',
       );
+
+      if ((updatedRows as List).isEmpty) {
+        throw Exception(
+          'Unable to delete this post.',
+        );
+      }
 
       _showCommunityMessage(
         'Post deleted successfully.',
@@ -537,9 +561,70 @@ class _CommunityHomePageState
         Clip.none,
 
         children: [
+          // =====================================================
+          // BACK / UP BUTTON
+          // Same design used in Q&A and Friends pages.
+          // =====================================================
+          Positioned(
+            left: 0,
+            top: 0,
+
+            child: Container(
+              width: 46,
+              height: 46,
+
+              decoration:
+              BoxDecoration(
+                color:
+                Colors.white,
+
+                shape:
+                BoxShape.circle,
+
+                boxShadow: [
+                  BoxShadow(
+                    color:
+                    Colors.black
+                        .withValues(
+                      alpha: 0.07,
+                    ),
+
+                    blurRadius:
+                    10,
+
+                    offset:
+                    const Offset(
+                      0,
+                      4,
+                    ),
+                  ),
+                ],
+              ),
+
+              child:
+              IconButton(
+                onPressed:
+                    () =>
+                    Navigator.maybePop(
+                      context,
+                    ),
+
+                icon:
+                const Icon(
+                  Icons.arrow_back_rounded,
+
+                  color:
+                  Color(
+                    0xFF064A86,
+                  ),
+                ),
+              ),
+            ),
+          ),
+
           const Positioned(
             left: 7,
-            top: 36,
+            top: 52,
 
             child: Column(
               crossAxisAlignment:
@@ -1727,6 +1812,10 @@ class _CommunityHomePageState
         'published',
       )
           .eq(
+        'is_deleted',
+        false,
+      )
+          .eq(
         'visibility',
         'public',
       )
@@ -1845,6 +1934,10 @@ class _CommunityHomePageState
         'published',
       )
           .eq(
+        'is_deleted',
+        false,
+      )
+          .eq(
         'visibility',
         'friends',
       )
@@ -1912,6 +2005,10 @@ class _CommunityHomePageState
           .eq(
         'status',
         'published',
+      )
+          .eq(
+        'is_deleted',
+        false,
       )
           .eq(
         'visibility',
@@ -2055,6 +2152,10 @@ class _CommunityHomePageState
         .eq(
       'status',
       'published',
+    )
+        .eq(
+      'is_deleted',
+      false,
     )
         .inFilter(
       'id',

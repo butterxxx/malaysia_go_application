@@ -43,16 +43,39 @@ class _SearchFriendsPageState
 
   bool hasSearched = false;
 
+  late Future<List<FriendUser>>
+  recommendedFuture;
+
+  @override
+  void initState() {
+    super.initState();
+
+    recommendedFuture =
+        controller
+            .getRecommendedTourists(
+          limit: 5,
+        );
+  }
+
   @override
   void dispose() {
     searchController.dispose();
     super.dispose();
   }
 
+  // =========================================================
+  // SEARCH
+  // =========================================================
+
   Future<void> _search() async {
     if (searchController.text
         .trim()
         .isEmpty) {
+      setState(() {
+        hasSearched = false;
+        results = [];
+      });
+
       return;
     }
 
@@ -81,6 +104,24 @@ class _SearchFriendsPageState
       });
     }
   }
+
+  Future<void> _refreshRecommended() async {
+    final future =
+    controller
+        .getRecommendedTourists(
+      limit: 5,
+    );
+
+    setState(() {
+      recommendedFuture = future;
+    });
+
+    await future;
+  }
+
+  // =========================================================
+  // BUILD
+  // =========================================================
 
   @override
   Widget build(
@@ -111,6 +152,20 @@ class _SearchFriendsPageState
                 onSubmitted:
                     (_) =>
                     _search(),
+
+                onChanged:
+                    (value) {
+                  if (value
+                      .trim()
+                      .isEmpty) {
+                    setState(() {
+                      hasSearched =
+                      false;
+
+                      results = [];
+                    });
+                  }
+                },
 
                 decoration:
                 InputDecoration(
@@ -173,17 +228,21 @@ class _SearchFriendsPageState
                   primaryBlue,
                 ),
               )
-                  : !hasSearched
-                  ? _initialState()
-                  : results.isEmpty
+                  : hasSearched
+                  ? results.isEmpty
                   ? _emptyState()
-                  : _resultList(),
+                  : _resultList()
+                  : _recommendedSection(),
             ),
           ],
         ),
       ),
     );
   }
+
+  // =========================================================
+  // SEARCH RESULTS
+  // =========================================================
 
   Widget _resultList() {
     return ListView.separated(
@@ -231,29 +290,16 @@ class _SearchFriendsPageState
                 builder: (_) =>
                     TouristProfilePage(
                       userId:
-                      tourist
-                          .userId,
+                      tourist.userId,
                     ),
               ),
             );
           },
 
           leading:
-          CircleAvatar(
-            radius:
+          _avatar(
+            tourist,
             27,
-
-            backgroundImage:
-            tourist.avatarUrl !=
-                null &&
-                tourist.avatarUrl!
-                    .isNotEmpty
-                ? NetworkImage(
-              tourist.avatarUrl!,
-            )
-                : const AssetImage(
-              'assets/images/glossy_tiger_explorer_mascot.png',
-            ) as ImageProvider,
           ),
 
           title:
@@ -271,11 +317,17 @@ class _SearchFriendsPageState
           ),
 
           subtitle:
-          const Text(
-            'Penang, Malaysia',
+          Text(
+            tourist.preference,
+
+            maxLines:
+            1,
+
+            overflow:
+            TextOverflow.ellipsis,
 
             style:
-            TextStyle(
+            const TextStyle(
               color:
               grey,
 
@@ -297,6 +349,495 @@ class _SearchFriendsPageState
     );
   }
 
+  // =========================================================
+  // RECOMMENDED FOR YOU
+  // =========================================================
+
+  Widget _recommendedSection() {
+    return RefreshIndicator(
+      color:
+      primaryBlue,
+
+      onRefresh:
+      _refreshRecommended,
+
+      child:
+      FutureBuilder<
+          List<FriendUser>>(
+        future:
+        recommendedFuture,
+
+        builder:
+            (
+            context,
+            snapshot,
+            ) {
+          if (snapshot.connectionState ==
+              ConnectionState.waiting) {
+            return ListView(
+              physics:
+              const AlwaysScrollableScrollPhysics(),
+
+              children:
+              const [
+                SizedBox(
+                  height:
+                  130,
+                ),
+
+                Center(
+                  child:
+                  CircularProgressIndicator(
+                    color:
+                    primaryBlue,
+                  ),
+                ),
+              ],
+            );
+          }
+
+          if (snapshot.hasError) {
+            return ListView(
+              physics:
+              const AlwaysScrollableScrollPhysics(),
+
+              padding:
+              const EdgeInsets.all(
+                30,
+              ),
+
+              children: [
+                const SizedBox(
+                  height:
+                  90,
+                ),
+
+                const Icon(
+                  Icons
+                      .error_outline_rounded,
+
+                  size:
+                  56,
+
+                  color:
+                  Color(
+                    0xFFB6C1D4,
+                  ),
+                ),
+
+                const SizedBox(
+                  height:
+                  14,
+                ),
+
+                const Text(
+                  'Unable to load recommendations.',
+
+                  textAlign:
+                  TextAlign.center,
+
+                  style:
+                  TextStyle(
+                    color:
+                    grey,
+                  ),
+                ),
+
+                const SizedBox(
+                  height:
+                  8,
+                ),
+
+                Text(
+                  snapshot.error
+                      .toString()
+                      .replaceFirst(
+                    'Exception: ',
+                    '',
+                  ),
+
+                  textAlign:
+                  TextAlign.center,
+
+                  style:
+                  const TextStyle(
+                    color:
+                    Color(
+                      0xFF9AA4B8,
+                    ),
+
+                    fontSize:
+                    10,
+                  ),
+                ),
+              ],
+            );
+          }
+
+          final tourists =
+              snapshot.data ??
+                  <FriendUser>[];
+
+          if (tourists.isEmpty) {
+            return _initialState();
+          }
+
+          return ListView(
+            physics:
+            const AlwaysScrollableScrollPhysics(),
+
+            padding:
+            const EdgeInsets.fromLTRB(
+              16,
+              4,
+              16,
+              30,
+            ),
+
+            children: [
+              const Text(
+                'Recommended for You',
+
+                style:
+                TextStyle(
+                  color:
+                  navy,
+
+                  fontSize:
+                  17,
+
+                  fontWeight:
+                  FontWeight.w800,
+                ),
+              ),
+
+              const SizedBox(
+                height:
+                4,
+              ),
+
+              const Text(
+                'Travelers with interests similar to yours',
+
+                style:
+                TextStyle(
+                  color:
+                  grey,
+
+                  fontSize:
+                  10,
+                ),
+              ),
+
+              const SizedBox(
+                height:
+                12,
+              ),
+
+              ...tourists.map(
+                    (tourist) =>
+                    _recommendedTouristTile(
+                      tourist,
+                    ),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _recommendedTouristTile(
+      FriendUser tourist,
+      ) {
+    return Container(
+      margin:
+      const EdgeInsets.only(
+        bottom:
+        10,
+      ),
+
+      decoration:
+      BoxDecoration(
+        color:
+        Colors.white,
+
+        borderRadius:
+        BorderRadius.circular(
+          18,
+        ),
+
+        border:
+        Border.all(
+          color:
+          const Color(
+            0xFFE8ECF3,
+          ),
+        ),
+
+        boxShadow:
+        [
+          BoxShadow(
+            color:
+            Colors.black.withValues(
+              alpha:
+              0.035,
+            ),
+
+            blurRadius:
+            10,
+
+            offset:
+            const Offset(
+              0,
+              4,
+            ),
+          ),
+        ],
+      ),
+
+      child:
+      InkWell(
+        borderRadius:
+        BorderRadius.circular(
+          18,
+        ),
+
+        onTap:
+            () async {
+          await Navigator.push(
+            context,
+
+            MaterialPageRoute(
+              builder: (_) =>
+                  TouristProfilePage(
+                    userId:
+                    tourist.userId,
+                  ),
+            ),
+          );
+
+          if (!mounted) return;
+
+          await _refreshRecommended();
+        },
+
+        child:
+        Padding(
+          padding:
+          const EdgeInsets.all(
+            14,
+          ),
+
+          child:
+          Row(
+            children: [
+              _avatar(
+                tourist,
+                29,
+              ),
+
+              const SizedBox(
+                width:
+                12,
+              ),
+
+              Expanded(
+                child:
+                Column(
+                  crossAxisAlignment:
+                  CrossAxisAlignment.start,
+
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child:
+                          Text(
+                            tourist.fullName,
+
+                            maxLines:
+                            1,
+
+                            overflow:
+                            TextOverflow.ellipsis,
+
+                            style:
+                            const TextStyle(
+                              color:
+                              navy,
+
+                              fontSize:
+                              13,
+
+                              fontWeight:
+                              FontWeight.w700,
+                            ),
+                          ),
+                        ),
+
+                        Container(
+                          padding:
+                          const EdgeInsets.symmetric(
+                            horizontal:
+                            8,
+
+                            vertical:
+                            4,
+                          ),
+
+                          decoration:
+                          BoxDecoration(
+                            color:
+                            const Color(
+                              0xFFEAF3FF,
+                            ),
+
+                            borderRadius:
+                            BorderRadius.circular(
+                              20,
+                            ),
+                          ),
+
+                          child:
+                          Text(
+                            '${tourist.preferenceMatchPercent}% match',
+
+                            style:
+                            const TextStyle(
+                              color:
+                              primaryBlue,
+
+                              fontSize:
+                              9,
+
+                              fontWeight:
+                              FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+
+                    const SizedBox(
+                      height:
+                      7,
+                    ),
+
+                    Wrap(
+                      spacing:
+                      6,
+
+                      runSpacing:
+                      5,
+
+                      children:
+                      tourist
+                          .matchedPreferences
+                          .map(
+                            (category) =>
+                            _preferenceChip(
+                              category,
+                            ),
+                      )
+                          .toList(),
+                    ),
+                  ],
+                ),
+              ),
+
+              const SizedBox(
+                width:
+                6,
+              ),
+
+              const Icon(
+                Icons
+                    .chevron_right_rounded,
+
+                color:
+                navy,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _preferenceChip(
+      String category,
+      ) {
+    return Container(
+      padding:
+      const EdgeInsets.symmetric(
+        horizontal:
+        8,
+
+        vertical:
+        4,
+      ),
+
+      decoration:
+      BoxDecoration(
+        color:
+        const Color(
+          0xFFF4F7FC,
+        ),
+
+        borderRadius:
+        BorderRadius.circular(
+          20,
+        ),
+      ),
+
+      child:
+      Text(
+        category,
+
+        style:
+        const TextStyle(
+          color:
+          deepBlue,
+
+          fontSize:
+          9,
+
+          fontWeight:
+          FontWeight.w600,
+        ),
+      ),
+    );
+  }
+
+  // =========================================================
+  // AVATAR
+  // =========================================================
+
+  Widget _avatar(
+      FriendUser tourist,
+      double radius,
+      ) {
+    return CircleAvatar(
+      radius:
+      radius,
+
+      backgroundImage:
+      tourist.avatarUrl != null &&
+          tourist.avatarUrl!.isNotEmpty
+          ? NetworkImage(
+        tourist.avatarUrl!,
+      )
+          : const AssetImage(
+        'assets/images/glossy_tiger_explorer_mascot.png',
+      ) as ImageProvider,
+    );
+  }
+
+  // =========================================================
+  // INITIAL / EMPTY
+  // =========================================================
+
   Widget _initialState() {
     return const Center(
       child: Column(
@@ -306,7 +847,7 @@ class _SearchFriendsPageState
         children: [
           Icon(
             Icons
-                .person_search_outlined,
+                .people_outline_rounded,
 
             size:
             56,
@@ -323,12 +864,35 @@ class _SearchFriendsPageState
           ),
 
           Text(
-            'Search for fellow travelers.',
+            'Discover New Travel Buddies',
 
             style:
             TextStyle(
               color:
               grey,
+            ),
+          ),
+
+          SizedBox(
+            height:
+            6,
+          ),
+
+          Text(
+            'Explore Malaysia Go and we\'ll help you \nfind travelers with similar interests.',
+
+            textAlign:
+            TextAlign.center,
+
+            style:
+            TextStyle(
+              color:
+              Color(
+                0xFF9AA4B8,
+              ),
+
+              fontSize:
+              10,
             ),
           ),
         ],
@@ -375,6 +939,10 @@ class _SearchFriendsPageState
     );
   }
 
+  // =========================================================
+  // HEADER
+  // =========================================================
+
   Widget _header() {
     return Padding(
       padding:
@@ -385,7 +953,8 @@ class _SearchFriendsPageState
         10,
       ),
 
-      child: Row(
+      child:
+      Row(
         children: [
           Container(
             width:
@@ -402,7 +971,8 @@ class _SearchFriendsPageState
               shape:
               BoxShape.circle,
 
-              boxShadow: [
+              boxShadow:
+              [
                 BoxShadow(
                   color:
                   Colors.black
@@ -423,11 +993,11 @@ class _SearchFriendsPageState
               ],
             ),
 
-            child: IconButton(
+            child:
+            IconButton(
               onPressed:
                   () =>
-                  Navigator
-                      .maybePop(
+                  Navigator.maybePop(
                     context,
                   ),
 
@@ -443,7 +1013,8 @@ class _SearchFriendsPageState
           ),
 
           const Expanded(
-            child: Text(
+            child:
+            Text(
               'Find Friends',
 
               textAlign:
@@ -458,8 +1029,7 @@ class _SearchFriendsPageState
                 21,
 
                 fontWeight:
-                FontWeight
-                    .w800,
+                FontWeight.w800,
               ),
             ),
           ),
