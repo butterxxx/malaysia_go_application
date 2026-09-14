@@ -3,7 +3,6 @@ import 'package:flutter/services.dart';
 
 import 'package:malaysia_go_application/explore_page.dart';
 import 'package:malaysia_go_application/game_hub_page.dart';
-import 'package:malaysia_go_application/ai_travel_plan.dart';
 
 import '../../controllers/main_home_controller.dart';
 import '../../models/main_home_model.dart';
@@ -27,6 +26,7 @@ class MalaysiaGoHomePage extends StatefulWidget {
 class _MalaysiaGoHomePageState
     extends State<MalaysiaGoHomePage> {
   late final MainHomeController controller;
+
   // ============================================================
   // FLOATING GAME BUTTON
   // ============================================================
@@ -99,14 +99,12 @@ class _MalaysiaGoHomePageState
   // HOME FEATURE NAVIGATION
   // ============================================================
 
-  // ============================================================
-
-
   Future<void> _handleFeatureTap(
       HomeFeatureItem item,
       ) async {
     switch (item.type) {
-      case HomeFeatureType.mobilityGuide:
+      case HomeFeatureType
+          .mobilityGuide:
         await Navigator.push(
           context,
           MaterialPageRoute(
@@ -126,12 +124,8 @@ class _MalaysiaGoHomePageState
         return;
 
       case HomeFeatureType.aiTravelPlan:
-        await Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (_) =>
-            const AITravelPlanHomePage(),
-          ),
+        _showComingSoon(
+          'AI Travel Plan',
         );
         return;
 
@@ -153,6 +147,8 @@ class _MalaysiaGoHomePageState
     }
   }
 
+
+  // ============================================================
   // GAME HUB
   // ============================================================
 

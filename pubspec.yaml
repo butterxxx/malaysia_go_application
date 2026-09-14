@@ -26,6 +26,9 @@ dependencies:
   # HTTP request
   http: ^1.2.2
 
+  # Environment variables (.env)
+  flutter_dotenv: ^5.2.1
+
   # Open Google Maps / Waze
   url_launcher: ^6.3.2
 
@@ -38,16 +41,19 @@ dependencies:
 
   # Add event to phone calendar
   add_2_calendar: 3.0.1
+
+  # Sharing
   share_plus: ^13.3.0
+
+  # Location
   geolocator: ^14.0.3
   geocoding: ^5.0.0
 
   # Save search history locally
   shared_preferences: ^2.5.3
 
-  # Image picker
+  # Image / video
   image_picker: ^1.1.2
-
   video_player: ^2.14.0
 
   # NFC
@@ -55,6 +61,14 @@ dependencies:
 
   # Confetti
   confetti: ^0.8.0
+  audioplayers: ^6.7.1
+
+  # TFLite landmark recognition
+  tflite_flutter: ^0.12.1
+  image: ^4.5.4
+
+  flutter_tts: ^4.2.5
+  google_mlkit_translation: ^0.15.1
 
 dev_dependencies:
   flutter_test:
@@ -66,7 +80,12 @@ flutter:
   uses-material-design: true
 
   assets:
+    # Environment file
+    - .env
+
+    # Images
     - assets/images/
+    - assets/ml/
     - assets/images/ky/
     - assets/images/transport/
     - assets/images/xt/
