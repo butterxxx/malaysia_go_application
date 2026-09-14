@@ -1,6 +1,8 @@
 enum NearbyTransportFacilityType {
   busStop,
-  ferry,
+  trainStation,
+  ferryTerminal,
+  bicycleStation,
   parking,
 }
 
@@ -14,9 +16,8 @@ class NearbyTransportFacilityModel {
 
   final double distanceKm;
 
-  final String? address;
-
-  final List<String> routeNumbers;
+  final String? detail;
+  final String source;
 
   const NearbyTransportFacilityModel({
     required this.id,
@@ -25,8 +26,8 @@ class NearbyTransportFacilityModel {
     required this.latitude,
     required this.longitude,
     required this.distanceKm,
-    this.address,
-    this.routeNumbers = const [],
+    this.detail,
+    required this.source,
   });
 
   String get typeLabel {
@@ -34,34 +35,25 @@ class NearbyTransportFacilityModel {
       case NearbyTransportFacilityType.busStop:
         return 'Bus Stop';
 
-      case NearbyTransportFacilityType.ferry:
-        return 'Ferry';
+      case NearbyTransportFacilityType.trainStation:
+        return 'Train Station';
+
+      case NearbyTransportFacilityType.ferryTerminal:
+        return 'Ferry Terminal';
+
+      case NearbyTransportFacilityType.bicycleStation:
+        return 'Bicycle Station';
 
       case NearbyTransportFacilityType.parking:
         return 'Parking';
     }
   }
 
-  int get estimatedWalkingMinutes {
-    final int minutes =
-    (distanceKm / 4.8 * 60).ceil();
-
-    return minutes < 1 ? 1 : minutes;
-  }
-
   String get formattedDistance {
     if (distanceKm < 1) {
-      return '${(distanceKm * 1000).round()} m';
+      return '${(distanceKm * 1000).round()} m away';
     }
 
-    return '${distanceKm.toStringAsFixed(1)} km';
-  }
-
-  String get routeText {
-    if (routeNumbers.isEmpty) {
-      return '';
-    }
-
-    return routeNumbers.join(', ');
+    return '${distanceKm.toStringAsFixed(1)} km away';
   }
 }

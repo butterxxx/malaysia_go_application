@@ -1,804 +1,951 @@
 import 'dart:convert';
-import 'dart:io';
 import 'dart:math' as math;
 
+import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../models/nearby_transport_facility_model.dart';
-import '../utils/transport_api_config.dart';
+import '../models/transport_gtfs_model.dart';
+import 'transport_gtfs_service.dart';
 
 class NearbyTransportFacilityService {
-  static const String _placesEndpoint =
-      'https://api.geoapify.com/v2/places';
+  static const List<String> _overpassUrls = [
+    'https://overpass.private.coffee/api/interpreter',
+    'https://overpass-api.de/api/interpreter',
+    'https://maps.mail.ru/osm/tools/overpass/api/interpreter',
+  ];
 
-  static const double _earthRadiusKm =
-  6371.0;
+  static const double defaultRadiusKm = 5.0;
 
-  static const double _defaultRadiusKm =
-  2.0;
-
-  static const int _maxBusStops = 20;
-  static const int _maxFerryFacilities = 10;
-  static const int _maxParkingFacilities = 20;
+  static const double _parkingRadiusKm = 5.0;
+  static const double _trainRadiusKm = 15.0;
 
   final SupabaseClient _client;
+  final TransportGtfsService gtfsService;
 
   NearbyTransportFacilityService({
     SupabaseClient? client,
-  }) : _client =
-      client ?? Supabase.instance.client;
+    TransportGtfsService? gtfsService,
+  }) : _client = client ?? Supabase.instance.client,
+       gtfsService = gtfsService ?? TransportGtfsService();
 
-  Future<List<NearbyTransportFacilityModel>>
-  getNearbyFacilities({
+  Future<List<NearbyTransportFacilityModel>> getNearbyFacilities({
     required double latitude,
     required double longitude,
-    double radiusKm = _defaultRadiusKm,
+    double radiusKm = defaultRadiusKm,
   }) async {
-    final List<dynamic> results =
-    await Future.wait<dynamic>([
-      _safeLoadBusStops(
+    final List<List<NearbyTransportFacilityModel>> groups = await Future.wait([
+      _loadBusStops(
         latitude: latitude,
         longitude: longitude,
         radiusKm: radiusKm,
       ),
-      _safeLoadGeoapifyFacilities(
+      _loadBicycleStations(
         latitude: latitude,
         longitude: longitude,
         radiusKm: radiusKm,
       ),
+      _loadParking(latitude: latitude, longitude: longitude),
+      _loadFerryTerminals(latitude: latitude, longitude: longitude),
+      _loadTrainStations(latitude: latitude, longitude: longitude),
     ]);
 
-    final List<NearbyTransportFacilityModel>
-    busStops =
-    results[0]
-    as List<NearbyTransportFacilityModel>;
+    final List<NearbyTransportFacilityModel> result = [];
 
-    final List<NearbyTransportFacilityModel>
-    externalFacilities =
-    results[1]
-    as List<NearbyTransportFacilityModel>;
+    for (final List<NearbyTransportFacilityModel> group in groups) {
+      result.addAll(group);
+    }
 
-    final List<NearbyTransportFacilityModel>
-    combined = [
-      ...busStops,
-      ...externalFacilities,
-    ];
+    final List<NearbyTransportFacilityModel> unique = _removeFacilityDuplicates(
+      result,
+    );
 
-    combined.sort(
-          (a, b) =>
-          a.distanceKm.compareTo(
-            b.distanceKm,
+    unique.sort((
+      NearbyTransportFacilityModel first,
+      NearbyTransportFacilityModel second,
+    ) {
+      return first.distanceKm.compareTo(second.distanceKm);
+    });
+
+    return unique;
+  }
+
+  Future<List<NearbyTransportFacilityModel>> _loadBusStops({
+    required double latitude,
+    required double longitude,
+    required double radiusKm,
+  }) async {
+    try {
+      await gtfsService.ensureLoaded();
+
+      final List<NearbyTransportFacilityModel> result = [];
+
+      for (final TransportGtfsStop stop in gtfsService.stops) {
+        if (!_isPenangIsland(stop.latitude, stop.longitude)) {
+          continue;
+        }
+
+        final double distanceKm = _distanceKm(
+          latitude,
+          longitude,
+          stop.latitude,
+          stop.longitude,
+        );
+
+        if (distanceKm > radiusKm) {
+          continue;
+        }
+
+        final String name = stop.stopName.trim();
+
+        result.add(
+          NearbyTransportFacilityModel(
+            id: 'gtfs_${stop.stopId}',
+            name: name.isEmpty ? 'Bus Stop' : name,
+            type: NearbyTransportFacilityType.busStop,
+            latitude: stop.latitude,
+            longitude: stop.longitude,
+            distanceKm: distanceKm,
+            source: 'GTFS',
           ),
-    );
+        );
+      }
 
-    return combined;
-  }
+      final List<NearbyTransportFacilityModel> unique =
+          _removeFacilityDuplicates(result);
 
-  Future<List<NearbyTransportFacilityModel>>
-  _safeLoadBusStops({
-    required double latitude,
-    required double longitude,
-    required double radiusKm,
-  }) async {
-    try {
-      return await _loadBusStops(
-        latitude: latitude,
-        longitude: longitude,
-        radiusKm: radiusKm,
-      );
+      unique.sort((
+        NearbyTransportFacilityModel first,
+        NearbyTransportFacilityModel second,
+      ) {
+        return first.distanceKm.compareTo(second.distanceKm);
+      });
+
+      return unique.take(30).toList();
     } catch (_) {
       return [];
     }
   }
 
-  Future<List<NearbyTransportFacilityModel>>
-  _safeLoadGeoapifyFacilities({
+  Future<List<NearbyTransportFacilityModel>> _loadBicycleStations({
     required double latitude,
     required double longitude,
     required double radiusKm,
   }) async {
     try {
-      return await _loadGeoapifyFacilities(
-        latitude: latitude,
-        longitude: longitude,
-        radiusKm: radiusKm,
-      );
+      final dynamic response = await _client
+          .from('linkbike_station')
+          .select()
+          .order('station_no');
+
+      if (response is! List) {
+        return [];
+      }
+
+      final List<NearbyTransportFacilityModel> result = [];
+
+      for (final dynamic raw in response) {
+        if (raw is! Map) {
+          continue;
+        }
+
+        final bool isActive = _toBool(raw['is_active'], defaultValue: true);
+
+        if (!isActive) {
+          continue;
+        }
+
+        final String accessType =
+            raw['access_type']?.toString().trim().toLowerCase() ?? '';
+
+        if (accessType == 'private') {
+          continue;
+        }
+
+        final String name =
+            (raw['station_name'] ?? raw['name'] ?? 'LinkBike Station')
+                .toString()
+                .trim();
+
+        final String normalisedName = name.toLowerCase();
+
+        if (normalisedName.contains('intel08') ||
+            normalisedName.contains('intel09')) {
+          continue;
+        }
+
+        final double? stationLatitude = _toDouble(raw['latitude']);
+
+        final double? stationLongitude = _toDouble(raw['longitude']);
+
+        if (stationLatitude == null ||
+            stationLongitude == null ||
+            stationLatitude == 0 ||
+            stationLongitude == 0) {
+          continue;
+        }
+
+        if (!_isPenangIsland(stationLatitude, stationLongitude)) {
+          continue;
+        }
+
+        final double distanceKm = _distanceKm(
+          latitude,
+          longitude,
+          stationLatitude,
+          stationLongitude,
+        );
+
+        if (distanceKm > radiusKm) {
+          continue;
+        }
+
+        final int totalDocks = _toInt(raw['total_docks']);
+
+        final String id =
+            (raw['linkbike_station_id'] ??
+                    raw['station_id'] ??
+                    raw['id'] ??
+                    raw['station_no'] ??
+                    '')
+                .toString();
+
+        result.add(
+          NearbyTransportFacilityModel(
+            id: 'linkbike_$id',
+            name: name.isEmpty ? 'LinkBike Station' : name,
+            type: NearbyTransportFacilityType.bicycleStation,
+            latitude: stationLatitude,
+            longitude: stationLongitude,
+            distanceKm: distanceKm,
+            detail: totalDocks > 0 ? '$totalDocks docks' : null,
+            source: 'LinkBike',
+          ),
+        );
+      }
+
+      final List<NearbyTransportFacilityModel> unique =
+          _removeFacilityDuplicates(result);
+
+      unique.sort((
+        NearbyTransportFacilityModel first,
+        NearbyTransportFacilityModel second,
+      ) {
+        return first.distanceKm.compareTo(second.distanceKm);
+      });
+
+      return unique.take(30).toList();
     } catch (_) {
       return [];
     }
   }
 
-  Future<List<NearbyTransportFacilityModel>>
-  _loadBusStops({
+  Future<List<NearbyTransportFacilityModel>> _loadParking({
     required double latitude,
     required double longitude,
-    required double radiusKm,
   }) async {
-    final List<Map<String, dynamic>>
-    stopRows =
-    await _pagedSelect(
-      table: 'transit_stop',
-      columns:
-      'stop_id,stop_code,stop_name,latitude,longitude',
-    );
+    final int radiusMetres = (_parkingRadiusKm * 1000).round();
 
-    final Map<String, List<String>>
-    routesByStop =
-    await _loadRoutesByStop();
+    final String query =
+        '''
+[out:json][timeout:25];
+nwr["amenity"="parking"](around:$radiusMetres,$latitude,$longitude);
+out tags center;
+''';
 
-    final List<NearbyTransportFacilityModel>
-    result = [];
+    final List<Map<String, dynamic>> elements = await _requestOverpass(query);
 
-    for (final Map<String, dynamic> row
-    in stopRows) {
-      final double stopLatitude =
-      _toDouble(
-        row['latitude'],
-      );
+    final List<NearbyTransportFacilityModel> result = [];
 
-      final double stopLongitude =
-      _toDouble(
-        row['longitude'],
-      );
+    for (final Map<String, dynamic> item in elements) {
+      final Map<String, dynamic> tags = _tagsFromItem(item);
 
-      if (stopLatitude == 0 ||
-          stopLongitude == 0) {
+      final double? itemLatitude = _osmLatitude(item);
+
+      final double? itemLongitude = _osmLongitude(item);
+
+      if (itemLatitude == null || itemLongitude == null) {
         continue;
       }
 
-      if (!_isPenangIsland(
-        stopLatitude,
-        stopLongitude,
-      )) {
+      if (!_isPenangIsland(itemLatitude, itemLongitude)) {
         continue;
       }
 
-      final double distanceKm =
-      _distanceKm(
+      final double distanceKm = _distanceKm(
         latitude,
         longitude,
-        stopLatitude,
-        stopLongitude,
+        itemLatitude,
+        itemLongitude,
       );
 
-      if (distanceKm > radiusKm) {
+      if (distanceKm > _parkingRadiusKm) {
         continue;
       }
 
-      final String stopId =
-      row['stop_id'].toString();
+      final String access =
+          tags['access']?.toString().trim().toLowerCase() ?? '';
 
-      final String stopName =
-      row['stop_name']
-          ?.toString()
-          .trim()
-          .isNotEmpty ==
-          true
-          ? row['stop_name'].toString()
-          : 'Bus Stop';
+      if (access == 'no') {
+        continue;
+      }
+
+      final String rawName =
+          (tags['name:en'] ?? tags['name'] ?? tags['official_name'] ?? '')
+              .toString()
+              .trim();
+
+      final String parkingType = tags['parking']?.toString().trim() ?? '';
+
+      final String name;
+
+      if (rawName.isNotEmpty) {
+        name = rawName;
+      } else if (parkingType.isNotEmpty) {
+        name = '${_formatTagValue(parkingType)} Parking';
+      } else {
+        name = 'Parking Area';
+      }
+
+      final List<String> details = [];
+
+      if (parkingType.isNotEmpty) {
+        details.add(_formatTagValue(parkingType));
+      }
+
+      if (access == 'private') {
+        details.add('Private');
+      } else if (access == 'customers') {
+        details.add('Customers');
+      } else if (access == 'permissive') {
+        details.add('Permissive');
+      } else if (access == 'destination') {
+        details.add('Destination Access');
+      }
+
+      final String fee = tags['fee']?.toString().trim().toLowerCase() ?? '';
+
+      if (fee == 'yes') {
+        details.add('Paid');
+      } else if (fee == 'no') {
+        details.add('Free');
+      }
+
+      final String capacity = tags['capacity']?.toString().trim() ?? '';
+
+      if (capacity.isNotEmpty) {
+        details.add('$capacity spaces');
+      }
+
+      final String elementType = item['type']?.toString() ?? 'osm';
+
+      final String elementId = item['id']?.toString() ?? '';
 
       result.add(
         NearbyTransportFacilityModel(
-          id: 'bus_$stopId',
-          name: stopName,
-          type:
-          NearbyTransportFacilityType
-              .busStop,
-          latitude: stopLatitude,
-          longitude: stopLongitude,
+          id: 'osm_parking_${elementType}_$elementId',
+          name: name,
+          type: NearbyTransportFacilityType.parking,
+          latitude: itemLatitude,
+          longitude: itemLongitude,
           distanceKm: distanceKm,
-          routeNumbers:
-          routesByStop[stopId] ??
-              const [],
+          detail: details.isEmpty ? null : details.join(' · '),
+          source: 'OpenStreetMap',
         ),
       );
     }
 
-    result.sort(
-          (a, b) =>
-          a.distanceKm.compareTo(
-            b.distanceKm,
-          ),
+    final List<NearbyTransportFacilityModel> unique = _removeFacilityDuplicates(
+      result,
     );
 
-    if (result.length > _maxBusStops) {
-      return result
-          .take(_maxBusStops)
-          .toList();
+    unique.sort((
+      NearbyTransportFacilityModel first,
+      NearbyTransportFacilityModel second,
+    ) {
+      return first.distanceKm.compareTo(second.distanceKm);
+    });
+
+    return unique.take(40).toList();
+  }
+
+  Future<List<NearbyTransportFacilityModel>> _loadFerryTerminals({
+    required double latitude,
+    required double longitude,
+  }) async {
+    const List<Map<String, dynamic>> terminals = [
+      {
+        'id': 'raja_tun_uda',
+        'name': 'Raja Tun Uda Ferry Terminal',
+        'latitude': 5.4144453,
+        'longitude': 100.3420128,
+      },
+      {
+        'id': 'sultan_abdul_halim',
+        'name': 'Sultan Abdul Halim Ferry Terminal',
+        'latitude': 5.3948602,
+        'longitude': 100.3653495,
+      },
+    ];
+
+    final List<NearbyTransportFacilityModel> result = [];
+
+    for (final Map<String, dynamic> terminal in terminals) {
+      final double terminalLatitude = terminal['latitude'] as double;
+
+      final double terminalLongitude = terminal['longitude'] as double;
+
+      final double distanceKm = _distanceKm(
+        latitude,
+        longitude,
+        terminalLatitude,
+        terminalLongitude,
+      );
+
+      result.add(
+        NearbyTransportFacilityModel(
+          id: 'ferry_${terminal['id']}',
+          name: terminal['name'] as String,
+          type: NearbyTransportFacilityType.ferryTerminal,
+          latitude: terminalLatitude,
+          longitude: terminalLongitude,
+          distanceKm: distanceKm,
+          detail: 'Penang Ferry',
+          source: 'Malaysia GO',
+        ),
+      );
     }
+
+    result.sort((
+      NearbyTransportFacilityModel first,
+      NearbyTransportFacilityModel second,
+    ) {
+      return first.distanceKm.compareTo(second.distanceKm);
+    });
 
     return result;
   }
 
-  Future<Map<String, List<String>>>
-  _loadRoutesByStop() async {
-    try {
-      final List<Map<String, dynamic>>
-      rows =
-      await _pagedSelect(
-        table: 'transit_stop_routes',
-        columns: '*',
-      );
-
-      final Map<String, Set<String>>
-      routeSets = {};
-
-      for (final Map<String, dynamic> row
-      in rows) {
-        final String? stopId =
-        _firstString(
-          row,
-          const [
-            'stop_id',
-          ],
-        );
-
-        final String? routeNumber =
-        _firstString(
-          row,
-          const [
-            'route_short_name',
-            'route_number',
-            'route_name',
-            'route_id',
-          ],
-        );
-
-        if (stopId == null ||
-            routeNumber == null) {
-          continue;
-        }
-
-        routeSets.putIfAbsent(
-          stopId,
-              () => <String>{},
-        );
-
-        routeSets[stopId]!.add(
-          routeNumber,
-        );
-      }
-
-      final Map<String, List<String>>
-      output = {};
-
-      for (final entry
-      in routeSets.entries) {
-        final List<String> routes =
-        entry.value.toList()
-          ..sort(
-            _compareRouteNumbers,
-          );
-
-        output[entry.key] = routes;
-      }
-
-      return output;
-    } catch (_) {
-      return {};
-    }
-  }
-
-  Future<List<NearbyTransportFacilityModel>>
-  _loadGeoapifyFacilities({
+  Future<List<NearbyTransportFacilityModel>> _loadTrainStations({
     required double latitude,
     required double longitude,
-    required double radiusKm,
   }) async {
-    final String apiKey =
-        TransportApiConfig.geoapifyApiKey;
+    final int radiusMetres = (_trainRadiusKm * 1000).round();
 
-    if (apiKey.isEmpty ||
-        apiKey == 'YOUR_GEOAPIFY_API_KEY') {
-      return [];
+    final String query =
+        '''
+[out:json][timeout:25];
+nwr["railway"~"^(station|halt)\$"](around:$radiusMetres,$latitude,$longitude);
+out tags center;
+''';
+
+    final List<Map<String, dynamic>> elements = await _requestOverpass(query);
+
+    final List<NearbyTransportFacilityModel> result = [];
+
+    for (final Map<String, dynamic> item in elements) {
+      final Map<String, dynamic> tags = _tagsFromItem(item);
+
+      final double? itemLatitude = _osmLatitude(item);
+
+      final double? itemLongitude = _osmLongitude(item);
+
+      if (itemLatitude == null || itemLongitude == null) {
+        continue;
+      }
+
+      if (!_isPenangMainland(itemLatitude, itemLongitude)) {
+        continue;
+      }
+
+      if (!_isNormalTrainStation(tags)) {
+        continue;
+      }
+
+      final double distanceKm = _distanceKm(
+        latitude,
+        longitude,
+        itemLatitude,
+        itemLongitude,
+      );
+
+      if (distanceKm > _trainRadiusKm) {
+        continue;
+      }
+
+      final String rawName =
+          (tags['name:en'] ?? tags['name'] ?? tags['official_name'] ?? '')
+              .toString()
+              .trim();
+
+      final String operator = tags['operator']?.toString().trim() ?? '';
+
+      final String network = tags['network']?.toString().trim() ?? '';
+
+      final String railway =
+          tags['railway']?.toString().trim().toLowerCase() ?? '';
+
+      String? detail;
+
+      if (operator.isNotEmpty) {
+        detail = operator;
+      } else if (network.isNotEmpty) {
+        detail = network;
+      } else if (railway == 'halt') {
+        detail = 'Railway Halt';
+      } else {
+        detail = 'Railway Station';
+      }
+
+      final String elementType = item['type']?.toString() ?? 'osm';
+
+      final String elementId = item['id']?.toString() ?? '';
+
+      result.add(
+        NearbyTransportFacilityModel(
+          id: 'osm_train_${elementType}_$elementId',
+          name: rawName.isEmpty ? 'Train Station' : rawName,
+          type: NearbyTransportFacilityType.trainStation,
+          latitude: itemLatitude,
+          longitude: itemLongitude,
+          distanceKm: distanceKm,
+          detail: detail,
+          source: 'OpenStreetMap',
+        ),
+      );
     }
 
-    final int radiusMeters =
-    (radiusKm * 1000).round();
-
-    final Uri uri =
-    Uri.parse(
-      _placesEndpoint,
-    ).replace(
-      queryParameters: {
-        'categories':
-        'public_transport.ferry,parking',
-        'filter':
-        'circle:$longitude,$latitude,$radiusMeters',
-        'bias':
-        'proximity:$longitude,$latitude',
-        'limit': '50',
-        'lang': 'en',
-        'apiKey': apiKey,
-      },
+    final List<NearbyTransportFacilityModel> unique = _removeFacilityDuplicates(
+      result,
     );
 
-    final Map<String, dynamic> json =
-    await _getJson(
-      uri,
-    );
+    unique.sort((
+      NearbyTransportFacilityModel first,
+      NearbyTransportFacilityModel second,
+    ) {
+      return first.distanceKm.compareTo(second.distanceKm);
+    });
 
-    final dynamic features =
-    json['features'];
-
-    if (features is! List) {
-      return [];
-    }
-
-    final List<NearbyTransportFacilityModel>
-    ferryFacilities = [];
-
-    final List<NearbyTransportFacilityModel>
-    parkingFacilities = [];
-
-    final Set<String> seenIds = {};
-
-    for (final dynamic feature
-    in features) {
-      if (feature is! Map) {
-        continue;
-      }
-
-      final dynamic rawProperties =
-      feature['properties'];
-
-      if (rawProperties is! Map) {
-        continue;
-      }
-
-      final Map<String, dynamic>
-      properties =
-      Map<String, dynamic>.from(
-        rawProperties,
-      );
-
-      final double facilityLatitude =
-      _toDouble(
-        properties['lat'],
-      );
-
-      final double facilityLongitude =
-      _toDouble(
-        properties['lon'],
-      );
-
-      if (facilityLatitude == 0 ||
-          facilityLongitude == 0) {
-        continue;
-      }
-
-      if (!_isPenangIsland(
-        facilityLatitude,
-        facilityLongitude,
-      )) {
-        continue;
-      }
-
-      final NearbyTransportFacilityType?
-      type =
-      _facilityTypeFromProperties(
-        properties,
-      );
-
-      if (type == null) {
-        continue;
-      }
-
-      final String placeId =
-          properties['place_id']
-              ?.toString() ??
-              '${facilityLatitude}_'
-                  '$facilityLongitude';
-
-      if (!seenIds.add(placeId)) {
-        continue;
-      }
-
-      final String name =
-      _facilityName(
-        properties,
-        type,
-      );
-
-      final String? address =
-      _nullableString(
-        properties['formatted'],
-      );
-
-      double distanceKm =
-          _toDouble(
-            properties['distance'],
-          ) /
-              1000;
-
-      if (distanceKm <= 0) {
-        distanceKm =
-            _distanceKm(
-              latitude,
-              longitude,
-              facilityLatitude,
-              facilityLongitude,
-            );
-      }
-
-      if (distanceKm > radiusKm) {
-        continue;
-      }
-
-      final NearbyTransportFacilityModel
-      facility =
-      NearbyTransportFacilityModel(
-        id:
-        '${type.name}_$placeId',
-        name: name,
-        type: type,
-        latitude: facilityLatitude,
-        longitude: facilityLongitude,
-        distanceKm: distanceKm,
-        address: address,
-      );
-
-      if (type ==
-          NearbyTransportFacilityType
-              .ferry) {
-        ferryFacilities.add(
-          facility,
-        );
-      } else if (type ==
-          NearbyTransportFacilityType
-              .parking) {
-        parkingFacilities.add(
-          facility,
-        );
-      }
-    }
-
-    ferryFacilities.sort(
-          (a, b) =>
-          a.distanceKm.compareTo(
-            b.distanceKm,
-          ),
-    );
-
-    parkingFacilities.sort(
-          (a, b) =>
-          a.distanceKm.compareTo(
-            b.distanceKm,
-          ),
-    );
-
-    return [
-      ...ferryFacilities.take(
-        _maxFerryFacilities,
-      ),
-      ...parkingFacilities.take(
-        _maxParkingFacilities,
-      ),
-    ];
+    return unique.take(10).toList();
   }
 
-  NearbyTransportFacilityType?
-  _facilityTypeFromProperties(
-      Map<String, dynamic> properties,
-      ) {
-    final dynamic rawCategories =
-    properties['categories'];
+  bool _isNormalTrainStation(Map<String, dynamic> tags) {
+    final String railway =
+        tags['railway']?.toString().trim().toLowerCase() ?? '';
 
-    if (rawCategories is! List) {
+    final String station =
+        tags['station']?.toString().trim().toLowerCase() ?? '';
+
+    final String funicular =
+        tags['funicular']?.toString().trim().toLowerCase() ?? '';
+
+    final String tram = tags['tram']?.toString().trim().toLowerCase() ?? '';
+
+    final String subway = tags['subway']?.toString().trim().toLowerCase() ?? '';
+
+    final String monorail =
+        tags['monorail']?.toString().trim().toLowerCase() ?? '';
+
+    final String lightRail =
+        tags['light_rail']?.toString().trim().toLowerCase() ?? '';
+
+    final String name = (tags['name:en'] ?? tags['name'] ?? '')
+        .toString()
+        .trim()
+        .toLowerCase();
+
+    if (station == 'funicular' ||
+        railway == 'funicular' ||
+        funicular == 'yes') {
+      return false;
+    }
+
+    if (station == 'tram' || tram == 'yes') {
+      return false;
+    }
+
+    if (station == 'subway' || subway == 'yes') {
+      return false;
+    }
+
+    if (station == 'monorail' || monorail == 'yes') {
+      return false;
+    }
+
+    if (station == 'light_rail' || lightRail == 'yes') {
+      return false;
+    }
+
+    if (name.contains('funicular') ||
+        name.contains('penang hill') ||
+        name.contains('bukit bendera')) {
+      return false;
+    }
+
+    return railway == 'station' || railway == 'halt';
+  }
+
+  Future<List<Map<String, dynamic>>> _requestOverpass(String query) async {
+    for (final String endpoint in _overpassUrls) {
+      final List<Map<String, dynamic>>? postResult = await _tryOverpassPost(
+        endpoint: endpoint,
+        query: query,
+      );
+
+      if (postResult != null) {
+        return postResult;
+      }
+
+      final List<Map<String, dynamic>>? getResult = await _tryOverpassGet(
+        endpoint: endpoint,
+        query: query,
+      );
+
+      if (getResult != null) {
+        return getResult;
+      }
+    }
+
+    return [];
+  }
+
+  Future<List<Map<String, dynamic>>?> _tryOverpassPost({
+    required String endpoint,
+    required String query,
+  }) async {
+    try {
+      final String body = 'data=${Uri.encodeQueryComponent(query)}';
+
+      final http.Response response = await http
+          .post(
+            Uri.parse(endpoint),
+            headers: const {
+              'Accept': 'application/json',
+              'Content-Type':
+                  'application/x-www-form-urlencoded; charset=UTF-8',
+              'User-Agent': 'MalaysiaGO/1.0 TransportationModule',
+            },
+            body: body,
+          )
+          .timeout(const Duration(seconds: 25));
+
+      return _decodeOverpassResponse(response);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<List<Map<String, dynamic>>?> _tryOverpassGet({
+    required String endpoint,
+    required String query,
+  }) async {
+    try {
+      final Uri uri = Uri.parse(
+        endpoint,
+      ).replace(queryParameters: {'data': query});
+
+      final http.Response response = await http
+          .get(
+            uri,
+            headers: const {
+              'Accept': 'application/json',
+              'User-Agent': 'MalaysiaGO/1.0 TransportationModule',
+            },
+          )
+          .timeout(const Duration(seconds: 25));
+
+      return _decodeOverpassResponse(response);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  List<Map<String, dynamic>>? _decodeOverpassResponse(http.Response response) {
+    if (response.statusCode != 200) {
       return null;
     }
 
-    final List<String> categories =
-    rawCategories
-        .map(
-          (item) =>
-          item.toString(),
-    )
-        .toList();
+    try {
+      final dynamic decoded = jsonDecode(response.body);
 
-    if (categories.any(
-          (category) =>
-      category ==
-          'public_transport.ferry' ||
-          category.startsWith(
-            'public_transport.ferry.',
-          ),
-    )) {
-      return NearbyTransportFacilityType
-          .ferry;
+      if (decoded is! Map) {
+        return null;
+      }
+
+      final dynamic rawElements = decoded['elements'];
+
+      if (rawElements is! List) {
+        return null;
+      }
+
+      final List<Map<String, dynamic>> result = [];
+
+      for (final dynamic raw in rawElements) {
+        if (raw is! Map) {
+          continue;
+        }
+
+        result.add(Map<String, dynamic>.from(raw));
+      }
+
+      return result;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Map<String, dynamic> _tagsFromItem(Map<String, dynamic> item) {
+    final dynamic rawTags = item['tags'];
+
+    if (rawTags is! Map) {
+      return <String, dynamic>{};
     }
 
-    if (categories.any(
-          (category) =>
-      category == 'parking' ||
-          category.startsWith(
-            'parking.',
-          ),
-    )) {
-      return NearbyTransportFacilityType
-          .parking;
+    return Map<String, dynamic>.from(rawTags);
+  }
+
+  double? _osmLatitude(Map<String, dynamic> item) {
+    final double? direct = _toDouble(item['lat']);
+
+    if (direct != null) {
+      return direct;
+    }
+
+    final dynamic rawCenter = item['center'];
+
+    if (rawCenter is Map) {
+      return _toDouble(rawCenter['lat']);
     }
 
     return null;
   }
 
-  String _facilityName(
-      Map<String, dynamic> properties,
-      NearbyTransportFacilityType type,
-      ) {
-    final String? name =
-    _nullableString(
-      properties['name'],
-    );
+  double? _osmLongitude(Map<String, dynamic> item) {
+    final double? direct = _toDouble(item['lon']);
 
-    if (name != null) {
-      return name;
+    if (direct != null) {
+      return direct;
     }
 
-    final String? addressLine =
-    _nullableString(
-      properties['address_line1'],
-    );
+    final dynamic rawCenter = item['center'];
 
-    if (addressLine != null) {
-      return addressLine;
+    if (rawCenter is Map) {
+      return _toDouble(rawCenter['lon']);
     }
 
-    switch (type) {
-      case NearbyTransportFacilityType
-          .ferry:
-        return 'Ferry Terminal';
-
-      case NearbyTransportFacilityType
-          .parking:
-        return 'Parking';
-
-      case NearbyTransportFacilityType
-          .busStop:
-        return 'Bus Stop';
-    }
+    return null;
   }
 
-  Future<
-      List<Map<String, dynamic>>>
-  _pagedSelect({
-    required String table,
-    required String columns,
-  }) async {
-    const int pageSize = 1000;
+  List<NearbyTransportFacilityModel> _removeFacilityDuplicates(
+    List<NearbyTransportFacilityModel> items,
+  ) {
+    final List<NearbyTransportFacilityModel> sorted =
+        List<NearbyTransportFacilityModel>.from(items);
 
-    int start = 0;
+    sorted.sort((
+      NearbyTransportFacilityModel first,
+      NearbyTransportFacilityModel second,
+    ) {
+      return first.distanceKm.compareTo(second.distanceKm);
+    });
 
-    final List<Map<String, dynamic>>
-    result = [];
+    final List<NearbyTransportFacilityModel> result = [];
 
-    while (true) {
-      final dynamic response =
-      await _client
-          .from(table)
-          .select(columns)
-          .range(
-        start,
-        start + pageSize - 1,
-      );
-
-      if (response is! List) {
-        break;
-      }
-
-      for (final dynamic row
-      in response) {
-        if (row is Map) {
-          result.add(
-            Map<String, dynamic>.from(
-              row,
-            ),
-          );
+    for (final NearbyTransportFacilityModel candidate in sorted) {
+      final bool duplicate = result.any((
+        NearbyTransportFacilityModel existing,
+      ) {
+        if (existing.type != candidate.type) {
+          return false;
         }
-      }
 
-      if (response.length < pageSize) {
-        break;
-      }
+        final double distanceBetween = _distanceKm(
+          existing.latitude,
+          existing.longitude,
+          candidate.latitude,
+          candidate.longitude,
+        );
 
-      start += pageSize;
+        final String existingName = _normaliseFacilityName(existing.name);
+
+        final String candidateName = _normaliseFacilityName(candidate.name);
+
+        if (existingName == candidateName && distanceBetween <= 0.12) {
+          return true;
+        }
+
+        if (candidate.type == NearbyTransportFacilityType.trainStation &&
+            distanceBetween <= 0.20) {
+          return true;
+        }
+
+        if (candidate.type == NearbyTransportFacilityType.ferryTerminal &&
+            distanceBetween <= 0.15) {
+          return true;
+        }
+
+        if (candidate.type == NearbyTransportFacilityType.bicycleStation &&
+            existingName == candidateName &&
+            distanceBetween <= 0.05) {
+          return true;
+        }
+
+        if (candidate.type == NearbyTransportFacilityType.busStop &&
+            existingName == candidateName &&
+            distanceBetween <= 0.05) {
+          return true;
+        }
+
+        if (candidate.type == NearbyTransportFacilityType.parking) {
+          final bool bothGeneric =
+              _isGenericParkingName(existingName) &&
+              _isGenericParkingName(candidateName);
+
+          if (bothGeneric && distanceBetween <= 0.05) {
+            return true;
+          }
+
+          if (existingName == candidateName && distanceBetween <= 0.10) {
+            return true;
+          }
+        }
+
+        return false;
+      });
+
+      if (!duplicate) {
+        result.add(candidate);
+      }
     }
 
     return result;
   }
 
-  Future<Map<String, dynamic>> _getJson(
-      Uri uri,
-      ) async {
-    final HttpClient client =
-    HttpClient();
-
-    try {
-      final HttpClientRequest request =
-      await client
-          .getUrl(uri)
-          .timeout(
-        const Duration(
-          seconds: 20,
-        ),
-      );
-
-      request.headers.set(
-        HttpHeaders.acceptHeader,
-        'application/json',
-      );
-
-      final HttpClientResponse response =
-      await request
-          .close()
-          .timeout(
-        const Duration(
-          seconds: 25,
-        ),
-      );
-
-      final String body =
-      await utf8.decoder
-          .bind(response)
-          .join();
-
-      if (response.statusCode != 200) {
-        throw Exception(
-          'Places request failed '
-              '(${response.statusCode}).',
-        );
-      }
-
-      final dynamic decoded =
-      jsonDecode(body);
-
-      if (decoded
-      is! Map<String, dynamic>) {
-        throw Exception(
-          'Invalid Places response.',
-        );
-      }
-
-      return decoded;
-    } finally {
-      client.close(
-        force: true,
-      );
-    }
+  String _normaliseFacilityName(String value) {
+    return value
+        .toLowerCase()
+        .replaceAll(RegExp(r'[^a-z0-9]+'), ' ')
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim();
   }
 
-  static double _distanceKm(
-      double latitude1,
-      double longitude1,
-      double latitude2,
-      double longitude2,
-      ) {
-    final double latDifference =
-    _toRadians(
-      latitude2 - latitude1,
-    );
+  bool _isGenericParkingName(String value) {
+    return value == 'parking area' ||
+        value == 'parking' ||
+        value == 'surface parking' ||
+        value == 'multi storey parking' ||
+        value == 'underground parking' ||
+        value == 'street side parking';
+  }
 
-    final double lonDifference =
-    _toRadians(
-      longitude2 - longitude1,
-    );
+  bool _isPenangIsland(double latitude, double longitude) {
+    return latitude >= 5.10 &&
+        latitude <= 5.55 &&
+        longitude >= 100.17 &&
+        longitude <= 100.36;
+  }
+
+  bool _isPenangMainland(double latitude, double longitude) {
+    return latitude >= 5.20 &&
+        latitude <= 5.50 &&
+        longitude > 100.36 &&
+        longitude <= 100.50;
+  }
+
+  double _distanceKm(
+    double latitude1,
+    double longitude1,
+    double latitude2,
+    double longitude2,
+  ) {
+    const double earthRadiusKm = 6371.0;
+
+    final double lat1 = _radians(latitude1);
+
+    final double lat2 = _radians(latitude2);
+
+    final double dLat = _radians(latitude2 - latitude1);
+
+    final double dLon = _radians(longitude2 - longitude1);
 
     final double a =
-        math.sin(latDifference / 2) *
-            math.sin(
-              latDifference / 2,
-            ) +
-            math.cos(
-              _toRadians(latitude1),
-            ) *
-                math.cos(
-                  _toRadians(latitude2),
-                ) *
-                math.sin(
-                  lonDifference / 2,
-                ) *
-                math.sin(
-                  lonDifference / 2,
-                );
+        math.sin(dLat / 2) * math.sin(dLat / 2) +
+        math.cos(lat1) *
+            math.cos(lat2) *
+            math.sin(dLon / 2) *
+            math.sin(dLon / 2);
 
-    final double c =
-        2 *
-            math.atan2(
-              math.sqrt(a),
-              math.sqrt(1 - a),
-            );
+    final double c = 2 * math.atan2(math.sqrt(a), math.sqrt(1 - a));
 
-    return _earthRadiusKm * c;
+    return earthRadiusKm * c;
   }
 
-  static double _toRadians(
-      double value,
-      ) {
+  double _radians(double value) {
     return value * math.pi / 180;
   }
 
-  static double _toDouble(
-      dynamic value,
-      ) {
+  String _formatTagValue(String value) {
+    final String cleaned = value
+        .replaceAll('_', ' ')
+        .replaceAll('-', ' ')
+        .trim();
+
+    if (cleaned.isEmpty) {
+      return value;
+    }
+
+    return cleaned
+        .split(RegExp(r'\s+'))
+        .map((String part) {
+          if (part.isEmpty) {
+            return part;
+          }
+
+          return '${part[0].toUpperCase()}'
+              '${part.substring(1).toLowerCase()}';
+        })
+        .join(' ');
+  }
+
+  static double? _toDouble(dynamic value) {
     if (value is num) {
       return value.toDouble();
     }
 
-    return double.tryParse(
-      value?.toString() ?? '',
-    ) ??
-        0;
+    return double.tryParse(value?.toString() ?? '');
   }
 
-  static String? _nullableString(
-      dynamic value,
-      ) {
+  static int _toInt(dynamic value) {
+    if (value is int) {
+      return value;
+    }
+
+    if (value is num) {
+      return value.toInt();
+    }
+
+    return int.tryParse(value?.toString() ?? '') ?? 0;
+  }
+
+  static bool _toBool(dynamic value, {required bool defaultValue}) {
+    if (value is bool) {
+      return value;
+    }
+
     if (value == null) {
-      return null;
+      return defaultValue;
     }
 
-    final String text =
-    value.toString().trim();
+    final String text = value.toString().trim().toLowerCase();
 
-    return text.isEmpty ? null : text;
-  }
-
-  static String? _firstString(
-      Map<String, dynamic> map,
-      List<String> keys,
-      ) {
-    for (final String key in keys) {
-      final String? value =
-      _nullableString(
-        map[key],
-      );
-
-      if (value != null) {
-        return value;
-      }
+    if (text == 'true' || text == '1') {
+      return true;
     }
 
-    return null;
-  }
-
-  static int _compareRouteNumbers(
-      String a,
-      String b,
-      ) {
-    final int? numberA =
-    int.tryParse(
-      a.replaceAll(
-        RegExp(r'[^0-9]'),
-        '',
-      ),
-    );
-
-    final int? numberB =
-    int.tryParse(
-      b.replaceAll(
-        RegExp(r'[^0-9]'),
-        '',
-      ),
-    );
-
-    if (numberA != null &&
-        numberB != null &&
-        numberA != numberB) {
-      return numberA.compareTo(
-        numberB,
-      );
+    if (text == 'false' || text == '0') {
+      return false;
     }
 
-    return a.compareTo(b);
-  }
-
-  static bool _isPenangIsland(
-      double latitude,
-      double longitude,
-      ) {
-    return latitude >= 5.20 &&
-        latitude <= 5.55 &&
-        longitude >= 100.15 &&
-        longitude <= 100.36;
+    return defaultValue;
   }
 }

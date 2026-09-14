@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+
+import '../controllers/transport_home_controller.dart';
 import '../models/transport_location_model.dart';
 import '../utils/transport_module_colors.dart';
 
@@ -300,6 +302,7 @@ class TransportSearchLocationCard extends StatelessWidget {
               ),
             ),
           ),
+
           if (isSearchingSuggestions)
             const Padding(
               padding: EdgeInsets.fromLTRB(17, 0, 17, 10),
@@ -309,8 +312,10 @@ class TransportSearchLocationCard extends StatelessWidget {
                 backgroundColor: Color(0xFFE8EDF6),
               ),
             ),
+
           if (suggestions.isNotEmpty)
             _SuggestionList(suggestions: suggestions, onTap: onSuggestionTap),
+
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 17),
             child: Divider(
@@ -319,6 +324,7 @@ class TransportSearchLocationCard extends StatelessWidget {
               color: Colors.grey.shade200,
             ),
           ),
+
           InkWell(
             onTap: onLocationTap,
             borderRadius: const BorderRadius.vertical(
@@ -462,17 +468,435 @@ class _SuggestionList extends StatelessWidget {
   }
 }
 
+class TransportJourneyDestinationCard extends StatelessWidget {
+  final List<TransportLocationModel> destinations;
+
+  final int maximumDestinations;
+
+  final VoidCallback onAddDestination;
+
+  final ValueChanged<int> onRemoveDestination;
+
+  final VoidCallback onContinue;
+
+  const TransportJourneyDestinationCard({
+    super.key,
+    required this.destinations,
+    required this.maximumDestinations,
+    required this.onAddDestination,
+    required this.onRemoveDestination,
+    required this.onContinue,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final bool canAdd = destinations.length < maximumDestinations;
+
+    final bool isMultiDestination = destinations.length >= 2;
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(13, 12, 13, 13),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: const Color(0xFFE2EAF4)),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x0D000000),
+            blurRadius: 10,
+            offset: Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              const Expanded(
+                child: Text(
+                  'Your Destinations',
+                  style: TextStyle(
+                    color: TransportModuleColors.darkText,
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+              Text(
+                '${destinations.length}/$maximumDestinations',
+                style: const TextStyle(
+                  color: TransportModuleColors.greyText,
+                  fontSize: 9,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
+
+          const SizedBox(height: 10),
+
+          ...List<Widget>.generate(destinations.length, (int index) {
+            return Padding(
+              padding: EdgeInsets.only(top: index == 0 ? 0 : 7),
+              child: _DestinationItem(
+                number: index + 1,
+                location: destinations[index],
+                onRemove: () {
+                  onRemoveDestination(index);
+                },
+              ),
+            );
+          }),
+
+          const SizedBox(height: 10),
+
+          Row(
+            children: [
+              if (canAdd) ...[
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: onAddDestination,
+                    icon: const Icon(Icons.add_rounded, size: 17),
+                    label: const Text('Add Destination'),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: TransportModuleColors.brightBlue,
+                      minimumSize: const Size(0, 43),
+                      side: const BorderSide(
+                        color: TransportModuleColors.brightBlue,
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(13),
+                      ),
+                      textStyle: const TextStyle(
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+              ],
+
+              Expanded(
+                child: ElevatedButton(
+                  onPressed: onContinue,
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: TransportModuleColors.brightBlue,
+                    foregroundColor: Colors.white,
+                    elevation: 0,
+                    minimumSize: const Size(0, 43),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(13),
+                    ),
+                  ),
+                  child: Text(
+                    isMultiDestination
+                        ? 'Optimise Route'
+                        : 'Find Transportation',
+                    style: const TextStyle(
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _DestinationItem extends StatelessWidget {
+  final int number;
+
+  final TransportLocationModel location;
+
+  final VoidCallback onRemove;
+
+  const _DestinationItem({
+    required this.number,
+    required this.location,
+    required this.onRemove,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(9, 8, 5, 8),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF7FAFE),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 27,
+            height: 27,
+            alignment: Alignment.center,
+            decoration: const BoxDecoration(
+              color: TransportModuleColors.brightBlue,
+              shape: BoxShape.circle,
+            ),
+            child: Text(
+              '$number',
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 10.5,
+                fontWeight: FontWeight.w900,
+              ),
+            ),
+          ),
+          const SizedBox(width: 9),
+          Expanded(
+            child: Text(
+              location.name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                color: TransportModuleColors.darkText,
+                fontSize: 10.5,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+          IconButton(
+            onPressed: onRemove,
+            visualDensity: VisualDensity.compact,
+            icon: const Icon(
+              Icons.close_rounded,
+              size: 17,
+              color: TransportModuleColors.greyText,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class TransportAddDestinationSheet extends StatelessWidget {
+  final TransportHomeController controller;
+
+  final int destinationNumber;
+
+  final ValueChanged<TransportLocationModel> onSuggestionSelected;
+
+  final Future<void> Function() onSearch;
+
+  const TransportAddDestinationSheet({
+    super.key,
+    required this.controller,
+    required this.destinationNumber,
+    required this.onSuggestionSelected,
+    required this.onSearch,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: controller,
+      builder: (BuildContext context, Widget? child) {
+        return Padding(
+          padding: EdgeInsets.only(
+            bottom: MediaQuery.of(context).viewInsets.bottom,
+          ),
+          child: Container(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.of(context).size.height * 0.72,
+            ),
+            decoration: const BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
+            ),
+            child: SafeArea(
+              top: false,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const SizedBox(height: 10),
+
+                  Container(
+                    width: 43,
+                    height: 5,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFD9DEE8),
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                  ),
+
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(18, 17, 18, 13),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 30,
+                          height: 30,
+                          alignment: Alignment.center,
+                          decoration: const BoxDecoration(
+                            color: TransportModuleColors.brightBlue,
+                            shape: BoxShape.circle,
+                          ),
+                          child: Text(
+                            '$destinationNumber',
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w900,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 9),
+                        const Expanded(
+                          child: Text(
+                            'Add Another Destination',
+                            style: TextStyle(
+                              color: TransportModuleColors.darkText,
+                              fontSize: 16,
+                              fontWeight: FontWeight.w900,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 18),
+                    child: TextField(
+                      controller: controller.additionalDestinationController,
+                      focusNode: controller.additionalDestinationFocusNode,
+                      autofocus: true,
+                      textInputAction: TextInputAction.search,
+                      onChanged: controller.onAdditionalDestinationChanged,
+                      onSubmitted: (_) {
+                        onSearch();
+                      },
+                      decoration: InputDecoration(
+                        hintText: 'Search another destination',
+                        prefixIcon: const Icon(
+                          Icons.search_rounded,
+                          color: TransportModuleColors.primaryBlue,
+                        ),
+                        suffixIcon: controller.isResolvingAdditionalDestination
+                            ? const Padding(
+                                padding: EdgeInsets.all(14),
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: TransportModuleColors.brightBlue,
+                                ),
+                              )
+                            : IconButton(
+                                onPressed: () {
+                                  if (controller
+                                      .additionalDestinationController
+                                      .text
+                                      .isNotEmpty) {
+                                    controller
+                                        .prepareAdditionalDestinationSearch();
+
+                                    controller.additionalDestinationFocusNode
+                                        .requestFocus();
+                                  }
+                                },
+                                icon: const Icon(
+                                  Icons.close_rounded,
+                                  color: TransportModuleColors.greyText,
+                                  size: 18,
+                                ),
+                              ),
+                        filled: true,
+                        fillColor: TransportModuleColors.inputBackground,
+                        enabledBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(14),
+                          borderSide: const BorderSide(
+                            color: TransportModuleColors.borderGrey,
+                          ),
+                        ),
+                        focusedBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(14),
+                          borderSide: const BorderSide(
+                            color: TransportModuleColors.brightBlue,
+                            width: 1.5,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+
+                  if (controller.isSearchingAdditionalDestination)
+                    const Padding(
+                      padding: EdgeInsets.fromLTRB(18, 8, 18, 0),
+                      child: LinearProgressIndicator(
+                        minHeight: 2,
+                        color: TransportModuleColors.brightBlue,
+                        backgroundColor: Color(0xFFE8EDF6),
+                      ),
+                    ),
+
+                  if (controller.additionalDestinationSuggestions.isNotEmpty)
+                    Flexible(
+                      child: ListView.separated(
+                        shrinkWrap: true,
+                        padding: const EdgeInsets.fromLTRB(18, 10, 18, 18),
+                        itemCount:
+                            controller.additionalDestinationSuggestions.length,
+                        separatorBuilder: (context, index) {
+                          return const Divider(height: 1);
+                        },
+                        itemBuilder: (context, index) {
+                          final TransportLocationModel location = controller
+                              .additionalDestinationSuggestions[index];
+
+                          return ListTile(
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 5,
+                              vertical: 2,
+                            ),
+                            leading: const Icon(
+                              Icons.location_on_outlined,
+                              color: TransportModuleColors.brightBlue,
+                            ),
+                            title: Text(
+                              location.name,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: TransportModuleColors.darkText,
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            onTap: () {
+                              onSuggestionSelected(location);
+                            },
+                          );
+                        },
+                      ),
+                    ),
+
+                  if (controller.additionalDestinationSuggestions.isEmpty)
+                    const SizedBox(height: 22),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
 class TransportTravelTools extends StatelessWidget {
   final VoidCallback onNearbyTap;
-
-  final VoidCallback onMultiDestinationTap;
 
   final VoidCallback onSavedTap;
 
   const TransportTravelTools({
     super.key,
     required this.onNearbyTap,
-    required this.onMultiDestinationTap,
     required this.onSavedTap,
   });
 
@@ -492,28 +916,16 @@ class TransportTravelTools extends StatelessWidget {
             ),
           ),
         ),
+
         _NearbyTransportationCard(onTap: onNearbyTap),
+
         const SizedBox(height: 10),
-        Row(
-          children: [
-            Expanded(
-              child: _TransportSmallToolCard(
-                image: 'assets/images/transport/route_optimizer_icon.png',
-                title: 'Multi-Destination',
-                subtitle: 'Smart route planner',
-                onTap: onMultiDestinationTap,
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: _TransportSmallToolCard(
-                image: 'assets/images/transport/saved_routes_icon.png',
-                title: 'Saved Routes',
-                subtitle: '& History',
-                onTap: onSavedTap,
-              ),
-            ),
-          ],
+
+        _TransportSmallToolCard(
+          image: 'assets/images/transport/saved_routes_icon.png',
+          title: 'Saved Routes',
+          subtitle: 'View saved routes & history',
+          onTap: onSavedTap,
         ),
       ],
     );
@@ -685,6 +1097,307 @@ class _TransportSmallToolCard extends StatelessWidget {
   }
 }
 
+class TransportEditCurrentLocationSheet extends StatelessWidget {
+  final TransportHomeController controller;
+
+  final Future<void> Function() onUseDetectedLocation;
+
+  final ValueChanged<TransportLocationModel> onSuggestionSelected;
+
+  final Future<void> Function() onSaveManual;
+
+  const TransportEditCurrentLocationSheet({
+    super.key,
+    required this.controller,
+    required this.onUseDetectedLocation,
+    required this.onSuggestionSelected,
+    required this.onSaveManual,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: controller,
+      builder: (BuildContext context, Widget? child) {
+        return Padding(
+          padding: EdgeInsets.only(
+            bottom: MediaQuery.of(context).viewInsets.bottom,
+          ),
+          child: Container(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.of(context).size.height * 0.80,
+            ),
+            decoration: const BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+            ),
+            child: SafeArea(
+              top: false,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const SizedBox(height: 12),
+
+                  Container(
+                    width: 44,
+                    height: 5,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFD8DDE7),
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                  ),
+
+                  Flexible(
+                    child: SingleChildScrollView(
+                      padding: const EdgeInsets.fromLTRB(20, 20, 20, 26),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'Edit Current Location',
+                            style: TextStyle(
+                              color: TransportModuleColors.darkText,
+                              fontSize: 20,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+
+                          const SizedBox(height: 6),
+
+                          const Text(
+                            'Detect your location automatically or enter another location.',
+                            style: TextStyle(
+                              color: TransportModuleColors.greyText,
+                              fontSize: 12,
+                            ),
+                          ),
+
+                          const SizedBox(height: 18),
+
+                          SizedBox(
+                            width: double.infinity,
+                            height: 48,
+                            child: OutlinedButton.icon(
+                              onPressed: controller.isDetectingLocation
+                                  ? null
+                                  : () {
+                                      onUseDetectedLocation();
+                                    },
+                              icon: controller.isDetectingLocation
+                                  ? const SizedBox(
+                                      width: 18,
+                                      height: 18,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                        color: TransportModuleColors.brightBlue,
+                                      ),
+                                    )
+                                  : const Icon(Icons.my_location_rounded),
+                              label: const Text('Use My Current Location'),
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor:
+                                    TransportModuleColors.primaryBlue,
+                                side: const BorderSide(
+                                  color: TransportModuleColors.borderGrey,
+                                ),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(15),
+                                ),
+                              ),
+                            ),
+                          ),
+
+                          const SizedBox(height: 16),
+
+                          TextField(
+                            controller: controller.manualLocationController,
+                            autofocus: false,
+                            textInputAction: TextInputAction.search,
+                            onChanged: controller.onManualLocationChanged,
+                            onSubmitted: (_) {
+                              onSaveManual();
+                            },
+                            style: const TextStyle(
+                              color: TransportModuleColors.darkText,
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
+                            ),
+                            decoration: InputDecoration(
+                              hintText: 'Enter current location',
+                              prefixIcon: const Icon(
+                                Icons.location_on_outlined,
+                                color: TransportModuleColors.primaryBlue,
+                              ),
+                              suffixIcon: controller.isSearchingManualLocation
+                                  ? const Padding(
+                                      padding: EdgeInsets.all(14),
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                        color: TransportModuleColors.brightBlue,
+                                      ),
+                                    )
+                                  : null,
+                              filled: true,
+                              fillColor: TransportModuleColors.inputBackground,
+                              enabledBorder: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(15),
+                                borderSide: const BorderSide(
+                                  color: TransportModuleColors.borderGrey,
+                                ),
+                              ),
+                              focusedBorder: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(15),
+                                borderSide: const BorderSide(
+                                  color: TransportModuleColors.brightBlue,
+                                  width: 1.5,
+                                ),
+                              ),
+                            ),
+                          ),
+
+                          if (controller
+                              .manualLocationSuggestions
+                              .isNotEmpty) ...[
+                            const SizedBox(height: 8),
+                            Container(
+                              decoration: BoxDecoration(
+                                color: Colors.white,
+                                border: Border.all(
+                                  color: TransportModuleColors.borderGrey,
+                                ),
+                                borderRadius: BorderRadius.circular(14),
+                              ),
+                              child: Column(
+                                children: controller.manualLocationSuggestions
+                                    .map((TransportLocationModel location) {
+                                      return InkWell(
+                                        onTap: () {
+                                          onSuggestionSelected(location);
+                                        },
+                                        child: Padding(
+                                          padding: const EdgeInsets.all(12),
+                                          child: Row(
+                                            children: [
+                                              const Icon(
+                                                Icons.location_on_outlined,
+                                                color: TransportModuleColors
+                                                    .brightBlue,
+                                                size: 20,
+                                              ),
+                                              const SizedBox(width: 10),
+                                              Expanded(
+                                                child: Text(
+                                                  location.name,
+                                                  maxLines: 2,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style: const TextStyle(
+                                                    color: TransportModuleColors
+                                                        .darkText,
+                                                    fontSize: 12,
+                                                    fontWeight: FontWeight.w600,
+                                                  ),
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      );
+                                    })
+                                    .toList(),
+                              ),
+                            ),
+                          ],
+
+                          const SizedBox(height: 16),
+
+                          SizedBox(
+                            width: double.infinity,
+                            height: 49,
+                            child: ElevatedButton(
+                              onPressed: () {
+                                onSaveManual();
+                              },
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor:
+                                    TransportModuleColors.brightBlue,
+                                foregroundColor: Colors.white,
+                                elevation: 0,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(15),
+                                ),
+                              ),
+                              child: const Text(
+                                'Save Location',
+                                style: TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+class TransportNotificationSheet extends StatelessWidget {
+  const TransportNotificationSheet({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(28, 22, 28, 30),
+      decoration: const BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      ),
+      child: const SafeArea(
+        top: false,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              Icons.notifications_none_rounded,
+              color: TransportModuleColors.brightBlue,
+              size: 42,
+            ),
+            SizedBox(height: 12),
+            Text(
+              'No new notifications',
+              style: TextStyle(
+                color: TransportModuleColors.darkText,
+                fontSize: 16,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            SizedBox(height: 7),
+            Text(
+              'Transportation updates and travel alerts will appear here.',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: TransportModuleColors.greyText,
+                fontSize: 12,
+                height: 1.4,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class TransportExploreBanner extends StatelessWidget {
   final VoidCallback onTap;
 
@@ -709,6 +1422,7 @@ class TransportExploreBanner extends StatelessWidget {
                   fit: BoxFit.cover,
                 ),
               ),
+
               Positioned(
                 left: 4,
                 bottom: -2,
@@ -719,6 +1433,7 @@ class TransportExploreBanner extends StatelessWidget {
                   fit: BoxFit.contain,
                 ),
               ),
+
               const Positioned(
                 left: 92,
                 top: 14,
@@ -732,6 +1447,7 @@ class TransportExploreBanner extends StatelessWidget {
                   ),
                 ),
               ),
+
               const Positioned(
                 left: 92,
                 top: 57,
@@ -745,6 +1461,7 @@ class TransportExploreBanner extends StatelessWidget {
                   ),
                 ),
               ),
+
               Positioned(
                 right: 10,
                 bottom: 10,

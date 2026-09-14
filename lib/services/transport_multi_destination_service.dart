@@ -33,85 +33,82 @@ class TransportMultiDestinationService {
   }) async {
     if (destinations.length < minimumDestinations) {
       throw Exception(
-        'Please select at least '
-        '$minimumDestinations destinations.',
+        'Please select at least $minimumDestinations destinations.',
       );
     }
 
     if (destinations.length > maximumDestinations) {
       throw Exception(
-        'A maximum of '
-        '$maximumDestinations destinations is supported.',
+        'A maximum of $maximumDestinations destinations is supported.',
       );
     }
 
-    final List<TransportLocationModel> original =
+    final List<TransportLocationModel> originalDestinations =
         List<TransportLocationModel>.from(destinations);
 
-    final _OptimisedSequence sequence = await _optimiseSequence(
+    final _OptimisedSequence optimisedSequence = await _optimiseSequence(
       origin: origin,
       destinations: destinations,
     );
 
     final List<TransportMultiDestinationLeg> legs = [];
 
-    TransportLocationModel current = origin;
+    TransportLocationModel currentLocation = origin;
 
-    for (int index = 0; index < sequence.destinations.length; index++) {
-      final TransportLocationModel destination = sequence.destinations[index];
+    for (
+      int index = 0;
+      index < optimisedSequence.destinations.length;
+      index++
+    ) {
+      final TransportLocationModel destination =
+          optimisedSequence.destinations[index];
 
       final List<TransportRecommendationModel> recommendations =
           await recommendationService.getRecommendations(
-            originLatitude: current.latitude,
-            originLongitude: current.longitude,
+            originLatitude: currentLocation.latitude,
+            originLongitude: currentLocation.longitude,
             destinationLatitude: destination.latitude,
             destinationLongitude: destination.longitude,
           );
 
       if (recommendations.isEmpty) {
         throw Exception(
-          'No transportation route was found '
-          'from ${current.name} '
-          'to ${destination.name}.',
+          'No transportation option was found from '
+          '${currentLocation.name} to ${destination.name}.',
         );
       }
 
-      recommendations.sort((
-        TransportRecommendationModel first,
-        TransportRecommendationModel second,
-      ) {
-        return first.rankingScore.compareTo(second.rankingScore);
-      });
-
-      final TransportRecommendationModel best = recommendations.first;
+      final TransportRecommendationModel bestRecommendation =
+          recommendations.first;
 
       final TransportRouteMapData mapData = await buildRecommendationMap(
-        from: current,
+        from: currentLocation,
         to: destination,
-        recommendation: best,
+        recommendation: bestRecommendation,
       );
 
       legs.add(
         TransportMultiDestinationLeg(
           index: index,
-          from: current,
+          from: currentLocation,
           to: destination,
           recommendations: recommendations,
-          selectedRecommendation: best,
+          selectedRecommendation: bestRecommendation,
           selectedMapData: mapData,
         ),
       );
 
-      current = destination;
+      currentLocation = destination;
     }
 
     return TransportMultiDestinationPlan(
       origin: origin,
-      originalDestinations: original,
-      optimisedDestinations: sequence.destinations,
+      originalDestinations: originalDestinations,
+      optimisedDestinations: optimisedSequence.destinations,
       legs: legs,
-      optimisationDistanceKm: sequence.totalDistanceKm,
-      optimisationTravelMinutes: sequence.totalDurationMinutes,
+      planningStartTime: _penangNow(),
+      optimisationDistanceKm: optimisedSequence.totalDistanceKm,
+      optimisationTravelMinutes: optimisedSequence.totalDurationMinutes,
     );
   }
 
@@ -131,11 +128,41 @@ class TransportMultiDestinationService {
         destinationLongitude: to.longitude,
       );
     } catch (_) {
-      return _fallbackMapData(
-        from: from,
-        to: to,
-        recommendation: recommendation,
-      );
+      return _fallbackMap(from: from, to: to, recommendation: recommendation);
+    }
+  }
+
+  Future<TransportMultiDestinationLeg> changeRecommendation({
+    required TransportMultiDestinationLeg leg,
+    required TransportRecommendationModel recommendation,
+  }) async {
+    final TransportRouteMapData mapData = await buildRecommendationMap(
+      from: leg.from,
+      to: leg.to,
+      recommendation: recommendation,
+    );
+
+    return leg.copyWith(
+      selectedRecommendation: recommendation,
+      selectedMapData: mapData,
+    );
+  }
+
+  Future<void> saveLeg({required TransportMultiDestinationLeg leg}) async {
+    await recommendationService.saveRecommendation(
+      recommendation: leg.selectedRecommendation,
+      originName: leg.from.name,
+      originLatitude: leg.from.latitude,
+      originLongitude: leg.from.longitude,
+      destinationName: leg.to.name,
+      destinationLatitude: leg.to.latitude,
+      destinationLongitude: leg.to.longitude,
+    );
+  }
+
+  Future<void> savePlan({required TransportMultiDestinationPlan plan}) async {
+    for (final TransportMultiDestinationLeg leg in plan.legs) {
+      await saveLeg(leg: leg);
     }
   }
 
@@ -143,19 +170,18 @@ class TransportMultiDestinationService {
     required TransportLocationModel origin,
     required List<TransportLocationModel> destinations,
   }) async {
-    final List<TransportLocationModel> allPlaces = [origin, ...destinations];
-
     final Map<String, TransportMultiDestinationPairMetric> metrics = {};
 
-    for (int fromIndex = 0; fromIndex < allPlaces.length; fromIndex++) {
-      for (int toIndex = 0; toIndex < allPlaces.length; toIndex++) {
-        if (fromIndex == toIndex) {
+    final List<TransportLocationModel> possibleOrigins = [
+      origin,
+      ...destinations,
+    ];
+
+    for (final TransportLocationModel from in possibleOrigins) {
+      for (final TransportLocationModel to in destinations) {
+        if (_samePlace(from, to)) {
           continue;
         }
-
-        final TransportLocationModel from = allPlaces[fromIndex];
-
-        final TransportLocationModel to = allPlaces[toIndex];
 
         final String key = _pairKey(from, to);
 
@@ -179,46 +205,42 @@ class TransportMultiDestinationService {
     double bestDuration = 0;
 
     for (final List<TransportLocationModel> order in permutations) {
-      TransportLocationModel current = origin;
+      TransportLocationModel currentLocation = origin;
 
-      double score = 0;
-
-      double distance = 0;
-
-      double duration = 0;
+      double totalScore = 0;
+      double totalDistance = 0;
+      double totalDuration = 0;
 
       bool valid = true;
 
-      for (final TransportLocationModel next in order) {
+      for (final TransportLocationModel nextLocation in order) {
         final TransportMultiDestinationPairMetric? metric =
-            metrics[_pairKey(current, next)];
+            metrics[_pairKey(currentLocation, nextLocation)];
 
         if (metric == null) {
           valid = false;
           break;
         }
 
-        score += metric.optimisationScore;
+        totalScore += metric.score;
+        totalDistance += metric.distanceKm;
+        totalDuration += metric.durationMinutes;
 
-        distance += metric.distanceKm;
-
-        duration += metric.durationMinutes;
-
-        current = next;
+        currentLocation = nextLocation;
       }
 
       if (!valid) {
         continue;
       }
 
-      if (score < bestScore) {
-        bestScore = score;
+      if (totalScore < bestScore) {
+        bestScore = totalScore;
+
+        bestDistance = totalDistance;
+
+        bestDuration = totalDuration;
 
         bestOrder = List<TransportLocationModel>.from(order);
-
-        bestDistance = distance;
-
-        bestDuration = duration;
       }
     }
 
@@ -230,7 +252,6 @@ class TransportMultiDestinationService {
       destinations: bestOrder,
       totalDistanceKm: bestDistance,
       totalDurationMinutes: bestDuration,
-      score: bestScore,
     );
   }
 
@@ -256,22 +277,22 @@ class TransportMultiDestinationService {
       }
     } catch (_) {}
 
-    final double straightDistance = _distanceKm(
+    final double straightLineDistance = _distanceKm(
       from.latitude,
       from.longitude,
       to.latitude,
       to.longitude,
     );
 
-    final double estimatedRoadDistance = straightDistance * 1.25;
+    final double estimatedRoadDistance = straightLineDistance * 1.25;
 
-    final double estimatedMinutes = estimatedRoadDistance / 30.0 * 60.0;
+    final double estimatedTravelMinutes = estimatedRoadDistance / 30.0 * 60.0;
 
     return TransportMultiDestinationPairMetric(
       from: from,
       to: to,
       distanceKm: estimatedRoadDistance,
-      durationMinutes: estimatedMinutes,
+      durationMinutes: estimatedTravelMinutes,
     );
   }
 
@@ -301,33 +322,33 @@ class TransportMultiDestinationService {
     return result;
   }
 
-  TransportRouteMapData _fallbackMapData({
+  TransportRouteMapData _fallbackMap({
     required TransportLocationModel from,
     required TransportLocationModel to,
     required TransportRecommendationModel recommendation,
   }) {
-    final TransportRouteMapSectionType type;
+    final TransportRouteMapSectionType sectionType;
 
     switch (recommendation.mode) {
+      case TransportRecommendationMode.publicTransport:
+        sectionType = TransportRouteMapSectionType.bus;
+        break;
+
       case TransportRecommendationMode.walking:
-        type = TransportRouteMapSectionType.walking;
+        sectionType = TransportRouteMapSectionType.walking;
         break;
 
       case TransportRecommendationMode.cycling:
-        type = TransportRouteMapSectionType.cycling;
-        break;
-
-      case TransportRecommendationMode.publicTransport:
-        type = TransportRouteMapSectionType.bus;
+        sectionType = TransportRouteMapSectionType.cycling;
         break;
     }
 
-    final TransportRouteMapPoint start = TransportRouteMapPoint(
+    final TransportRouteMapPoint originPoint = TransportRouteMapPoint(
       latitude: from.latitude,
       longitude: from.longitude,
     );
 
-    final TransportRouteMapPoint end = TransportRouteMapPoint(
+    final TransportRouteMapPoint destinationPoint = TransportRouteMapPoint(
       latitude: to.latitude,
       longitude: to.longitude,
     );
@@ -335,15 +356,24 @@ class TransportMultiDestinationService {
     return TransportRouteMapData(
       sections: [
         TransportRouteMapSection(
-          type: type,
+          type: sectionType,
           title: recommendation.title,
           subtitle: recommendation.routeSummary,
           sourceSegmentIndex: 0,
-          points: [start, end],
+          points: [originPoint, destinationPoint],
         ),
       ],
       markers: const [],
     );
+  }
+
+  bool _samePlace(TransportLocationModel first, TransportLocationModel second) {
+    final double latitudeDifference = (first.latitude - second.latitude).abs();
+
+    final double longitudeDifference = (first.longitude - second.longitude)
+        .abs();
+
+    return latitudeDifference < 0.00001 && longitudeDifference < 0.00001;
   }
 
   String _pairKey(TransportLocationModel from, TransportLocationModel to) {
@@ -361,28 +391,43 @@ class TransportMultiDestinationService {
   ) {
     const double earthRadiusKm = 6371.0;
 
-    final double latitudeDelta = _radians(latitude2 - latitude1);
+    final double latitudeDifference = _toRadians(latitude2 - latitude1);
 
-    final double longitudeDelta = _radians(longitude2 - longitude1);
+    final double longitudeDifference = _toRadians(longitude2 - longitude1);
 
-    final double firstLatitude = _radians(latitude1);
+    final double firstLatitude = _toRadians(latitude1);
 
-    final double secondLatitude = _radians(latitude2);
+    final double secondLatitude = _toRadians(latitude2);
 
     final double value =
-        math.sin(latitudeDelta / 2) * math.sin(latitudeDelta / 2) +
+        math.sin(latitudeDifference / 2) * math.sin(latitudeDifference / 2) +
         math.cos(firstLatitude) *
             math.cos(secondLatitude) *
-            math.sin(longitudeDelta / 2) *
-            math.sin(longitudeDelta / 2);
+            math.sin(longitudeDifference / 2) *
+            math.sin(longitudeDifference / 2);
 
     final double angle = 2 * math.atan2(math.sqrt(value), math.sqrt(1 - value));
 
     return earthRadiusKm * angle;
   }
 
-  double _radians(double value) {
+  double _toRadians(double value) {
     return value * math.pi / 180.0;
+  }
+
+  DateTime _penangNow() {
+    final DateTime malaysiaTime = DateTime.now().toUtc().add(
+      const Duration(hours: 8),
+    );
+
+    return DateTime(
+      malaysiaTime.year,
+      malaysiaTime.month,
+      malaysiaTime.day,
+      malaysiaTime.hour,
+      malaysiaTime.minute,
+      malaysiaTime.second,
+    );
   }
 }
 
@@ -393,12 +438,9 @@ class _OptimisedSequence {
 
   final double totalDurationMinutes;
 
-  final double score;
-
   const _OptimisedSequence({
     required this.destinations,
     required this.totalDistanceKm,
     required this.totalDurationMinutes,
-    required this.score,
   });
 }

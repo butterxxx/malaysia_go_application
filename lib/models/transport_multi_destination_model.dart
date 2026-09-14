@@ -10,11 +10,11 @@ class TransportMultiDestinationLeg {
 
   final List<TransportRecommendationModel> recommendations;
 
-  TransportRecommendationModel selectedRecommendation;
+  final TransportRecommendationModel selectedRecommendation;
 
-  TransportRouteMapData? selectedMapData;
+  final TransportRouteMapData? selectedMapData;
 
-  TransportMultiDestinationLeg({
+  const TransportMultiDestinationLeg({
     required this.index,
     required this.from,
     required this.to,
@@ -30,6 +30,21 @@ class TransportMultiDestinationLeg {
   bool get isUsingBest {
     return selectedRecommendation.id == bestRecommendation.id;
   }
+
+  TransportMultiDestinationLeg copyWith({
+    TransportRecommendationModel? selectedRecommendation,
+    TransportRouteMapData? selectedMapData,
+  }) {
+    return TransportMultiDestinationLeg(
+      index: index,
+      from: from,
+      to: to,
+      recommendations: recommendations,
+      selectedRecommendation:
+          selectedRecommendation ?? this.selectedRecommendation,
+      selectedMapData: selectedMapData ?? this.selectedMapData,
+    );
+  }
 }
 
 class TransportMultiDestinationPlan {
@@ -41,8 +56,9 @@ class TransportMultiDestinationPlan {
 
   final List<TransportMultiDestinationLeg> legs;
 
-  final double optimisationDistanceKm;
+  final DateTime planningStartTime;
 
+  final double optimisationDistanceKm;
   final double optimisationTravelMinutes;
 
   const TransportMultiDestinationPlan({
@@ -50,6 +66,7 @@ class TransportMultiDestinationPlan {
     required this.originalDestinations,
     required this.optimisedDestinations,
     required this.legs,
+    required this.planningStartTime,
     required this.optimisationDistanceKm,
     required this.optimisationTravelMinutes,
   });
@@ -59,43 +76,15 @@ class TransportMultiDestinationPlan {
   }
 
   double get totalTravelMinutes {
-    double total = 0;
-
-    for (final TransportMultiDestinationLeg leg in legs) {
-      total += leg.selectedRecommendation.totalDurationMinutes;
-    }
-
-    return total;
+    return legs.fold(0, (double total, TransportMultiDestinationLeg leg) {
+      return total + leg.selectedRecommendation.totalDurationMinutes;
+    });
   }
 
   double get totalDistanceKm {
-    double total = 0;
-
-    for (final TransportMultiDestinationLeg leg in legs) {
-      total += leg.selectedRecommendation.totalDistanceKm;
-    }
-
-    return total;
-  }
-
-  double get totalWalkingDistanceKm {
-    double total = 0;
-
-    for (final TransportMultiDestinationLeg leg in legs) {
-      total += leg.selectedRecommendation.walkingDistanceKm;
-    }
-
-    return total;
-  }
-
-  int get totalTransfers {
-    int total = 0;
-
-    for (final TransportMultiDestinationLeg leg in legs) {
-      total += leg.selectedRecommendation.transferCount;
-    }
-
-    return total;
+    return legs.fold(0, (double total, TransportMultiDestinationLeg leg) {
+      return total + leg.selectedRecommendation.totalDistanceKm;
+    });
   }
 
   double? get totalEstimatedCost {
@@ -114,36 +103,46 @@ class TransportMultiDestinationPlan {
     return total;
   }
 
-  List<TransportRouteMapSection> get overviewSections {
-    final List<TransportRouteMapSection> result = [];
-
-    for (final TransportMultiDestinationLeg leg in legs) {
-      final TransportRouteMapData? mapData = leg.selectedMapData;
-
-      if (mapData == null) {
-        continue;
-      }
-
-      result.addAll(mapData.sections);
-    }
-
-    return result;
+  int get totalTransfers {
+    return legs.fold(0, (int total, TransportMultiDestinationLeg leg) {
+      return total + leg.selectedRecommendation.transferCount;
+    });
   }
 
-  List<TransportRouteMapPoint> get overviewPoints {
-    final List<TransportRouteMapPoint> result = [];
+  double get totalWalkingDistanceKm {
+    return legs.fold(0, (double total, TransportMultiDestinationLeg leg) {
+      return total + leg.selectedRecommendation.walkingDistanceKm;
+    });
+  }
 
-    for (final TransportMultiDestinationLeg leg in legs) {
-      final TransportRouteMapData? mapData = leg.selectedMapData;
+  DateTime travelOnlyArrivalForLeg(int legIndex) {
+    DateTime value = planningStartTime;
 
-      if (mapData == null) {
-        continue;
-      }
-
-      result.addAll(mapData.allPoints);
+    for (int index = 0; index <= legIndex && index < legs.length; index++) {
+      value = value.add(
+        Duration(
+          seconds:
+              (legs[index].selectedRecommendation.totalDurationMinutes * 60)
+                  .round(),
+        ),
+      );
     }
 
-    return result;
+    return value;
+  }
+
+  TransportMultiDestinationPlan copyWith({
+    List<TransportMultiDestinationLeg>? legs,
+  }) {
+    return TransportMultiDestinationPlan(
+      origin: origin,
+      originalDestinations: originalDestinations,
+      optimisedDestinations: optimisedDestinations,
+      legs: legs ?? this.legs,
+      planningStartTime: planningStartTime,
+      optimisationDistanceKm: optimisationDistanceKm,
+      optimisationTravelMinutes: optimisationTravelMinutes,
+    );
   }
 }
 
@@ -161,7 +160,7 @@ class TransportMultiDestinationPairMetric {
     required this.durationMinutes,
   });
 
-  double get optimisationScore {
+  double get score {
     return durationMinutes + distanceKm * 1.5;
   }
 }
