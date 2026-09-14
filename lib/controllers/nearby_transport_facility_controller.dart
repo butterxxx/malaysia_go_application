@@ -1,199 +1,220 @@
-import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../models/nearby_transport_facility_model.dart';
 import '../services/nearby_transport_facility_service.dart';
 
-enum NearbyFacilityFilter {
-  all,
-  busStop,
-  ferry,
-  parking,
-}
+class NearbyTransportFacilityController extends ChangeNotifier {
+  final NearbyTransportFacilityService service;
 
-class NearbyTransportFacilityController
-    extends ChangeNotifier {
-  final NearbyTransportFacilityService
-  service;
+  NearbyTransportFacilityController({NearbyTransportFacilityService? service})
+    : service = service ?? NearbyTransportFacilityService();
 
-  NearbyTransportFacilityController({
-    NearbyTransportFacilityService?
-    service,
-  }) : service =
-      service ??
-          NearbyTransportFacilityService();
-
-  bool isLoading = false;
+  bool loading = false;
+  bool locating = false;
 
   String? errorMessage;
 
   double? currentLatitude;
   double? currentLongitude;
 
-  NearbyFacilityFilter selectedFilter =
-      NearbyFacilityFilter.all;
+  List<NearbyTransportFacilityModel> facilities = [];
 
-  String? selectedFacilityId;
+  NearbyTransportFacilityType? selectedType;
 
-  List<NearbyTransportFacilityModel>
-  facilities = [];
+  NearbyTransportFacilityModel? selectedFacility;
 
-  List<NearbyTransportFacilityModel>
-  get filteredFacilities {
-    switch (selectedFilter) {
-      case NearbyFacilityFilter.all:
-        return facilities;
+  bool get hasCurrentLocation =>
+      currentLatitude != null && currentLongitude != null;
 
-      case NearbyFacilityFilter.busStop:
-        return facilities
-            .where(
-              (item) =>
-          item.type ==
-              NearbyTransportFacilityType
-                  .busStop,
-        )
-            .toList();
-
-      case NearbyFacilityFilter.ferry:
-        return facilities
-            .where(
-              (item) =>
-          item.type ==
-              NearbyTransportFacilityType
-                  .ferry,
-        )
-            .toList();
-
-      case NearbyFacilityFilter.parking:
-        return facilities
-            .where(
-              (item) =>
-          item.type ==
-              NearbyTransportFacilityType
-                  .parking,
-        )
-            .toList();
+  List<NearbyTransportFacilityModel> get filteredFacilities {
+    if (selectedType == null) {
+      return facilities;
     }
+
+    return facilities.where((NearbyTransportFacilityModel facility) {
+      return facility.type == selectedType;
+    }).toList();
   }
 
-  Future<void> load() async {
-    isLoading = true;
-    errorMessage = null;
+  int get filteredCount => filteredFacilities.length;
 
+  Future<void> load() async {
+    if (loading) {
+      return;
+    }
+
+    loading = true;
+    errorMessage = null;
+    notifyListeners();
+
+    final String? locationError = await _detectCurrentLocation();
+
+    if (locationError != null) {
+      errorMessage = locationError;
+      loading = false;
+      notifyListeners();
+      return;
+    }
+
+    await _loadFacilities();
+  }
+
+  Future<void> refresh() async {
+    if (loading) {
+      return;
+    }
+
+    loading = true;
+    errorMessage = null;
+    notifyListeners();
+
+    final String? locationError = await _detectCurrentLocation();
+
+    if (locationError != null) {
+      errorMessage = locationError;
+      loading = false;
+      notifyListeners();
+      return;
+    }
+
+    await _loadFacilities();
+  }
+
+  Future<String?> locateCurrentLocation() async {
+    if (locating) {
+      return null;
+    }
+
+    locating = true;
     notifyListeners();
 
     try {
-      final bool serviceEnabled =
-      await Geolocator
-          .isLocationServiceEnabled();
+      final String? error = await _detectCurrentLocation();
 
-      if (!serviceEnabled) {
-        throw Exception(
-          'Please enable location services.',
-        );
-      }
-
-      LocationPermission permission =
-      await Geolocator
-          .checkPermission();
-
-      if (permission ==
-          LocationPermission.denied) {
-        permission =
-        await Geolocator
-            .requestPermission();
-      }
-
-      if (permission ==
-          LocationPermission.denied) {
-        throw Exception(
-          'Location permission is required.',
-        );
-      }
-
-      if (permission ==
-          LocationPermission
-              .deniedForever) {
-        throw Exception(
-          'Location permission is permanently denied. '
-              'Please enable it in Settings.',
-        );
-      }
-
-      final Position position =
-      await Geolocator
-          .getCurrentPosition(
-        desiredAccuracy:
-        LocationAccuracy.high,
-      );
-
-      currentLatitude =
-          position.latitude;
-
-      currentLongitude =
-          position.longitude;
-
-      facilities =
-      await service
-          .getNearbyFacilities(
-        latitude:
-        position.latitude,
-        longitude:
-        position.longitude,
-      );
-
-      facilities.sort(
-            (a, b) =>
-            a.distanceKm.compareTo(
-              b.distanceKm,
-            ),
-      );
-    } catch (error) {
-      errorMessage =
-          error
-              .toString()
-              .replaceFirst(
-            'Exception: ',
-            '',
-          );
+      return error;
     } finally {
-      isLoading = false;
+      locating = false;
       notifyListeners();
     }
   }
 
-  void setFilter(
-      NearbyFacilityFilter filter,
-      ) {
-    selectedFilter = filter;
-    selectedFacilityId = null;
+  Future<String?> _detectCurrentLocation() async {
+    try {
+      final bool serviceEnabled = await Geolocator.isLocationServiceEnabled();
+
+      if (!serviceEnabled) {
+        return 'Please enable location services on your device.';
+      }
+
+      LocationPermission permission = await Geolocator.checkPermission();
+
+      if (permission == LocationPermission.denied) {
+        permission = await Geolocator.requestPermission();
+      }
+
+      if (permission == LocationPermission.denied) {
+        return 'Location permission was denied.';
+      }
+
+      if (permission == LocationPermission.deniedForever) {
+        return 'Location permission is disabled. Please enable it from your device settings.';
+      }
+
+      final Position position = await Geolocator.getCurrentPosition(
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.high,
+        ),
+      );
+
+      currentLatitude = position.latitude;
+
+      currentLongitude = position.longitude;
+
+      notifyListeners();
+
+      return null;
+    } catch (_) {
+      return 'Unable to detect your current location.';
+    }
+  }
+
+  Future<void> _loadFacilities() async {
+    final double? latitude = currentLatitude;
+
+    final double? longitude = currentLongitude;
+
+    if (latitude == null || longitude == null) {
+      loading = false;
+      errorMessage = 'Current location is unavailable.';
+      notifyListeners();
+      return;
+    }
+
+    try {
+      facilities = await service.getNearbyFacilities(
+        latitude: latitude,
+        longitude: longitude,
+      );
+
+      if (selectedFacility != null) {
+        final bool stillExists = facilities.any((
+          NearbyTransportFacilityModel item,
+        ) {
+          return item.id == selectedFacility!.id;
+        });
+
+        if (!stillExists) {
+          selectedFacility = null;
+        }
+      }
+
+      errorMessage = null;
+    } catch (_) {
+      errorMessage = 'Unable to load nearby transportation facilities.';
+    } finally {
+      loading = false;
+      notifyListeners();
+    }
+  }
+
+  void setType(NearbyTransportFacilityType? type) {
+    selectedType = type;
+
+    if (selectedFacility != null &&
+        type != null &&
+        selectedFacility!.type != type) {
+      selectedFacility = null;
+    }
 
     notifyListeners();
   }
 
-  void selectFacility(
-      String? facilityId,
-      ) {
-    selectedFacilityId = facilityId;
-
+  void selectFacility(NearbyTransportFacilityModel facility) {
+    selectedFacility = facility;
     notifyListeners();
   }
 
-  String filterLabel(
-      NearbyFacilityFilter filter,
-      ) {
-    switch (filter) {
-      case NearbyFacilityFilter.all:
-        return 'All';
+  int countForType(NearbyTransportFacilityType type) {
+    return facilities.where((NearbyTransportFacilityModel facility) {
+      return facility.type == type;
+    }).length;
+  }
 
-      case NearbyFacilityFilter.busStop:
-        return 'Bus Stop';
+  Future<bool> openDirections(NearbyTransportFacilityModel facility) async {
+    final Uri uri = Uri.https('www.google.com', '/maps/dir/', {
+      'api': '1',
+      'destination':
+          '${facility.latitude},'
+          '${facility.longitude}',
+      'travelmode': 'driving',
+    });
 
-      case NearbyFacilityFilter.ferry:
-        return 'Ferry';
-
-      case NearbyFacilityFilter.parking:
-        return 'Parking';
+    try {
+      return await launchUrl(uri, mode: LaunchMode.externalApplication);
+    } catch (_) {
+      return false;
     }
   }
 }
