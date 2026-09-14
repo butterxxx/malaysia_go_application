@@ -36,7 +36,15 @@ class AppNavigation {
         );
         return;
 
+      case 3:
+        Navigator.of(context).popUntil(
+              (route) => route.isFirst,
+        );
 
+        await Navigator.of(context).pushNamed(
+          AppRoutes.community,
+        );
+        return;
 
       case 4:
         _showUnavailable(

@@ -212,8 +212,6 @@ class _MainHomepageContentState
                 height: 18,
               ),
 
-              _searchBar(context),
-
               const SizedBox(
                 height: 16,
               ),
@@ -627,112 +625,6 @@ class _MainHomepageContentState
           ),
         ),
       ],
-    );
-  }
-
-  // =========================================================
-  // SEARCH
-  // =========================================================
-
-  Widget _searchBar(
-      BuildContext context,
-      ) {
-    return Container(
-      height: 52,
-      decoration:
-      BoxDecoration(
-        color:
-        Colors.white,
-        borderRadius:
-        BorderRadius.circular(
-          26,
-        ),
-        border:
-        Border.all(
-          color:
-          MainHomeColors
-              .searchBorder,
-        ),
-        boxShadow:
-        const [
-          BoxShadow(
-            color:
-            Color(
-              0x10000000,
-            ),
-            blurRadius: 12,
-            offset:
-            Offset(
-              0,
-              4,
-            ),
-          ),
-        ],
-      ),
-      child:
-      TextField(
-        textInputAction:
-        TextInputAction.search,
-        textAlignVertical:
-        TextAlignVertical.center,
-        onSubmitted:
-            (value) {
-          final String search =
-          value.trim();
-
-          Navigator.push(
-            context,
-            MaterialPageRoute(
-              builder: (_) =>
-                  ExploreMapPage(
-                    initialSearch:
-                    search,
-                  ),
-            ),
-          );
-        },
-        decoration:
-        const InputDecoration(
-          border:
-          InputBorder.none,
-          prefixIcon:
-          Padding(
-            padding:
-            EdgeInsets.only(
-              left: 10,
-              right: 6,
-            ),
-            child:
-            Icon(
-              Icons
-                  .search_rounded,
-              color:
-              Color(
-                0xFF243A70,
-              ),
-              size: 25,
-            ),
-          ),
-          prefixIconConstraints:
-          BoxConstraints(
-            minWidth: 46,
-          ),
-          hintText:
-          'Search attractions, food, places...',
-          hintStyle:
-          TextStyle(
-            color:
-            MainHomeColors
-                .searchHint,
-            fontSize: 13,
-          ),
-          contentPadding:
-          EdgeInsets.symmetric(
-            vertical: 15,
-            horizontal: 4,
-          ),
-        ),
-      ),
     );
   }
 
