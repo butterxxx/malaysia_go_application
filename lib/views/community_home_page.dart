@@ -16,6 +16,7 @@ import 'friends_page.dart';
 import 'post_detail_page.dart';
 import 'edit_post_page.dart';
 import 'notifications_page.dart';
+import 'travel_wishlist_page.dart';
 
 class CommunityHomePage
     extends StatefulWidget {
@@ -1695,7 +1696,18 @@ class _CommunityHomePageState
                 0xFFE1F8E9,
               ),
 
-              onTap: () {},
+              onTap: () async {
+                await Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => const TravelWishlistPage(),
+                  ),
+                );
+
+                if (!mounted) return;
+
+                await _refreshPage();
+              },
             ),
           ),
         ],
