@@ -303,11 +303,13 @@ body {
 }
 
 .passport-book {
-    width:
-        min(700px, 92vw);
+    width: min(
+        700px,
+        calc(100vw - 32px),
+        calc((100vh - 155px) * 0.7142857)
+    );
 
-    aspect-ratio:
-        700 / 980;
+    aspect-ratio: 700 / 980;
 
     position: relative;
 
@@ -315,13 +317,13 @@ body {
 
     border-radius: 20px;
 
-    background:
-        var(--passport-cream);
+    background: var(--passport-cream);
 
     box-shadow:
         var(--shadow);
-}
 
+    flex: 0 1 auto;
+}
 
 /* =========================================================
    PAGES
@@ -1612,148 +1614,946 @@ body {
 /* =========================================================
    MOBILE
 ========================================================= */
+/* =========================================================
+   TABLET
+========================================================= */
 
-@media (max-width: 600px) {
-
-    .app-header {
-        height: 58px;
-
-        padding:
-            0 12px;
-    }
-
-    .header-logo {
-        width: 34px;
-        height: 34px;
-    }
-
-    .header-title-text strong {
-        font-size: 14px;
-    }
-
-    .header-title-text span {
-        font-size: 6px;
-    }
-
-    .header-btn {
-        width: 36px;
-        height: 36px;
-    }
+@media (max-width: 900px) {
 
     .passport-container {
-        min-height:
-            calc(100vh - 58px);
-
         padding:
-            10px 8px 20px;
+            12px
+            12px
+            20px;
     }
 
     .passport-book {
         width:
             min(
                 700px,
-                calc(100vw - 16px)
+                calc(100vw - 24px),
+                calc((100vh - 135px) * 0.7142857)
             );
 
-        border-radius: 14px;
+        aspect-ratio:
+            700 / 980;
     }
 
     .page-inner {
         padding:
-            18px 16px;
+            20px;
+    }
+}
+
+
+/* =========================================================
+   MOBILE
+========================================================= */
+
+@media (max-width: 600px) {
+
+    .app-header {
+        height:
+            58px;
+
+        padding:
+            0 12px;
     }
 
+    .header-logo {
+        width:
+            34px;
+
+        height:
+            34px;
+
+        font-size:
+            16px;
+    }
+
+    .header-title-text strong {
+        font-size:
+            14px;
+    }
+
+    .header-title-text span {
+        font-size:
+            6px;
+
+        letter-spacing:
+            1.5px;
+    }
+
+    .header-btn {
+        width:
+            36px;
+
+        height:
+            36px;
+
+        font-size:
+            18px;
+    }
+
+
+    /* -----------------------------------------------------
+       CONTAINER
+    ----------------------------------------------------- */
+
+    .passport-container {
+        min-height:
+            calc(100vh - 58px);
+
+        padding:
+            8px
+            8px
+            16px;
+    }
+
+
+    /* -----------------------------------------------------
+       PASSPORT BOOK
+    ----------------------------------------------------- */
+
+    .passport-book {
+        width:
+            min(
+                calc(100vw - 16px),
+                calc((100vh - 128px) * 0.7142857)
+            );
+
+        aspect-ratio:
+            700 / 980;
+
+        border-radius:
+            14px;
+    }
+
+
+    /* -----------------------------------------------------
+       PAGE
+    ----------------------------------------------------- */
+
+    .page-inner {
+        padding:
+            17px 15px;
+    }
+
+
+    /* -----------------------------------------------------
+       COVER
+    ----------------------------------------------------- */
+
+    .cover-border {
+        inset:
+            10px;
+    }
+
+    .cover-border::before {
+        inset:
+            5px;
+    }
+
+    .cover-content {
+        padding:
+            22px
+            18px;
+    }
+
+    .cover-country {
+        font-size:
+            13px;
+
+        letter-spacing:
+            4px;
+    }
+
+    .cover-rule {
+        width:
+            105px;
+    }
+
+    .cover-emblem {
+        width:
+            72px;
+
+        height:
+            72px;
+
+        margin-top:
+            18px;
+    }
+
+    .cover-emblem-inner {
+        width:
+            60px;
+
+        height:
+            60px;
+
+        font-size:
+            25px;
+    }
+
+    .cover-document {
+        margin-top:
+            18px;
+
+        font-size:
+            10px;
+
+        letter-spacing:
+            3px;
+    }
+
+    .cover-title {
+        font-size:
+            17px;
+
+        letter-spacing:
+            2px;
+    }
+
+    .cover-user-box {
+        padding:
+            9px
+            10px;
+    }
+
+    .cover-user-label {
+        font-size:
+            7px;
+
+        letter-spacing:
+            2px;
+    }
+
+    .cover-user-name {
+        font-size:
+            12px;
+
+        letter-spacing:
+            1px;
+    }
+
+    .cover-stats {
+        gap:
+            18px;
+
+        margin-top:
+            12px;
+    }
+
+    .cover-stat {
+        min-width:
+            32px;
+    }
+
+    .cover-stat span {
+        font-size:
+            6px;
+    }
+
+    .cover-stat strong {
+        font-size:
+            12px;
+    }
+
+    .cover-stat-divider {
+        height:
+            24px;
+    }
+
+    .cover-footer strong {
+        font-size:
+            8px;
+
+        letter-spacing:
+            3px;
+    }
+
+    .cover-footer small {
+        font-size:
+            6px;
+
+        letter-spacing:
+            1.5px;
+    }
+
+
+    /* -----------------------------------------------------
+       PAGE TITLE
+    ----------------------------------------------------- */
+
     .passport-main-title {
-        font-size: 15px;
+        font-size:
+            16px;
+
+        letter-spacing:
+            2px;
     }
 
     .passport-subtitle {
-        font-size: 6px;
+        font-size:
+            5px;
+
+        letter-spacing:
+            1px;
     }
 
     .passport-title-icon {
-        font-size: 24px;
+        font-size:
+            22px;
     }
 
+    .passport-title-rule {
+        margin-top:
+            10px;
+    }
+
+
+    /* -----------------------------------------------------
+       IDENTITY
+    ----------------------------------------------------- */
+
     .identity-section {
-        gap: 12px;
+        gap:
+            10px;
+
+        margin-top:
+            12px;
     }
 
     .passport-photo {
-        width: 76px;
-        height: 95px;
+        width:
+            68px;
+
+        height:
+            85px;
+    }
+
+    .default-profile-icon {
+        font-size:
+            34px;
     }
 
     .identity-details {
-        grid-template-columns: 1fr;
-        gap: 10px;
+        grid-template-columns:
+            1fr;
+
+        gap:
+            7px;
+    }
+
+    .passport-detail span {
+        font-size:
+            5.5px;
+
+        letter-spacing:
+            1px;
     }
 
     .passport-detail strong {
-        font-size: 11px;
+        margin-top:
+            2px;
+
+        font-size:
+            9px;
+    }
+
+    .passport-section-label {
+        margin:
+            13px 0 7px;
+
+        font-size:
+            7px;
+
+        letter-spacing:
+            1.3px;
+    }
+
+
+    /* -----------------------------------------------------
+       LEVEL
+    ----------------------------------------------------- */
+
+    .level-card {
+        padding:
+            9px;
+    }
+
+    .level-card-header {
+        margin-bottom:
+            7px;
+    }
+
+    .level-heading-group span {
+        font-size:
+            5.5px;
+    }
+
+    .level-heading-group strong {
+        font-size:
+            8px;
+    }
+
+    .level-xp {
+        font-size:
+            7px;
+    }
+
+    .progress-track {
+        height:
+            5px;
+    }
+
+
+    /* -----------------------------------------------------
+       TRAVEL RECORD
+    ----------------------------------------------------- */
+
+    .record-row {
+        min-height:
+            28px;
+
+        padding:
+            6px 8px;
+    }
+
+    .record-row span {
+        font-size:
+            5.5px;
+
+        letter-spacing:
+            0.6px;
+    }
+
+    .record-row strong {
+        font-size:
+            8px;
+    }
+
+
+    /* -----------------------------------------------------
+       MRZ
+    ----------------------------------------------------- */
+
+    .mrz {
+        margin-top:
+            10px;
+
+        padding:
+            6px 7px;
+
+        font-size:
+            5.5px;
+
+        letter-spacing:
+            0.8px;
+    }
+
+
+    /* -----------------------------------------------------
+       STAMPS
+    ----------------------------------------------------- */
+
+    .stamp-introduction {
+        margin-top:
+            7px;
+
+        font-size:
+            6px;
+
+        letter-spacing:
+            1px;
     }
 
     .stamps-grid {
+        margin-top:
+            9px;
+
         grid-template-columns:
             repeat(3, minmax(0, 1fr));
 
         gap:
-            9px 4px;
+            7px 3px;
     }
 
     .stamp-circle {
-        width: 60px;
-        height: 60px;
-    }
+        width:
+            clamp(48px, 15vw, 65px);
 
-    .stamp-inner {
-        width: 70%;
-        height: 70%;
+        height:
+            clamp(48px, 15vw, 65px);
     }
 
     .stamp-code {
-        font-size: 9px;
+        font-size:
+            8px;
     }
 
     .stamp-name {
-        max-width: 60px;
-        font-size: 5px;
+        max-width:
+            60px;
+
+        font-size:
+            5px;
     }
 
+    .stamp-legend {
+        gap:
+            10px;
+
+        margin-top:
+            10px;
+
+        font-size:
+            5.5px;
+    }
+
+    .legend-dot {
+        width:
+            6px;
+
+        height:
+            6px;
+    }
+
+
+    /* -----------------------------------------------------
+       POSTCARDS
+    ----------------------------------------------------- */
+
     .postcards-grid {
-        gap: 8px;
+        margin-top:
+            9px;
+
+        grid-template-columns:
+            repeat(2, minmax(0,1fr));
+
+        gap:
+            7px;
+    }
+
+    .postcard {
+        padding:
+            5px;
+    }
+
+    .postcard-body {
+        padding:
+            5px 2px 2px;
     }
 
     .postcard-place {
-        font-size: 7px;
+        font-size:
+            6px;
+
+        letter-spacing:
+            0.6px;
     }
 
     .postcard-state {
-        font-size: 5px;
+        margin-top:
+            2px;
+
+        font-size:
+            4.5px;
+
+        letter-spacing:
+            1px;
     }
 
+    .postcard-collected {
+        margin-top:
+            3px;
+
+        font-size:
+            4px;
+    }
+
+
+    /* -----------------------------------------------------
+       ACHIEVEMENT
+    ----------------------------------------------------- */
+
     .achievement-seal {
-        width: 95px;
-        height: 95px;
+        width:
+            82px;
+
+        height:
+            82px;
+
+        margin:
+            12px auto 10px;
     }
 
     .seal-outer {
-        width: 80px;
-        height: 80px;
+        width:
+            70px;
+
+        height:
+            70px;
     }
 
     .seal-inner {
-        width: 58px;
-        height: 58px;
-        font-size: 25px;
+        width:
+            52px;
+
+        height:
+            52px;
+
+        font-size:
+            23px;
     }
 
     .achievement-title {
-        font-size: 15px;
+        font-size:
+            13px;
+
+        letter-spacing:
+            1.2px;
     }
 
-    .passport-navigation,
+    .achievement-xp {
+        margin:
+            3px 0 10px;
+
+        font-size:
+            6px;
+
+        letter-spacing:
+            1px;
+    }
+
+    .achievement-list {
+        gap:
+            5px;
+    }
+
+    .achievement-row {
+        gap:
+            7px;
+
+        padding:
+            6px 7px;
+    }
+
+    .achievement-row-icon {
+        width:
+            27px;
+
+        height:
+            27px;
+
+        font-size:
+            12px;
+    }
+
+    .achievement-row strong {
+        font-size:
+            7px;
+    }
+
+    .achievement-row small {
+        font-size:
+            5.5px;
+    }
+
+    .official-endorsement {
+        margin-top:
+            10px;
+
+        padding:
+            8px;
+
+        gap:
+            6px;
+    }
+
+    .endorsement-star {
+        width:
+            23px;
+
+        height:
+            23px;
+
+        font-size:
+            16px;
+    }
+
+    .official-endorsement strong {
+        font-size:
+            6.5px;
+    }
+
+    .official-endorsement p {
+        margin-top:
+            2px;
+
+        font-size:
+            5.5px;
+    }
+
+
+    /* -----------------------------------------------------
+       FOOTER / NAVIGATION
+    ----------------------------------------------------- */
+
+    .passport-navigation {
+        width:
+            100%;
+
+        margin-top:
+            8px;
+    }
+
+    .navigation-arrow {
+        width:
+            34px;
+
+        height:
+            34px;
+
+        font-size:
+            16px;
+    }
+
+    .page-dot {
+        width:
+            6px;
+
+        height:
+            6px;
+    }
+
+    .page-dot.active {
+        width:
+            18px;
+    }
+
     .passport-footer {
-        width: 100%;
+        width:
+            100%;
+
+        margin-top:
+            6px;
+
+        padding:
+            0 6px;
+
+        font-size:
+            6px;
+    }
+}
+
+
+/* =========================================================
+   SMALL PHONES
+========================================================= */
+
+@media (max-width: 380px) {
+
+    .passport-container {
+        padding:
+            6px
+            5px
+            12px;
+    }
+
+    .passport-book {
+        width:
+            min(
+                calc(100vw - 10px),
+                calc((100vh - 118px) * 0.7142857)
+            );
+    }
+
+    .page-inner {
+        padding:
+            13px
+            11px;
+    }
+
+    .cover-content {
+        padding:
+            18px
+            14px;
+    }
+
+    .cover-emblem {
+        width:
+            62px;
+
+        height:
+            62px;
+    }
+
+    .cover-emblem-inner {
+        width:
+            52px;
+
+        height:
+            52px;
+
+        font-size:
+            21px;
+    }
+
+    .cover-title {
+        font-size:
+            14px;
+
+        letter-spacing:
+            1.5px;
+    }
+
+    .cover-user-name {
+        font-size:
+            10px;
+    }
+
+    .passport-photo {
+        width:
+            60px;
+
+        height:
+            75px;
+    }
+
+    .passport-main-title {
+        font-size:
+            13px;
+    }
+
+    .passport-subtitle {
+        font-size:
+            4.5px;
+    }
+
+    .stamp-circle {
+        width:
+            45px;
+
+        height:
+            45px;
+    }
+
+    .stamp-code {
+        font-size:
+            6px;
+    }
+
+    .stamp-name {
+        max-width:
+            48px;
+
+        font-size:
+            4px;
+    }
+
+    .achievement-seal {
+        width:
+            70px;
+
+        height:
+            70px;
+    }
+
+    .seal-outer {
+        width:
+            59px;
+
+        height:
+            59px;
+    }
+
+    .seal-inner {
+        width:
+            43px;
+
+        height:
+            43px;
+
+        font-size:
+            18px;
+    }
+
+    .achievement-title {
+        font-size:
+            11px;
+    }
+}
+
+
+/* =========================================================
+   VERY SMALL PHONES
+========================================================= */
+
+@media (max-width: 320px) {
+
+    .passport-book {
+        width:
+            calc(100vw - 8px);
+    }
+
+    .page-inner {
+        padding:
+            10px
+            8px;
+    }
+
+    .identity-section {
+        gap:
+            7px;
+    }
+
+    .passport-photo {
+        width:
+            54px;
+
+        height:
+            68px;
+    }
+
+    .passport-detail span {
+        font-size:
+            5px;
+    }
+
+    .passport-detail strong {
+        font-size:
+            8px;
+    }
+
+    .record-row {
+        padding:
+            5px 6px;
+    }
+
+    .record-row span {
+        font-size:
+            5px;
+    }
+
+    .record-row strong {
+        font-size:
+            7px;
+    }
+
+    .navigation-arrow {
+        width:
+            30px;
+
+        height:
+            30px;
+
+        font-size:
+            14px;
+    }
+
+    .passport-footer {
+        font-size:
+            5.5px;
     }
 }
